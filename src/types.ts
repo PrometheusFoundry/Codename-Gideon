@@ -1,0 +1,101 @@
+export type Kind = "console" | "note" | "git" | "usage" | "kanban" | "checklist" | "text" | "calendar" | "web" | "image"
+  | "memory" | "code" | "file" | "vault" | "doc" | "diagram" | "figure" | "graphify" | "agents" | "orchestrator" | "mission" | "subagent" | "automations" | "pipeline";
+
+export interface Loop { prompt: string; every: number /* minutes; 0 = after each finished turn */; until: string; max: number;
+  runs: number; on: boolean; match?: string /* regex: fire when new output matches */ }
+
+export interface Node { id: string; kind: Kind; x: number; y: number; w: number; h: number; title: string;
+  agent?: string; command?: string; resume?: string; env?: Record<string, string>; profile?: string;
+  sessionId?: string; team?: string; role?: string; loop?: Loop; text?: string;
+  cwd?: string /* a console's own folder, e.g. an orchestrator worker's git worktree */; label?: string /* short header line */;
+  data?: any /* kind-specific state: kanban columns, checklist items, file path, url, … */ }
+
+export interface Stroke { c: string; w: number; p: number[] }
+export interface Board { id: string; name: string; cwd: string; view: { x: number; y: number; z: number }; nodes: Node[];
+  ink?: Stroke[]; memory?: string; ws?: string /* workspace name */;
+  links?: Link[] /* typed connections drawn between nodes */;
+  root?: string /* a floor's git worktree: consoles here start in it */; floor?: { branch: string; base: string };
+  handoffLog?: { id: string; from: string; to: string; at: number; status: string; note?: string; brief?: string }[] }
+export type LinkType = "context" | "handoff" | "dependency" | "workflow" | "notes";
+export interface Link { id: string; from: string; to: string; type: LinkType }
+export interface Profile { id: string; agent: string; name: string; dir: string }
+export interface Preset { name: string; consoles: { agent: string; profile?: string; team?: string; role?: string; title?: string }[] }
+
+export interface Settings {
+  autoApprove: boolean;
+  plannerEngine: "off" | "cli" | "http";
+  plannerCli: string; // a headless CLI command that reads the prompt on stdin, e.g. "claude -p"
+  plannerUrl: string; // OpenAI-compatible base URL, e.g. https://api.groq.com/openai/v1
+  plannerModel: string;
+  plannerKey: string;
+  studioCli: string;
+  voiceModel: string;
+  speak: boolean;
+  gpu: boolean;
+  desktopNotify: boolean;
+  shell: "powershell" | "pwsh" | "cmd"; // plain shell consoles on Windows; agents always start through cmd.exe
+  projectsDir?: string; // where "New project" puts folders (last location used)
+  background: "dots" | "grid" | "plain";
+  fontSize: string;      // terminal font size in px
+  voice: boolean;        // push-to-talk and spoken replies at all
+  announce: boolean;     // speak "done" / "needs you" / failures
+  roles: string;         // role library, one per line: "Name: instructions"
+  maxWorkers: number | string; // visible workers one orchestrator may run at once
+  maxRetries: number | string; // fix-and-escalate attempts per Team worker before it needs you
+  routeLight: string; routeGeneral: string; routeStrong: string; // model router tiers: nv:<id>, local:<ollama>, or a Claude model
+  routeFallback: string; // free model used when a tier's model fails (never a paid one)
+  nvidiaModels: string;  // NVIDIA Build models the router may use, comma-separated (free endpoints only)
+  langflowLinks: string; // Langflow workflows shown in GIDEON, one "Name: url" per line
+  vaultPath: string;     // Obsidian vault: run logs are copied to <vault>/Gideon/Runs
+  shortcuts?: Record<string, string>;
+}
+export const DEFAULT_SETTINGS: Settings = {
+  autoApprove: false, plannerEngine: "cli", plannerCli: "claude -p", plannerUrl: "https://api.groq.com/openai/v1",
+  plannerModel: "openai/gpt-oss-120b", plannerKey: "", studioCli: "claude -p", voiceModel: "Xenova/whisper-base", speak: true,
+  gpu: true, desktopNotify: true, shell: "powershell", background: "dots", fontSize: "13", voice: true, announce: true, maxWorkers: 4, maxRetries: 2,
+  // Matrix 2026-10-24 (docs/gideon-directive-assessment.md §5): bolt-e4b 0.2-0.5 s, minimax-m3.1-flash 0.2-0.7 s, lightning 2-5 s, all PASS
+  // (text, classify, JSON, tools). super-vl answers as private/nvidia/nemotron-3.5-super-120b-a12b, gpt-oss-20b 7-13 s: kept as options only.
+  // deepseek-v4.1-flash and glm-5.3-flash timed out at 60 s.
+  routeLight: "nv:nvidia/nemotron-3.5-bolt-e4b", routeGeneral: "nv:minimaxai/minimax-m3.1-flash", routeStrong: "nv:nvidia/nemotron-3.5-lightning-30b-a3b",
+  routeFallback: "local:qwen3.5:2b",
+  nvidiaModels: "nvidia/nemotron-3.5-bolt-e4b, minimaxai/minimax-m3.1-flash, nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b, openai/gpt-oss-20b",
+  langflowLinks: "",
+  vaultPath: "C:/Users/m.ahmed/Documents/Obsidian Vault",
+  roles: [
+    "Architect: Plan the approach before any code: components, data flow, risks. Write the plan; don't implement unless asked.",
+    "Frontend developer: Build UI changes with the project's existing components and styles. Run the dev server and check the page.",
+    "Backend developer: Implement server and data changes with tests. Keep APIs backward compatible unless told otherwise.",
+    "Test engineer: Write and run tests for the change. Report failures with the exact error; never weaken a test to make it pass.",
+    "Code reviewer: Review the diff for bugs, security and simplicity. Report findings by severity; don't edit code.",
+    "Bug investigator: Reproduce the bug, find the root cause, and report it with evidence before fixing.",
+    "Documentation agent: Update README and docs to match the code. Keep them short and accurate.",
+  ].join("\n"),
+};
+
+export interface AgileCard { id: string; title: string; notes: string; project: string /* board id or "" */; assignee: string /* tier, agent or "auto" */;
+  priority: "P1" | "P2" | "P3"; status: "backlog" | "sent" | "done"; createdAt: number; sentAt?: number; missionNode?: string }
+export interface Saved { version: 1; active: string; boards: Board[]; profiles?: Profile[]; presets?: Preset[];
+  settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; activity?: boolean; inspector?: boolean; sessionStart?: number };
+  templates?: { name: string; nodes: Node[]; links: Link[] }[]; automations?: any[];
+  projectNames?: Record<string, string> /* display name per project folder */;
+  agile?: { cards: AgileCard[] } }
+
+/** What node modules may use from the app, so they don't import main.ts. */
+export interface Ctx {
+  cwd: string;
+  save(): void;
+  addNode(p: Partial<Node> & { kind: Kind; title: string }): Node | undefined;
+  send(id: string, text: string): Promise<boolean>;
+  consoles(): Node[];
+  settings(): Settings;
+  memory: { get(scope: "global" | "repo"): string; set(scope: "global" | "repo", v: string): void };
+}
+
+export const uid = () => crypto.randomUUID().slice(0, 8);
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+};

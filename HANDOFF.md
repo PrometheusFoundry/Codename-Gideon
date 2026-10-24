@@ -1,0 +1,193 @@
+# Handoff
+
+> Task ID: none assigned (SCRIBE doc sync requested by GIDEON, 2026-10-24)
+> Status: Paddock 0.9.7 is installed. The review pipeline ran end to end on a throwaway project. Open gaps are under Outstanding work.
+> Project: Paddock (C:\Users\m.ahmed\paddock), a Windows desktop app. Stack: Tauri 2, Rust core (portable-pty/ConPTY), xterm.js, vanilla TypeScript + Vite.
+> Supersedes: the 2026-10-23 handoff (written at 0.9.3).
+> Vault summary: C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md
+
+## Latest: master orchestration directive, phases 1-4 (2026-10-24, PC thread)
+
+- **Assessment:** `docs/gideon-directive-assessment.md` (Section 15 deliverables, NVIDIA matrix, plan, decisions). Rerun the matrix with `node docs/nvmatrix.mjs <model ids>`.
+- **Done:** router defaults in `src/types.ts` and `~/.claude/bin/nv.mjs` are now bolt-e4b / minimax-m3.1-flash / lightning (`NV_MAX_TOKENS`, `NV_THINK=0` added to nv.mjs). `AGENTS.md` has SAFO, DISPATCH (router), TRANSCRIBER, SCOUT, MNEMOSYNE, KEEPER. `scripts/check.mjs` + `npm run check` + `tests/check.test.ts` (deterministic repo and vault checks). Vault: `Gideon/Projects.md`, `Gideon/Projects/Paddock/Overview.md`, `Gideon/Agent Registry.md`, links in Home, Model Routing, Decisions.
+- **Verified on the PC:** `npm test` 25/25, `npx tsc --noEmit` exit 0, each new tier answered via nv.mjs with `served=` equal to requested. `npm run check` exits 1 on one real item: fake key fixture in `docs/integrations/stage-ab.diff:408` (keep the diff out of the first commit).
+- **NOT RUN:** tauri build/install. The installed app keeps its saved router settings; change them in Settings → Model router.
+- **Waiting on the user:** git name/email, first commit, private GitHub repo, backup folder.
+
+## Earlier: SAFO + Internal Arguments integration (2026-10-24, cloud thread)
+
+- **Done:** ported role rules from Department of Internal Arguments into `ROSTER` and `contract()` in `src/mission.ts`, `FOCUS.security` in `src/pipeline.ts`, and `AGENTS.md`. There is a new `reviewer` sub-agent, SENTINEL's review mode.
+- **Added:** the outcomes log `<repo>/.paddock/gideon-outcomes.jsonl` (`src/outcomes.ts`, `src/outlog.ts`) and a warn-only dispatch check (SAFO ideas, no SAFO code). Also `npm test` (node --test, no new deps) and `tests/outcomes.test.ts` (16 tests).
+- **Verified in a cloud copy:** `npm test` exit 0 (16/16), `npx tsc --noEmit` exit 0, `npm run build` exit 0. An independent reviewer found 1 blocking and 3 important issues; all are fixed with tests.
+- **NOT RUN:** tests on the PC, tauri build/install, a live mission or pipeline, the cross-family CRITIC.
+- **Status, decisions and rollback:** `docs/integrations/safo-doia-status.md`. Assessment: `docs/integrations/safo-doia-assessment.md`. Backup of the pre-change files: `.paddock/backup-integration-2026-10-24/`.
+- **Do not re-investigate:**
+  - SAFO board modes mutate GitHub by default.
+  - `safo hooks install` rewrites `~/.claude/settings.json`.
+  - DoIA's generated agents pin models and must not be installed next to `ROSTER`.
+  - `ROSTER` strings must not contain `"` or `| & < > ^ %`, because they go through cmd.exe.
+- **Next:**
+  1. Run the gates and install on the PC.
+  2. Stage C: an end-to-end task on `pipe-test`, then read the outcomes log.
+  3. A private GitHub repo, then the first commit, then a decision on SAFO's read-only `audit`.
+
+## Objective
+
+Paddock is a Windows-native "Symvibe alternative with all the functions" (the user's goal). It is an infinite canvas of real terminals and AI agents per project. An always-on orchestrator (the Mission node) picks the model per task, manages workers and tools, and spends as few tokens as possible.
+
+Current work: the review pipeline (spec, build, four reviews, approve, local merge) and the use of free or local models inside it.
+
+## Verified accomplishments
+
+All items are VERIFIED unless marked. The results come from the 2026-10-24 orchestrator brief. SCRIBE did not re-run them.
+
+- **0.9.4:** review pipeline wired (node kind, rail, menu and palette entries, CSS). `http_post_json` takes `timeout_secs`. Ollama models appear in the spawn menu. "Use Ollama (local)" planner preset. Mission 4-hour session clock. Feasibility rule. Markdown run logs go to `<repo>/.paddock/runs` and `<vault>/Gideon/Runs`. Settings Limits (maxWorkers 4, maxRetries 2).
+- **0.9.4 NVIDIA model router:** `src/router.ts`; Rust `nvidia_key` and `nvidia_post`; `paddock llm light|general|strong`; 35 calls/min budget; `llm-usage.jsonl`; free fallback `local:qwen3.5:2b`.
+- **0.9.5:** Mission orchestrator GIDEON runs on `claude-opus-5-5`. The `paddock` shell CLI prints via Node (python3 is only a Store stub on this machine). Skills must be drafted in `~/.claude/skill-proposals`.
+- **0.9.6:** a permission prompt sets Mission to "needs you". The session clock pauses while waiting and never types into a prompt. Mission sub-agents may run `npx tsc`, `npm test`, `npm run build`, and `git diff/status/log` without a prompt. The pipeline builder may `git add`/`commit` and run tests in its worktree.
+- **0.9.7:** the pipeline also detects the builder's `@@DONE` from its 1 s tick. The turn-end event was missed once; the root cause is not found. Closing a project now saves.
+- **Delegation test:** GIDEON (claude-opus-5-5) delegated to Explore and tester (claude-haiku-5-5), coder (claude-sonnet-5-5), and NVIDIA nemotron-3.5-lightning via `paddock llm`. All ran; `tsc` PASS. GIDEON's own closing table was never written (the old clock stopped it).
+- **Pipeline end to end:** project `C:\Users\m.ahmed\paddock-tests\pipe-test` (throwaway; it is also a 5th board in Paddock). Spec by NVIDIA super-vl, builder Sonnet, reviews by security super-vl / UX sonnet / UI lightning / code sonnet, approver super-vl. All verdicts passed, the change was approved and merged locally (commit 51993f2), `npm test` ran OK, and the worktree was removed. The UX and code reviews ran through `claude -p --model sonnet`; the exact model id was not captured (UNVERIFIED).
+- **NVIDIA live latency:** lightning ~1.4–6 s; super-vl ~1–18 s; gpt-oss-20b ~40 s. deepseek-v4.1-flash and glm-5.3-flash timed out at 60 s and are disabled.
+- **Data safety (from 0.9.3):** every save also writes `%USERPROFILE%\.paddock\boards-<day>.json`, keeping the last 14. `load_state` restores the newest copy if `boards.json` is missing.
+
+## Files changed
+
+- Code changes in 0.9.4–0.9.7 (from the orchestrator brief, not re-diffed by SCRIBE): `src/pipeline.ts`, `src/router.ts` (new), `src/mission.ts`, `src/main.ts`, `src/types.ts`, `src/styles.css`, `index.html`, `src-tauri/src/extras.rs`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`.
+- Runtime files: `llm-usage.jsonl`, `.paddock/runs`, `%USERPROFILE%\.paddock\`.
+- This SCRIBE pass: `C:\Users\m.ahmed\paddock\HANDOFF.md` (rewritten), `C:\Users\m.ahmed\paddock\AGENTS.md` (one boundary line changed), `C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md` (rewritten). No code, no `src/`, no `~/.claude` files touched.
+- The repo has no commits. Everything is untracked, as in the start-of-session git status.
+
+## Verification
+
+- Build, typecheck, and test runs by SCRIBE: NOT RUN (docs-only task).
+- The pipeline and install results above: VERIFIED by the orchestrator's brief, not re-checked here.
+- Read-back of the three edited files: done after each write (see the SCRIBE report).
+
+## Architecture and decisions
+
+- **Stack:** Tauri 2 with a Rust core, xterm.js, vanilla TypeScript and Vite. There is no React; the user agreed to stay on Tauri.
+- **Mission node:** one always-on orchestrator chat per project. It runs Claude Code on `claude-opus-5-5` (changed from Sonnet in 0.9.5). Ponytail and caveman skill text is embedded in its system prompt. A task is sent once and is acknowledged by any hook event. The node returns to "ready" after `@@DONE`. Sub-agent cards and the token meter come from transcripts. The roster is `ROSTER` in `src/mission.ts`.
+- **Sub-agents:** built-in via `--agents`: Explore (haiku), quick-edit (haiku), coder (sonnet), tester (haiku), architect (opus).
+- **Visible workers:** `paddock worker <agent> --model M "<brief>"`, plus `check --wait 25`, `reply`, `stop`, `done`, `ask`.
+- **Free text-only models:** NVIDIA via `paddock llm light|general|strong`. These are not Claude sub-agents: no files, no tools. Never send secrets.
+- **Review pipeline (design):** spec, then a builder (a visible Claude Code console in worktree `<repo>/.paddock/worktrees/pipe-<id>` on branch `paddock/pipe-<id>`), then four reviews (security, UX, UI, code), then an approver. At most 2 rounds of rework. Merge is a local `git merge --no-ff`, never pushed. Auto-merge is a checkbox, default on.
+- **Verdict format:** reviewers end with `{"verdict":"pass"|"changes","issues":[...]}`. The approver uses `"approve"|"human"`.
+- **Local model calls:** a direct Ollama `/api/chat` call with `num_ctx` 16384, with the spec and diff truncated to 40k chars.
+- **Session clock:** 4 hours. It pauses while a permission prompt waits.
+- **Claude Code over Ollama does not work here.** Claude Code's ~60k-token system prompt does not fit Ollama's default 4096 context, and the run hung. Local models only work through direct calls with a compact prompt.
+- **Feasibility rule:** a task that cannot fit the 4-hour session is flagged before it starts.
+
+## Agents and models
+
+| Role | Model or route | Status |
+|---|---|---|
+| GIDEON (Mission orchestrator) | claude-opus-5-5 | VERIFIED (0.9.5, Claude Code 2.1.310) |
+| Explore, tester | claude-haiku-5-5 | VERIFIED (delegation test) |
+| coder, builder, UX and code reviewers | claude-sonnet-5-5 (UX/code: `claude -p --model sonnet`) | VERIFIED; exact review id UNVERIFIED |
+| Spec, security and approver (pipeline test) | NVIDIA nemotron-3.5-super-vl | VERIFIED in pipe-test |
+| UI reviewer (pipeline test) | NVIDIA nemotron-3.5-lightning | VERIFIED in pipe-test |
+| Local | Ollama 0.40.6 at `http://localhost:11434`: qwen3.8:27b, gemma4:12b, gemma4:e2b, qwen3.5:2b, deepseek-r1:1.5b | Not reachable during the pipeline test |
+
+The GIDEON team roster (ATLAS, FORGE, ORACLE, SHERLOCK, SENTINEL, AEGIS, SCRIBE, CRITIC, DISPATCH, VECTOR, PHOENIX) is in `C:\Users\m.ahmed\paddock\AGENTS.md`. Those names are documentation. Paddock does not enforce them.
+
+## Skills
+
+- ponytail and caveman are always on for the Mission orchestrator (embedded in its prompt).
+- Skill proposals are drafted only in `~/.claude/skill-proposals/`. Only the user approves them. Skills in `~/.claude/skills` and enabled plugins auto-load, so drafts must not live there.
+- Foundation: `~/.claude/FOUNDATION.md` is imported by `~/.claude/CLAUDE.md` (user-approved). `AGENTS.md` and `CLAUDE.md` are active at the repo root.
+- The skill-guard hook was handed to the separate session "Set up Opus orchestrator and sub-agents", which owns `~/.claude`. Its status is UNVERIFIED from here.
+
+## Outstanding work
+
+- Ollama was not reachable during the pipeline test, so local models were not offered in the pickers. Local reviewer routing is untested in practice.
+- The cause of the missed turn-end event is not found. The `@@DONE` tick in 0.9.7 is a workaround, not a root cause.
+- Floors, templates, WSL, role library ("Brief the agent"), structured handoffs, marquee delete, voice toggles, and launching a WSL terminal are still untested.
+- The repo has no commits.
+- A Graphify graph for Paddock is not built.
+- The TKNL OS board was rebuilt from an old copy after a data loss. Mission history and chat sessions before 2026-10-20 are gone from the board. The Claude transcripts still exist in `~/.claude/projects`.
+
+## Key Constraints
+
+- **User preferences:**
+  - GIDEON orchestrator on Opus (0.9.5 decision; replaces the earlier Sonnet orchestrator). Sub-agents may use any model.
+  - Fewer tokens per mission.
+  - Ponytail and caveman always on for the orchestrator.
+  - TKNL OS palette: `#0a0a0a` / `#131313`, coral `#e8604d`, teal `#2bbcb3`, green `#6db86d`, gold `#e8b048`, red `#d94545`, blue `#5a8fd4`. Geist and JetBrains Mono.
+  - Paddock opens on Home with project cards. The sidebar lists projects.
+- **The user tests the Desktop installer copy.** Always replace it and remove stale ones.
+- **Never commit** unless asked.
+- **Merges are local and never pushed.** Auto-merge only where the user's diagram asks for it (pipeline approver).
+- **Command palette is Ctrl+Shift+P,** not Ctrl+K (shells use Ctrl+K and Ctrl+P).
+- **Permission rule:** the orchestrator may not type into a permission prompt. The clock pauses instead.
+
+## Windows quirks
+
+- Agents launch through `app_data/launch/<id>.cmd` via cmd.exe. Plain shells use the Shell setting. PowerShell 5.1 mangles `--agents` JSON, so do not pass it directly.
+- `where.exe` detects CLIs. Only Claude Code is installed (no codex or gemini).
+- French locale: format times manually as `HH:MM`, not with `toLocaleTimeString`.
+- `window.prompt` is unreliable. Use `askText()` in `main.ts`.
+- `python3` is a Store stub. Use Node for CLI output.
+- Machine RAM is often at 98%. Ask the user to close AutoCAD LT or Brave before builds if free commit is under ~3 GB. Check it first with `(Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory`. About 3 GB free is enough.
+- PowerShell calls often hang past 120 s under memory pressure. Prefer Bash for installs and launches.
+- Launch the app with `(WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333 "$LOCALAPPDATA/Paddock/paddock.exe" >/dev/null 2>&1 &)`.
+
+## Install wipes data (lesson, keep)
+
+- **What happened:** running the NSIS installer from Git Bash with `"$I" /S` or `/S /UPDATE` made MSYS path conversion rewrite the flags. The installer ran its normal wizard. Its upgrade path uninstalls first and runs `RmDir /r "$APPDATA\com.paddock.app"`. That deleted `boards.json` and every backup kept in that folder (twice).
+- **Rule:** install with `MSYS_NO_PATHCONV=1 "<setup.exe>" /S /UPDATE`, or from PowerShell or cmd.
+- **Safe install order (used for 0.9.4–0.9.7):**
+  1. Back up the boards and app data (appdata backups go to `%USERPROFILE%\.paddock\appdata-*`).
+  2. `taskkill //F //IM paddock.exe`.
+  3. `MSYS_NO_PATHCONV=1 "<setup.exe>" /S /UPDATE`.
+  4. Check the board count (it should be 5 now, including pipe-test).
+  5. Copy the installer to the Desktop and delete the older one.
+- **Never keep backups only inside app data.** Backups live in `%USERPROFILE%\.paddock\`.
+
+## Patch and editing lessons
+
+- Do not patch with inline Python heredocs. Bash heredocs break on quotes and backticks, and non-raw Python strings turn `\n` into real newlines, so `assert a in t` search text misses.
+- Write patch scripts with the Write tool and use `r'''...'''` raw strings, or edit with the Edit tool.
+
+## CDP test helpers
+
+- Helpers: `cdp.mjs` (`node cdp.mjs '<js expr>' [shot.png]` or `@file.js`) and `cdplog.mjs`. They connect to `http://127.0.0.1:9333`.
+- Location: `C:\Users\m.ahmed\AppData\Local\Temp\claude\C--Users-m-ahmed\29366b69-15b0-4050-b19c-0e0f83342a52\scratchpad\`. This is a session scratchpad and may be gone. If it is missing, rewrite the helpers. Do not assume they exist.
+
+## What has been tried
+
+### Installing from Git Bash with `"$I" /S` or `/S /UPDATE`
+- Failed: MSYS path conversion rewrote the flags, and the wizard wiped app data. Fix: `MSYS_NO_PATHCONV=1`, or run from PowerShell or cmd.
+
+### Patching `main.ts` with inline Python heredocs
+- Failed: quoting and newline escapes broke the match. Fix: write the patch with the Write tool, or use Edit.
+
+### Claude Code as the harness over Ollama
+- Failed: the ~60k-token system prompt exceeds Ollama's default 4096 context. It never answered within 240 s on this machine (RAM 85–98% used). Local models work only through direct calls (`/api/chat`, `options.num_ctx: 16384`).
+
+### PowerShell tool calls for installs
+- Failed: `Start-Process` installs finished hours later and killed the running Paddock. Prefer Bash: `(... "$LOCALAPPDATA/Paddock/paddock.exe" >/dev/null 2>&1 &)`.
+
+### Builds failing with `memory allocation of 21596019 bytes failed`
+- Failed: the Windows commit limit was exhausted (AutoCAD LT, Brave, many cmd.exe). Close apps when asked, and check free commit first.
+
+### Fixed bugs (do not reintroduce)
+- Mission resent the task every second until it saw "busy". Fixed: the deliver branch runs only in `status === "starting"`, and any hook event acks.
+- The task box lost focus on every 10 s re-render. Fixed: `render()` preserves the focused `.orchTask` and its selection.
+- Inherited `CLAUDE_CODE_*` env vars broke transcripts. Fixed: they are stripped in `pty_spawn`.
+- PowerShell 5.1 mangled `--agents` JSON. Fixed: agents launch through a `.cmd` file via cmd.exe.
+
+## Next actions
+
+1. Decide whether to delete the `pipe-test` board and `C:\Users\m.ahmed\paddock-tests\pipe-test` (the user's call).
+2. Investigate the missed turn-end event (`@@DONE`) for a root cause.
+3. Get Ollama reachable for the pipeline (check `http://localhost:11434`) and test a local reviewer.
+4. Test the untested features (floors, templates, WSL, role library, handoffs).
+5. Capture the exact model id for the UX and code reviews in `claude -p`.
+6. Build a Graphify graph for Paddock.
+7. Decide on the first commit (only when the user asks).
+
+## Memory pointers
+
+- claude-mem searches worth re-running: `paddock pipeline ollama`, `paddock install wipes boards.json`, `paddock mission resend loop`.
+- Memory files: `C:\Users\m.ahmed\.claude\projects\C--Users-m-ahmed\memory\paddock-purpose.md` and `paddock-install-wipes-data.md`.

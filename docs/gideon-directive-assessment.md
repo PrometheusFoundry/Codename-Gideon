@@ -151,3 +151,33 @@ Phases 1 to 4 fit one session. Phase 5 waits on you. `src/mission.ts` and `src/p
 ## 12. Acceptance criteria
 
 Per phase, in §10. Overall: the directive's Section 16 list, with every item reported VERIFIED or marked incomplete.
+
+## 13. Session report (Section 17 format, 2026-10-24 22:40)
+
+**A. Summary.** Phases 1-5 done on the recommended defaults; the user approved the GitHub push and the Ollama pulls. Status: PARTIALLY VERIFIED (code paths tested; live app not rebuilt).
+
+**B. Existing functionality preserved.** `npx tsc --noEmit` exit 0, `npm test` 41/41 (includes the other threads' tests). Only defaults, the router body and one planner preset changed in app code. Installer build and install: NOT RUN.
+
+**C. Changes.** `src/types.ts` (tiers, fallback), `src/router.ts` (reasoning off for NVIDIA and Ollama), `src/main.ts` (Ollama planner preset model), `scripts/check.mjs`, `scripts/backup.mjs`, `tests/check.test.ts`, `docs/nvmatrix.mjs`, `docs/olmatrix.mjs`, `AGENTS.md`, `HANDOFF.md`, `README.md`, `.gitignore`, `~/.claude/bin/nv.mjs`, vault notes (Home, Projects, Paddock Overview, Agent Registry, Model Routing, Decisions; Welcome moved to `.trash`).
+
+**D. Roster and models.** `AGENTS.md` (16 agents incl. SAFO, DISPATCH router, TRANSCRIBER, SCOUT, MNEMOSYNE, KEEPER). Tiers: light `nvidia/nemotron-3.5-bolt-e4b`, general `minimaxai/minimax-m3.1-flash`, strong `nvidia/nemotron-3.5-lightning-30b-a3b`, fallback `local:qwen3.5:0.8b`.
+
+**E. NVIDIA results.** §5. Bolt, MiniMax, Lightning PASS; super-vl and gpt-oss-20b LIMITED; DeepSeek V4.1 Flash FAIL. Real review task returns an answer only with reasoning off.
+
+**Local results (Ollama 0.40.11, RTX A1000 4 GB, 100% GPU, `docs/olmatrix.mjs`).** qwen3.5:0.8b PASS (all four cases, 0.1-1 s warm); gemma3:1b LIMITED (no tools); deepseek-r1:1.5b LIMITED (no tool call). Cold load 7-27 s. `ollama launch claude` not used (Claude Code's ~60k-token prompt does not fit).
+
+**F. Cost.** No paid call made. NVIDIA free-tier terms UNVERIFIED. Local models are free.
+
+**G. Lightweight checks.** `npm run check` (repo + vault), deterministic, 0 fail / 0 warn at close. Reviewed by CRITIC (NVIDIA Lightning) and SENTINEL (Sonnet); all findings fixed with tests.
+
+**H. Obsidian.** Master hub `Gideon/Home`, `Gideon/Projects` lists Paddock, Waypoint, TKNL OS; vault check clean. Known stale note: Waypoint Home says its repo is in `paddock\Waypoint\CablePath-AV`, but that folder holds only `.gitkeep` (not fixed: other project).
+
+**I. GitHub and backup.** `ahmedibnmubeen-ops/Codename-Gideon`, private (anonymous API 404, authenticated access works), branch `main`, pushed. Collaborators UNVERIFIED (no `gh`). Backup: `npm run backup` to OneDrive, restore tested; weekly schedule BLOCKED by the auto-mode guard (user command in HANDOFF).
+
+**J. Security and QA.** Secret scan clean on every commit; fake fixtures allow-listed or git-ignored. Repo-local git identity only.
+
+**K. Outstanding.** Paddock's saved Settings still use the old router models (Paddock was running; change in Settings → Model router). Weekly schedule. Collaborator check. ATLAS → Sonnet (needs `src/mission.ts`, owned by the SAFO/DoIA thread). NVIDIA tool-calling agent loop (D1, not started). Live mission routing test (Stage C, other thread).
+
+**L. Decisions for the user.** Schedule the backup; ATLAS on Sonnet; whether to build the NVIDIA agent loop.
+
+**M. Recovery.** `HANDOFF.md` top section; restore the repo with `git clone <bundle>` from `OneDrive\Backups\Codename-Gideon`; rerun model tests with `node docs/nvmatrix.mjs <ids>` and `node docs/olmatrix.mjs <models>`.

@@ -13,7 +13,9 @@
 - **Verified on the PC:** `npm test` 25/25, `npx tsc --noEmit` exit 0, each new tier answered via nv.mjs with `served=` equal to requested. `npm run check` exits 1 on one real item: fake key fixture in `docs/integrations/stage-ab.diff:408` (keep the diff out of the first commit).
 - **NOT RUN:** tauri build/install. The installed app keeps its saved router settings; change them in Settings → Model router.
 - **Git:** private remote `ahmedibnmubeen-ops/Codename-Gideon`, branch `main`, first commit 8943b53 pushed 2026-10-24 (repo-local identity ahmedibnmubeen-ops). `docs/integrations/stage-ab.diff` is git-ignored (fake key fixtures).
-- **Waiting on the user:** backup folder for a weekly `git bundle`.
+- **Backup:** `npm run backup` writes a verified `git bundle` of all history to `%USERPROFILE%OneDriveBackupsCodename-Gideon` (newest 8 kept); restore with `git clone <bundle>`. Restore tested 2026-10-24. Not scheduled yet (needs the user's OK for a Windows scheduled task).
+- **NVIDIA reasoning off by default** in `src/router.ts` and nv.mjs; the strong-tier code review now returns an answer (was empty).
+- **SENTINEL review fixes:** check.mjs uses `git ls-files -z` (non-ASCII names were skipped), JSON errors no longer echo file contents, WARN for unscanned files; backup.mjs refuses a missing OneDrive and always bundles this repo.
 
 ## Earlier: SAFO + Internal Arguments integration (2026-10-24, cloud thread)
 

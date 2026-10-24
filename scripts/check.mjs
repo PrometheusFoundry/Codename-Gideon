@@ -15,9 +15,10 @@ const SECRETS = [
 const f = (level, area, message, p) => ({ level, area, message, path: p });
 
 export function gitFiles(root) {
-  const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"],
+  // -z: without it git quotes non-ASCII paths ("\303\251.txt") and those files were silently skipped (SENTINEL, 2026-10-24).
+  const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
     { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 << 20 });
-  return [...new Set(out.split("\n").map((s) => s.trim()).filter(Boolean))];
+  return [...new Set(out.split("\0").filter(Boolean))];
 }
 
 export function checkRepo(root) {
@@ -33,15 +34,18 @@ export function checkRepo(root) {
   for (const rel of files) {
     if (rel.includes("/")) tops.add(rel.split("/")[0]);
     const abs = path.join(root, rel);
-    let st; try { st = fs.statSync(abs); } catch { continue; }
+    let st; try { st = fs.statSync(abs); } catch { out.push(f("WARN", "repo", "listed by git but unreadable; not scanned", rel)); continue; }
     if (!st.isFile()) { tops.add(rel.replace(/\/$/, "")); continue; }
-    if (st.size > 1 << 20) continue;
+    if (st.size > 1 << 20) { out.push(f("WARN", "secret", "over 1 MB; not scanned", rel)); continue; }
     const buf = fs.readFileSync(abs);
-    if (buf.subarray(0, 8000).includes(0)) continue;
+    if (buf.subarray(0, 8000).includes(0)) continue; // binary
     const text = buf.toString("utf8");
     // tsconfig files are JSONC (comments allowed); `npx tsc --noEmit` validates them.
     if (rel.endsWith(".json") && !/(^|\/)tsconfig[^/]*\.json$/.test(rel)) {
-      try { JSON.parse(text.replace(/^\uFEFF/, "")); } catch (e) { out.push(f("FAIL", "json", "invalid JSON: " + e.message, rel)); }
+      try { JSON.parse(text.replace(/^\uFEFF/, "")); } catch (e) {
+        // Node quotes the start of the source in its message; drop it so a secret can't leak.
+        out.push(f("FAIL", "json", "invalid JSON: " + String(e.message).replace(/,? ?"[^"]*"(\.\.\.)?/g, "").slice(0, 120), rel));
+      }
     }
     text.split("\n").forEach((line, i) => {
       if (line.includes("check:allow-secret")) return;

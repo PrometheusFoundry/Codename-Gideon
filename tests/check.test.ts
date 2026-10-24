@@ -88,3 +88,15 @@ test("ambiguous basename: own folder first, else shortest path, never broken", (
   put(o, "A/Home.md", "x"); put(o, "Long Folder/Home.md", "x"); put(o, "Long Folder/n.md", "[[Home]]");
   assert.deepEqual(fails(checkVault(o)), []);
 });
+
+test("non-ASCII file names are scanned (git -z)", () => {
+  const d = repo({ "é.txt": `k = ${FAKE}\n` });
+  assert.deepEqual(fails(checkRepo(d)).filter((x: F) => x.area === "secret").map((x: F) => x.path), ["é.txt:1"]);
+});
+
+test("invalid JSON message does not echo file contents", () => {
+  const d = repo({ "bad.json": `${FAKE}\n` });
+  const r = checkRepo(d);
+  assert.equal(fails(r).filter((x: F) => x.area === "json").length, 1);
+  assert.ok(!format(r).text.includes("nvapi-"));
+});

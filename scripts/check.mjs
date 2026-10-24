@@ -1,0 +1,145 @@
+// Deterministic repo + vault checker. No dependencies.
+// Usage: node scripts/check.mjs [repo|vault|all] [--root <dir>] [--vault <dir>]
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const DEFAULT_VAULT = "C:/Users/m.ahmed/Documents/Obsidian Vault";
+const DEFAULT_EXCLUDE = ["TKNL OS Graph", ".obsidian", ".trash"];
+const REQUIRED = ["AGENTS.md", "HANDOFF.md", "CLAUDE.md", "README.md"];
+const SECRETS = [
+  /nvapi-[A-Za-z0-9_-]{20,}/, /sk-ant-[A-Za-z0-9_-]{20,}/, /ghp_[A-Za-z0-9]{30,}/,
+  /github_pat_[A-Za-z0-9_]{30,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+];
+const f = (level, area, message, p) => ({ level, area, message, path: p });
+
+export function gitFiles(root) {
+  const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"],
+    { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 << 20 });
+  return [...new Set(out.split("\n").map((s) => s.trim()).filter(Boolean))];
+}
+
+export function checkRepo(root) {
+  const out = [];
+  for (const r of REQUIRED) if (!fs.existsSync(path.join(root, r))) out.push(f("FAIL", "repo", "required file missing", r));
+  let files;
+  try { files = gitFiles(root); } catch {
+    // FAIL, not WARN: a skipped secret scan must never read as a pass (CRITIC finding, 2026-10-24).
+    out.push(f("FAIL", "repo", "git file list failed; json/secret/nested-repo checks did not run", root));
+    return out;
+  }
+  const tops = new Set();
+  for (const rel of files) {
+    if (rel.includes("/")) tops.add(rel.split("/")[0]);
+    const abs = path.join(root, rel);
+    let st; try { st = fs.statSync(abs); } catch { continue; }
+    if (!st.isFile()) { tops.add(rel.replace(/\/$/, "")); continue; }
+    if (st.size > 1 << 20) continue;
+    const buf = fs.readFileSync(abs);
+    if (buf.subarray(0, 8000).includes(0)) continue;
+    const text = buf.toString("utf8");
+    // tsconfig files are JSONC (comments allowed); `npx tsc --noEmit` validates them.
+    if (rel.endsWith(".json") && !/(^|\/)tsconfig[^/]*\.json$/.test(rel)) {
+      try { JSON.parse(text.replace(/^\uFEFF/, "")); } catch (e) { out.push(f("FAIL", "json", "invalid JSON: " + e.message, rel)); }
+    }
+    text.split("\n").forEach((line, i) => {
+      if (line.includes("check:allow-secret")) return;
+      if (SECRETS.some((re) => re.test(line))) out.push(f("FAIL", "secret", "secret-like value", `${rel}:${i + 1}`));
+    });
+  }
+  for (const top of tops) {
+    if (fs.existsSync(path.join(root, top, ".git"))) out.push(f("WARN", "repo", "nested git repo among commit candidates", top));
+  }
+  return out;
+}
+
+function walk(dir, base, acc) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p, base, acc);
+    else if (e.name.endsWith(".md")) acc.push(path.relative(base, p).split(path.sep).join("/"));
+  }
+  return acc;
+}
+
+// Remove fenced code blocks and inline code, keep everything else.
+function stripCode(text) {
+  let fence = null; const keep = [];
+  for (const line of text.split("\n")) {
+    const m = line.match(/^\s*(```+|~~~+)/);
+    if (fence) { if (m && m[1][0] === fence[0] && m[1].length >= fence.length) fence = null; continue; }
+    if (m) { fence = m[1]; continue; }
+    keep.push(line.replace(/(\[\[[^\]]*\]\])|`[^`]*`/g, (_, w) => w || "")); // backticks inside a wikilink are title text
+  }
+  return keep.join("\n");
+}
+
+// Excluded folders still resolve as link targets; their notes are just not checked.
+export function checkVault(vault, exclude = DEFAULT_EXCLUDE) {
+  const out = [];
+  if (!fs.existsSync(vault)) return [f("FAIL", "vault", "vault directory not found", vault)];
+  const all = walk(vault, vault, []);
+  const skip = (n) => exclude.some((x) => n.startsWith(x.replace(/\/+$/, "") + "/"));
+  const notes = all.filter((n) => !skip(n));
+  const byPath = new Map(), byBase = new Map();
+  for (const n of all) {
+    byPath.set(n.slice(0, -3).toLowerCase(), n);
+    const b = path.posix.basename(n, ".md").toLowerCase();
+    byBase.set(b, [...(byBase.get(b) || []), n]);
+  }
+  // Ambiguous basename: prefer the linking note's own folder, else the shortest path (like Obsidian).
+  const resolve = (target, from) => {
+    const t = target.trim().replace(/\.md$/i, "").toLowerCase();
+    if (byPath.has(t)) return [byPath.get(t)];
+    // partial paths (Runs/README) match by path suffix, as in Obsidian
+    const c = t.includes("/") ? [...byPath].filter(([k]) => k.endsWith("/" + t)).map(([, v]) => v) : byBase.get(t) || [];
+    if (c.length < 2) return c;
+    const dir = path.posix.dirname(from);
+    const same = c.filter((x) => path.posix.dirname(x) === dir);
+    return [(same.length ? same : c).slice().sort((a, b) => a.length - b.length || (a < b ? -1 : 1))[0]];
+  };
+  const inbound = new Set(), homeLinked = new Map();
+  for (const n of notes) {
+    const text = stripCode(fs.readFileSync(path.join(vault, n), "utf8"));
+    const linked = new Set();
+    for (const m of text.matchAll(/\[\[([^\]]*)\]\]/g)) {
+      const target = m[1].split("|")[0].replace(/\\$/, "").split("#")[0];
+      if (!target.trim()) continue;
+      const hits = resolve(target, n);
+      if (!hits.length) out.push(f("FAIL", "vault", `broken wikilink [[${m[1]}]]`, n));
+      for (const h of hits) { linked.add(h); if (h !== n) inbound.add(h); }
+    }
+    homeLinked.set(n, linked.has("Gideon/Home.md"));
+  }
+  for (const n of notes) {
+    const base = path.posix.basename(n);
+    if (["Home.md", "README.md", "Welcome.md"].includes(base) || n.split("/").includes("Runs")) continue;
+    if (!inbound.has(n)) out.push(f("WARN", "vault", "orphan note (no inbound links)", n));
+  }
+  for (const n of notes) {
+    if (n.startsWith("Gideon/Projects/") && path.posix.basename(n) === "Overview.md" && !homeLinked.get(n))
+      out.push(f("FAIL", "vault", "project overview does not link to Gideon Home", n));
+  }
+  return out;
+}
+
+export function format(findings) {
+  const lines = findings.map((x) => `${x.level} ${x.area}: ${x.message} (${x.path})`);
+  const fail = findings.filter((x) => x.level === "FAIL").length;
+  lines.push(`check: ${fail} fail, ${findings.length - fail} warn`);
+  return { text: lines.join("\n"), fail };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  const a = process.argv.slice(2);
+  const opt = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : d; };
+  const mode = ["repo", "vault", "all"].find((m) => a.includes(m)) || "all";
+  const root = path.resolve(opt("--root", process.cwd()));
+  const vault = opt("--vault", DEFAULT_VAULT);
+  const ex = a.flatMap((x, i) => (x === "--exclude" ? [a[i + 1]] : []));
+  const findings = [...(mode !== "vault" ? checkRepo(root) : []), ...(mode !== "repo" ? checkVault(vault, ex.length ? ex : DEFAULT_EXCLUDE) : [])];
+  const { text, fail } = format(findings);
+  console.log(text);
+  process.exit(fail ? 1 : 0);
+}

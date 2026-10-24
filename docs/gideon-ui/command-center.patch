@@ -1,0 +1,596 @@
+diff --git a/index.html b/index.html
+index 9fd16df..a3f5b42 100644
+--- a/index.html
++++ b/index.html
+@@ -10,6 +10,7 @@
+   <body>
+     <nav id="bar">
+       <button id="sidebarBtn" title="Workspaces sidebar"><i data-lucide="panel-left"></i></button>
++      <button id="gideonBtn" title="GIDEON command center">GIDEON</button>
+       <button id="homeBtn" title="All projects">← Home</button>
+       <select id="projectSel" title="Switch project"></select>
+       <div id="tabs"></div>
+@@ -108,6 +109,8 @@
+     <div id="zoomCtl"><button id="zoomOut">−</button><span id="zoom">100%</span><button id="zoomIn">+</button></div>
+     <div id="map" hidden></div>
+ 
++    <section id="gideon" hidden></section>
++
+     <section id="home" hidden>
+       <div class="homeIn">
+         <h1>Paddock</h1>
+@@ -200,6 +203,10 @@
+           <legend>Obsidian</legend>
+           <label>Vault folder (run logs are copied to Gideon/Runs) <input name="vaultPath" /></label>
+         </fieldset>
++        <fieldset>
++          <legend>Langflow</legend>
++          <label>Workflows shown in GIDEON (one per line, <code>Name: url</code>) <textarea name="langflowLinks" rows="3" placeholder="Data pipeline: http://localhost:7860/flow/abc"></textarea></label>
++        </fieldset>
+         <div class="row end"><button value="cancel">Cancel</button><button class="primary" value="save">Save</button></div>
+       </form>
+     </dialog>
+diff --git a/src/command.ts b/src/command.ts
+new file mode 100644
+index 0000000..237822f
+--- /dev/null
++++ b/src/command.ts
+@@ -0,0 +1,325 @@
++import { invoke } from "@tauri-apps/api/core";
++import { esc, type Saved, type Settings } from "./types";
++import { ROSTER } from "./mission";
++import { nvidiaReady } from "./router";
++
++// GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
++// every value shown comes from that state, and anything not known is said plainly ("Not checked", "Unknown", ...).
++
++export interface CommandCtx {
++  state(): Saved;
++  settings(): Settings;
++  live(): Map<string, { status: string; last: number; running: boolean; since: number }>;
++  events(): { at: number; text: string; node?: string; kind: "info" | "warn" | "error" }[];
++  notifs(): { id: string; node?: string; title: string; body: string; at: number; read: boolean }[];
++  agentName(id?: string): string;
++  detectAgents(): Promise<Set<string>>;
++  submit(text: string): Promise<string>;
++  status(): string;
++  toggleVoice(): void;
++  showText(title: string, text: string): void;
++  openSettings(): void;
++  goBoards(): void;
++  goTo(nodeId: string): void;
++  save(): void;
++}
++export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean }
++export type Page = "overview" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity";
++
++const HOUR = 3600000, SESSION = 4 * HOUR, LOW = 3 * HOUR, HANDOFF = 3.75 * HOUR;
++const I: Record<string, string> = {
++  overview: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', tasks: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
++  agents: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.5c2.3.7 3.5 2.6 3.5 5.5"/>',
++  models: '<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 12l9-5M12 12L3 7M12 12v10"/>',
++  workflows: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.3 11l7.4-4M8.3 13l7.4 4"/>',
++  knowledge: '<path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5z"/><path d="M12 6v13.5"/>',
++  activity: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
++  boards: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
++  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>', at: '<circle cx="12" cy="12" r="3.5"/><path d="M15.5 8.5v5a2.5 2.5 0 005 0V12a8.5 8.5 0 10-3.4 6.8"/>',
++  doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>', play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>',
++  alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>', clock: '<circle cx="12" cy="13" r="8"/><path d="M12 8.5V13l3 2M9.5 2h5"/>',
++  heart: '<path d="M12 20s-8-4.7-8-10.5A4.5 4.5 0 0112 7a4.5 4.5 0 018 2.5C20 15.3 12 20 12 20z"/>', ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
++  close: '<path d="M6 6l12 12M18 6L6 18"/>', chev: '<path d="M9 6l6 6-6 6"/>',
++};
++const svg = (n: string, s = 16) => `<svg class="gi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] ?? ""}</svg>`;
++const NAV: [Page | "settings" | "boards", string][] = [["overview", "Overview"], ["tasks", "Tasks"], ["agents", "Agents"], ["models", "Models"], ["workflows", "Workflows"],
++  ["knowledge", "Knowledge"], ["activity", "Activity & Logs"], ["settings", "Settings"], ["boards", "Boards"]];
++
++const pad = (n: number) => String(n).padStart(2, "0");
++const hms = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
++const hm = (t: number) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
++function ago(t: number) {
++  if (!t) return "Unknown";
++  const s = Math.max(0, (Date.now() - t) / 1000);
++  return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
++}
++const cache = new WeakMap<Element, string>();
++/** Replace an element's HTML only when it changed, so a refresh never disturbs hover, focus or clicks. */
++function patch(e: Element, html: string) { if (cache.get(e) !== html) { cache.set(e, html); e.innerHTML = html; } }
++
++interface Task { id: string; title: string; sub: string; status: "Running" | "Waiting for approval" | "Completed" | "Stopped" | "Idle"; agent: string; at: number }
++const pill = (s: Task["status"]) => `<span class="gdPill ${{ Running: "run", "Waiting for approval": "wait", Completed: "ok", Stopped: "bad", Idle: "dim" }[s]}">${s}</span>`;
++
++export function mountCommand(ctx: CommandCtx): CommandApi {
++  const root = document.getElementById("gideon")!;
++  let page: Page = "overview", draft = "", nvKey: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
++  const dismissed = new Set<string>();
++  const ui = () => (ctx.state().ui ??= {});
++  const board = () => { const s = ctx.state(); return s.boards.find((b) => b.id === s.active) ?? s.boards[0]; };
++  const allNodes = () => ctx.state().boards.flatMap((b) => b.nodes.map((n) => ({ b, n })));
++
++  // ----- session clock -----
++  const elapsed = () => { const t = ui().sessionStart; return t ? Date.now() - t : -1; };
++  const phase = () => { const e = elapsed(); return e < 0 ? "none" : e >= SESSION ? "over" : e >= HANDOFF ? "handoff" : e >= LOW ? "low" : "ok"; };
++
++  // ----- data -----
++  function tasks(): Task[] {
++    const out: Task[] = [], live = ctx.live();
++    for (const { n } of allNodes()) {
++      const L = live.get(n.id);
++      if (n.kind === "mission" && n.data?.current) {
++        const c = n.data.current;
++        const st = { starting: "Running", running: "Running", "needs-you": "Waiting for approval", done: "Completed", stopped: "Stopped" }[c.status as string] as Task["status"] | undefined;
++        if (st && (c.task || c.summary)) out.push({ id: n.id, title: String(c.task || c.summary).slice(0, 120), sub: "Mission", status: st, agent: `GIDEON (${c.model || "Claude"})`, at: c.endedAt ?? c.startedAt ?? 0 });
++      } else if (n.kind === "subagent" && n.data) {
++        const s = n.data;
++        out.push({ id: n.id, title: String(s.description || "(no brief)").slice(0, 120), sub: "Sub-agent", status: s.status === "done" ? "Completed" : "Running", agent: `${s.type ?? "agent"} (${s.model ?? "model unknown"})`, at: s.endedAt ?? s.startedAt ?? 0 });
++      } else if ((n.kind === "console" || n.kind === "pipeline") && L && (L.running || L.status === "exited")) {
++        const st: Task["status"] = L.status === "working" ? "Running" : L.status === "needs" ? "Waiting for approval" : L.status === "exited" ? "Stopped" : L.since > 0 ? "Completed" : "Idle";
++        out.push({ id: n.id, title: n.title, sub: n.label || (n.kind === "pipeline" ? "Pipeline" : "Console"), status: st, agent: ctx.agentName(n.agent), at: L.last > 0 ? Date.now() - (performance.now() - L.last) : 0 });
++      }
++    }
++    return out.sort((a, b) => b.at - a.at);
++  }
++  function needing(): { id: string; who: string; what: string }[] {
++    const out: { id: string; who: string; what: string }[] = [], live = ctx.live();
++    for (const { n } of allNodes()) {
++      const wait = n.kind === "mission" ? n.data?.current?.status === "needs-you" : live.get(n.id)?.status === "needs";
++      if (!wait) continue;
++      const note = ctx.notifs().find((x) => x.node === n.id && !x.read);
++      out.push({ id: n.id, who: n.title, what: note?.body ? note.body.slice(0, 220) : "is waiting for your decision." });
++    }
++    return out;
++  }
++  function audit() {
++    const rows: { at: number; text: string; sub: string; tone: string }[] = [];
++    for (const e of ctx.events()) rows.push({ at: e.at, text: e.text, sub: "", tone: e.kind === "error" ? "bad" : e.kind === "warn" ? "wait" : "info" });
++    for (const x of ctx.notifs()) rows.push({ at: x.at, text: x.title, sub: x.body.slice(0, 160), tone: "wait" });
++    for (const b of ctx.state().boards) for (const h of b.handoffLog ?? []) {
++      const name = (id: string) => b.nodes.find((n) => n.id === id)?.title ?? id;
++      rows.push({ at: h.at, text: `Handoff ${h.status}: ${name(h.from)} to ${name(h.to)}`, sub: h.note ?? "", tone: "info" });
++    }
++    return rows.sort((a, b) => b.at - a.at);
++  }
++  const routes = () => {
++    const st = ctx.settings(), by: Record<string, { tiers: { tier: string; id: string }[] }> = {};
++    const add = (m: string, tier: string) => {
++      m = String(m ?? "").trim();
++      if (!m) return;
++      (by[m.startsWith("nv:") ? "NVIDIA" : m.startsWith("local:") ? "Ollama" : "Claude"] ??= { tiers: [] }).tiers.push({ tier, id: m.replace(/^(nv|local):/, "") });
++    };
++    add(st.routeLight, "Light"); add(st.routeGeneral, "General"); add(st.routeStrong, "Strong"); add(st.routeFallback, "Fallback");
++    by.Claude ??= { tiers: [] };
++    by.NVIDIA ??= { tiers: [] };
++    return by;
++  };
++  const shortModel = (id: string) => id.replace(/^[^/:]+\//, "").replace(/-\d+b-a\d+b$/i, "");
++  const links = () => String(ctx.settings().langflowLinks ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
++    const m = l.match(/^(.*?):\s*(https?:\/\/\S+)$/) ?? l.match(/^()(https?:\/\/\S+)$/);
++    if (!m) return null;
++    let name = m[1].trim();
++    if (!name) { try { name = new URL(m[2]).host; } catch { name = m[2]; } }
++    return { name, url: m[2] };
++  }).filter(Boolean) as { name: string; url: string }[];
++
++  async function poll() {
++    polled = Date.now();
++    nvKey = await nvidiaReady();
++    claudeFound = (await ctx.detectAgents().catch(() => undefined))?.has("claude");
++    const vault = String(ctx.settings().vaultPath ?? "").trim();
++    if (page === "knowledge" && vault) {
++      notesFor = vault;
++      notes = await invoke<string[]>("list_files", { root: `${vault}/Gideon`, ext: "md" }).then((l) => (l.length ? l : "none" as const)).catch(() => "none" as const);
++    }
++    refresh();
++  }
++
++  // ----- panels -----
++  const card = (title: string, count: string, body: string) => `<header class="gdHead"><h3>${title}</h3>${count ? `<span class="gdCount">${esc(count)}</span>` : ""}</header>${body}`;
++  const empty = (t: string) => `<div class="gdEmpty">${esc(t)}</div>`;
++
++  function topbar() {
++    const live = ctx.live(), exited = [...live.values()].filter((l) => l.status === "exited").length;
++    const errs = ctx.events().filter((e) => e.kind === "error" && Date.now() - e.at < 600000).length;
++    const health = errs ? { c: "bad", t: "Errors", s: `${errs} in the last 10 min` } : exited ? { c: "wait", t: "Attention", s: `${exited} stopped` } : { c: "ok", t: "Healthy", s: "no errors seen" };
++    const claude = claudeFound === undefined ? { c: "dim", t: "Not checked", s: "" } : claudeFound ? { c: "ok", t: "CLI found", s: "sign-in not checked" } : { c: "bad", t: "Claude CLI not found", s: "" };
++    const nv = nvKey === undefined ? { c: "dim", t: "Not checked", s: "" } : nvKey ? { c: "ok", t: "Key set", s: "not tested" } : { c: "dim", t: "No NVIDIA key", s: "" };
++    const ts = tasks(), busy = ts.some((t) => t.status === "Running" || t.status === "Waiting for approval");
++    const ring = errs ? "bad" : exited || needing().length ? "wait" : "ok", ph = phase();
++    const sess = ph === "none" ? `<div class="gdVal dim">No session started</div><button data-act="start" class="gdMini">Start session</button>`
++      : `<div class="gdVal"><span data-clock class="${ph === "low" || ph === "handoff" || ph === "over" ? "amber" : ""}">--:--:--</span>${ph === "low" || ph === "handoff" ? '<span class="gdPill wait">Low</span>' : ""}${ph === "over" ? '<span class="gdPill bad">Over</span>' : ""}</div>
++         <button data-act="reset" class="gdMini" title="Restart the 4-hour session clock">Restart clock</button>`;
++    const cell = (icon: string, label: string, c: string, t: string, s: string) => `<div class="gdStat">${svg(icon, 20)}<div><small>${label}</small><div class="gdVal"><i class="gdDot ${c}"></i>${esc(t)}</div>${s ? `<small class="sub">${esc(s)}</small>` : ""}</div></div>`;
++    return `<div class="gdBrand"><svg class="gdRing ${ring}" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="78 22" stroke-linecap="round"/><circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/><circle cx="20" cy="20" r="3" fill="currentColor"/></svg><b>GIDEON</b></div>
++      ${cell("heart", "System Health", health.c, health.t, health.s)}
++      <div class="gdStat">${svg("clock", 20)}<div><small>Time Remaining</small>${sess}</div></div>
++      ${cell("models", "Claude", claude.c, claude.t, claude.s)}${cell("models", "NVIDIA", nv.c, nv.t, nv.s)}
++      ${cell("agents", "GIDEON", busy ? "run" : "dim", busy ? "Active" : "Idle", "")}`;
++  }
++  function queue(full: boolean) {
++    const ts = tasks();
++    if (!ts.length) return card("Task Queue", "", empty("No tasks yet"));
++    const shown = full ? ts : ts.slice(0, 6);
++    return card("Task Queue", `${ts.length} task${ts.length === 1 ? "" : "s"}`, `<div class="gdTable"><div class="gdTr gdTh gdTasks"><span>Task</span><span>Status</span><span>Assigned agent</span><span>Updated</span><span></span></div>
++      ${shown.map((t) => `<button class="gdTr gdTasks gdRow" data-go="${esc(t.id)}" title="Open on the board"><span class="gdCell"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></span>${pill(t.status)}<span>${esc(t.agent)}</span><span class="mut">${esc(ago(t.at))}</span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`);
++  }
++  function models() {
++    const r = routes(), rows = Object.entries(r).map(([p, v]) => {
++      const avail = p === "Claude" ? (claudeFound === undefined ? "Not checked" : claudeFound ? "CLI found" : "Not found") : p === "NVIDIA" ? (nvKey === undefined ? "Not checked" : nvKey ? "Key set, not tested" : "No key") : "Not checked";
++      const cost = p === "NVIDIA" ? "free endpoint, limits not published" : p === "Claude" ? "your Claude plan" : "Cost unknown";
++      const use = v.tiers.length ? v.tiers.map((t) => `<span title="${esc(t.id)}">${esc(t.tier)} · ${esc(shortModel(t.id))}</span>`).join("") : "Not routed";
++      return `<div class="gdTr gdModels"><span class="gdCell"><b>${p}</b></span><span class="gdPill ${avail === "Not found" || avail === "No key" ? "bad" : avail.startsWith("Not checked") ? "dim" : "ok"}">${avail}</span><span class="mut gdUse">${use}</span><span class="mut">${cost}</span></div>`;
++    });
++    return card("Models", `${rows.length} providers`, `<div class="gdTable"><div class="gdTr gdTh gdModels"><span>Provider</span><span>Available</span><span>Current use</span><span>Cost</span></div>${rows.join("")}</div>`);
++  }
++  function workflows() {
++    const l = links();
++    if (!l.length) return card("Workflows", "", empty("No Langflow workflows configured. Add them in Settings, one per line as Name: url."));
++    return card("Workflows", `${l.length} configured`, `<div class="gdTable">${l.map((w, i) => `<button class="gdTr gdFlow gdRow" data-flow="${i}" title="${esc(w.url)}"><span class="gdCell"><b>${esc(w.name)}</b><small>Langflow</small></span><span class="gdPill dim">Not checked</span><span class="mut">${svg("ext", 14)}</span></button>`).join("")}</div>`);
++  }
++  function roster() {
++    const subs = allNodes().filter(({ n }) => n.kind === "subagent" && n.data?.status === "running").map(({ n }) => n.data);
++    const t = tasks().find((x) => x.sub === "Mission" && x.status !== "Completed" && x.status !== "Stopped");
++    const row = (name: string, desc: string, model: string, task: string, on: boolean) => `<div class="gdAgent${on ? " on" : ""}"><div class="top"><b>${esc(name)}</b><span class="gdPill ${on ? "run" : "dim"}">${on ? "Active" : "Idle"}</span></div><small class="gdDesc" title="${esc(desc)}">${esc(desc)}</small><small class="mut">Current task: ${esc(task || "Idle")}</small><small class="mut">Model: ${esc(model)}</small></div>`;
++    const list = Object.entries(ROSTER).map(([k, v]) => { const s = subs.find((x: any) => String(x.type).toLowerCase() === k.toLowerCase()); return row(k, v.description.slice(0, 90), v.model, s?.description?.slice(0, 80) ?? "", !!s); });
++    return card("Agent Roster", `${list.length + 1} agents`, `<div class="gdAgents">${row("GIDEON", "Orchestrator: plans and delegates", "claude-opus-5-5", t?.title.slice(0, 80) ?? "", !!t)}${list.join("")}</div>`);
++  }
++  function auditPanel(full: boolean) {
++    const rows = audit(), shown = rows.slice(0, full ? 150 : 8);
++    return card("Recent Audit Events", rows.length ? `${Math.min(rows.length, full ? 150 : 8)} recent` : "", rows.length ? `<div class="gdAudit">${shown.map((r) => `<div class="gdEv"><span class="gdDot ${r.tone}"></span><time>${hm(r.at)}</time><div><b>${esc(r.text)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</div></div>`).join("")}</div>${full ? "" : '<button class="gdLink" data-nav="activity">View all logs ' + svg("chev", 12) + "</button>"}` : empty("No events yet"));
++  }
++  function approval() {
++    const n = needing().filter((x) => !dismissed.has(x.id));
++    if (!n.length) return "";
++    const f = n[0];
++    return `<button class="gdX" data-act="dismiss" data-id="${esc(f.id)}" title="Dismiss">${svg("close", 14)}</button><h3>${svg("alert", 16)} Approval Required${n.length > 1 ? ` <span class="gdCount">+${n.length - 1} more</span>` : ""}</h3>
++      <p><b>${esc(f.who)}</b> ${esc(f.what)}</p><div class="gdBtns"><button data-go="${esc(f.id)}">Open</button></div>`;
++  }
++  function banner() {
++    const ph = phase(), e = elapsed();
++    if (ph !== "low" && ph !== "handoff" && ph !== "over") return "";
++    const mins = Math.max(0, Math.ceil((SESSION - e) / 60000));
++    const low = `<div class="gdBanLow">${svg("clock", 22)}<div><b>${ph === "over" ? "Session time is up" : "Session Time Low"}</b><small>${ph === "over" ? "The 4-hour session has ended." : `You have ${mins} minute${mins === 1 ? "" : "s"} remaining in this 4-hour session.`}</small></div></div>`;
++    if (ph === "low") return low;
++    const cur = tasks().find((t) => t.status === "Running" || t.status === "Waiting for approval");
++    return low + `<div class="gdBanHand"><div>${svg("doc", 20)}</div><div class="grow"><b>Handoff Summary</b><small>Current task: ${esc(cur ? `${cur.title} (${cur.status.toLowerCase()})` : "none running")}</small><small>Next step: read HANDOFF.md, then continue in a new session.</small></div><button data-act="handoff">View HANDOFF.md ${svg("ext", 13)}</button></div>`;
++  }
++  function knowledge() {
++    const vault = String(ctx.settings().vaultPath ?? "").trim();
++    if (!vault) return card("Knowledge", "", empty("Vault not configured. Set the Obsidian vault folder in Settings."));
++    if (notes === undefined || notesFor !== vault) return card("Knowledge", "", empty("Loading notes…"));
++    if (notes === "none") return card("Knowledge", "", empty(`No Gideon/ notes found in ${vault}.`));
++    return card("Knowledge", `${notes.length} note${notes.length === 1 ? "" : "s"}`, `<div class="gdTable">${notes.map((f, i) => `<button class="gdTr gdFlow gdRow" data-note="${i}"><span class="gdCell"><b>${esc(f.replace(/\.md$/i, ""))}</b><small>Gideon/${esc(f)}</small></span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`);
++  }
++  const panel = (name: string) => (({ queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
++
++  // ----- shell -----
++  const P = (name: string, cls = "") => `<section class="gdCard ${cls}" data-panel="${name}"></section>`;
++  function layout() {
++    if (page === "overview") return `<h1 class="gdH1">What should we work on?</h1>
++      <div class="gdCmd"><textarea id="gdText" rows="2" placeholder="Describe a task, goal, or ask a question…" spellcheck="false"></textarea>
++        <div class="gdCmdBar"><button data-act="mic" title="Speak (click again to stop)">${svg("mic", 18)}</button><button data-act="at" title="Direct work to an agent">${svg("at", 18)}</button>
++          <span class="gdHint">Use @ to direct work to an agent</span><span class="grow"></span><span class="gdOut" data-out></span>
++          <button data-act="plan" class="gdBtn">${svg("doc", 15)} Plan first</button><button data-act="run" class="gdBtn primary">${svg("play", 14)} Run task</button></div></div>
++      <div class="gdGrid"><div class="gdMain">${P("queue")}<div class="gdTwo">${P("models")}${P("workflows")}</div></div>
++        <div class="gdSide"><div class="gdApproval" data-panel="approval"></div>${P("roster")}${P("audit")}</div></div>`;
++    const one = { tasks: P("queueFull"), agents: P("roster"), models: P("models"), workflows: P("workflows"), knowledge: P("knowledge"), activity: P("auditFull") }[page];
++    return `<h1 class="gdH1">${NAV.find((n) => n[0] === page)![1]}</h1><div class="gdFull">${one}</div>`;
++  }
++  function shell() {
++    root.innerHTML = `<header class="gdTop" data-panel="topbar"></header>
++      <nav class="gdNav">${NAV.map(([id, label]) => `<button data-nav="${id}" class="${id === page ? "on" : ""}">${svg(id)}<span>${label}</span></button>`).join("")}</nav>
++      <main class="gdPage"><div class="gdBody">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer>`;
++    const t = root.querySelector<HTMLTextAreaElement>("#gdText");
++    if (t) { t.value = draft; t.oninput = () => (draft = t.value); t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(false); } }; }
++    refresh();
++  }
++  function refresh() {
++    if (root.hidden) return;
++    root.querySelectorAll<HTMLElement>("[data-panel]").forEach((e) => {
++      const html = panel(e.dataset.panel!);
++      patch(e, html);
++      if (e.dataset.panel === "approval") e.hidden = !html;
++      if (e.dataset.panel === "banner") { e.hidden = !html; e.classList.toggle("hand", phase() === "handoff"); }
++    });
++    tick();
++  }
++  function tick() {
++    if (root.hidden) return;
++    const c = root.querySelector<HTMLElement>("[data-clock]");
++    if (c) c.textContent = hms(SESSION - elapsed());
++    const o = root.querySelector<HTMLElement>("[data-out]");
++    if (o) { const s = ctx.status(); if (o.textContent !== s) o.textContent = s; }
++    if (phase() === "low" || phase() === "handoff") { /* banner re-render is string-diffed: only changes per minute */ patchBanner(); }
++  }
++  const patchBanner = () => { const e = root.querySelector<HTMLElement>('[data-panel="banner"]'); if (e) { const h = banner(); patch(e, h); e.hidden = !h; e.classList.toggle("hand", phase() === "handoff"); } };
++
++  async function run(planFirst: boolean) {
++    const t = root.querySelector<HTMLTextAreaElement>("#gdText"), text = (t?.value ?? draft).trim();
++    if (!text) return;
++    const out = root.querySelector<HTMLElement>("[data-out]");
++    if (out) out.textContent = "…";
++    const r = await ctx.submit(planFirst ? `Plan only, don't implement: ${text}` : text);
++    draft = ""; if (t) t.value = "";
++    if (out && r) out.textContent = r;
++  }
++  async function handoff() {
++    const b = board();
++    if (!b) return ctx.showText("HANDOFF.md", "No project is open, so there is no HANDOFF.md to read.");
++    const txt = await invoke<string>("read_text", { path: `${b.cwd}/HANDOFF.md` }).catch(() => "");
++    ctx.showText("HANDOFF.md", txt || `No HANDOFF.md found in ${b.cwd}.`);
++  }
++
++  root.addEventListener("click", async (e) => {
++    const t = e.target as HTMLElement, q = (s: string) => t.closest<HTMLElement>(s);
++    const nav = q("[data-nav]")?.dataset.nav;
++    if (nav) { if (nav === "settings") return ctx.openSettings(); if (nav === "boards") return ctx.goBoards(); return show(nav as Page); }
++    const go = q("[data-go]")?.dataset.go;
++    if (go) return ctx.goTo(go);
++    const flow = q("[data-flow]")?.dataset.flow;
++    if (flow !== undefined) { const w = links()[+flow]; if (w && /^https?:\/\//.test(w.url)) invoke("run_cmd", { cwd: ".", program: "explorer.exe", args: [w.url], stdin: null }).catch(() => ctx.showText(w.name, w.url)); return; }
++    const note = q("[data-note]")?.dataset.note;
++    if (note !== undefined && Array.isArray(notes)) {
++      const f = notes[+note], vault = String(ctx.settings().vaultPath ?? "").trim();
++      return ctx.showText(f, await invoke<string>("read_text", { path: `${vault}/Gideon/${f}` }).catch(() => `Cannot read ${f}.`));
++    }
++    const act = q("[data-act]");
++    if (!act) return;
++    switch (act.dataset.act) {
++      case "run": return void run(false);
++      case "plan": return void run(true);
++      case "mic": return ctx.toggleVoice();
++      case "at": { const ta = root.querySelector<HTMLTextAreaElement>("#gdText"); if (ta) { ta.value = ta.value.startsWith("@") ? ta.value : "@" + ta.value; draft = ta.value; ta.focus(); ta.setSelectionRange(1, 1); } return; }
++      case "start": ui().sessionStart = Date.now(); ctx.save(); return refresh();
++      case "reset": ui().sessionStart = Date.now(); ctx.save(); return refresh();
++      case "handoff": return void handoff();
++      case "dismiss": dismissed.add(act.dataset.id!); return refresh();
++    }
++  });
++
++  function show(p: Page = "overview") {
++    const was = page;
++    page = p;
++    root.hidden = false;
++    document.body.classList.add("ongideon");
++    if (!root.firstElementChild || was !== p) shell(); else refresh();
++    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - polled > 30000) poll(); }, 1000);
++    poll();
++  }
++  function hide() {
++    root.hidden = true;
++    document.body.classList.remove("ongideon");
++    clearInterval(timer); timer = 0;
++  }
++  return { show, hide, visible: () => !root.hidden };
++}
+diff --git a/src/main.ts b/src/main.ts
+index 3a5ef2d..e869d31 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -25,6 +25,7 @@ import { paint, ic } from "./icons";
+ import { openMap } from "./mapview";
+ import { openCompose } from "./compose";
+ import { quickOpen } from "./quickopen";
++import { mountCommand, type CommandApi } from "./command";
+ import { Recorder, transcribe, speak, warmVoice, plan, type Plan } from "./voice";
+ import { type Board, type Ctx, type Kind, type Link, type LinkType, type Node, type Profile, type Saved, type Settings, DEFAULT_SETTINGS, uid, esc } from "./types";
+ import { SearchAddon } from "@xterm/addon-search";
+@@ -91,6 +92,9 @@ const live = new Map<string, Live>();
+ const els = new Map<string, HTMLElement>();
+ let state: Saved = { version: 1, active: "", boards: [], profiles: [], presets: [] };
+ let focused = "";
++let gideon: CommandApi | undefined;
++/** Commands from GIDEON need an open board; use the first one without leaving the command center. */
++function ensureBoard() { if (!active() && state.boards[0]) switchTo(state.boards[0].id), gideon?.show(); }
+ let zTop = 1;
+ 
+ let saveTimer = 0;
+@@ -314,6 +318,7 @@ function renderTabs() {
+ }
+ 
+ function switchTo(id: string) {
++  gideon?.hide();
+   if (id && state.ui) state.ui.home = false;
+   state.active = id;
+   worlds.forEach((w, k) => (w.hidden = k !== id));
+@@ -371,6 +376,7 @@ async function closeProject(cwd: string) {
+ }
+ 
+ function goHome() {
++  gideon?.hide();
+   (state.ui ??= {}).home = true;
+   state.active = "";
+   worlds.forEach((w) => (w.hidden = true));
+@@ -682,6 +688,7 @@ function openQuick() {
+     cmd("Resume all stopped consoles", "", resumeAll),
+     cmd("New workspace", "Ctrl+Shift+T", () => newWorkspace(b.cwd)),
+     cmd("New project", "", newProjectDialog),
++    cmd("Open GIDEON command center", "", () => gideon?.show()),
+     cmd("Projects home", "Ctrl+Shift+H", goHome),
+     cmd("Settings", "", () => $<HTMLButtonElement>("#settingsBtn").click()),
+   ], async () => (await invoke<string[]>("list_files", { root: b.cwd, ext: "*" })).map((f) => ({
+@@ -1906,6 +1913,7 @@ document.addEventListener("pointerdown", (e) => { if (!(e.target as HTMLElement)
+ function goTo(id: string) {
+   const b = boardOf(id), n = nodeOf(id);
+   if (!b || !n) return;
++  gideon?.hide();
+   if (b.id !== state.active) switchTo(b.id);
+   centerOn(b, n);
+   live.get(id)?.term.focus();
+@@ -3332,4 +3340,14 @@ document.addEventListener("keydown", (e) => {
+   goHome();
+   if (state.ui?.sidebar !== false) toggleSidebar(true); // the project list is visible unless you closed it
+   updatePorts();
++  gideon = mountCommand({
++    state: () => state, settings, live: () => live, events: () => events, notifs: () => notifs,
++    agentName: (id) => AGENTS.find((a) => a.id === id)?.name ?? id ?? "Unknown",
++    detectAgents, status: () => $("#cmdOut").textContent ?? "", toggleVoice: () => { ensureBoard(); toggleVoice("board"); },
++    submit: async (text) => { ensureBoard(); await submitComposer(text); return $("#cmdOut").textContent ?? ""; },
++    showText: (t, x) => showText(t, x), openSettings: () => $<HTMLButtonElement>("#settingsBtn").click(), goBoards: () => { goHome(); }, goTo, save,
++  });
++  $("#gideonBtn").onclick = () => gideon?.show();
++  gideon.show(); // GIDEON is the landing view; "Boards" or Home returns to the projects
++  
+ })();
+diff --git a/src/styles.css b/src/styles.css
+index 6e746e1..5e56f82 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -294,7 +294,7 @@ dialog#settings code { font-family: var(--mono); font-size: 11px; color: var(--n
+ #tabs { flex: 0 1 auto; }
+ .tab.on { border-color: rgba(232, 96, 77, 0.45); }
+ #closeProject { color: var(--muted); }
+-body.athome #bar > :not(#settingsBtn):not(.grow):not(#sidebarBtn), body.athome .rail, body.athome #dock, body.athome #zoomCtl,
++body.athome #bar > :not(#settingsBtn):not(.grow):not(#sidebarBtn):not(#gideonBtn), body.athome .rail, body.athome #dock, body.athome #zoomCtl,
+ body.athome #branch, body.athome #teamPanel, body.athome #map, body.athome #activity, body.athome #inspector { display: none !important; }
+ body.athome.withSidebar #home { left: 250px; }
+ 
+@@ -760,3 +760,121 @@ body.withActivity #dock { bottom: 222px; } body.withActivity #zoomCtl, body.with
+ .pend.merged { border: 1px solid #6db86d; color: #6db86d; } .pend.human, .pend.approved { border: 1px solid #e8b048; color: #e8b048; }
+ .pend.failed { border: 1px solid #d94545; color: #d94545; }
+ .mclock.warn { color: #e8b048; }
++
++/* ===== GIDEON command center ===== */
++#gideon { position: fixed; inset: 0; z-index: 14; background: var(--bg); display: grid; overflow: hidden;
++  grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
++  grid-template-areas: "top top" "nav page" "nav banner"; }
++#gideon[hidden] { display: none; }
++body.ongideon #sidebar, body.ongideon .rail, body.ongideon #dock, body.ongideon #zoomCtl, body.ongideon #branch, body.ongideon #teamPanel,
++body.ongideon #map, body.ongideon #activity, body.ongideon #inspector { display: none !important; }
++body.ongideon #bar { display: none !important; }
++#gideonBtn { font-weight: 600; letter-spacing: 0.06em; }
++body.ongideon #gideonBtn { border-color: var(--work); color: var(--work); }
++#gideon .gi { flex: none; display: block; }
++#gideon .grow { flex: 1; }
++#gideon small { color: var(--muted); font-size: 11px; }
++.gdTop { grid-area: top; display: flex; align-items: center; gap: 0; padding: 0 16px; min-height: 62px; border-bottom: 1px solid var(--line); background: var(--panel); overflow: hidden; }
++.gdBrand { display: flex; align-items: center; gap: 10px; padding-right: 22px; margin-right: 6px; border-right: 1px solid var(--line); height: 38px; letter-spacing: 0.16em; font-size: 15px; }
++.gdRing { flex: none; }
++.gdRing.ok { color: var(--work); } .gdRing.wait { color: var(--needs); } .gdRing.bad { color: var(--bad); }
++.gdStat { display: flex; align-items: center; gap: 10px; padding: 0 20px; height: 38px; border-right: 1px solid var(--line); color: var(--muted); min-width: 0; }
++.gdStat:last-child { border-right: 0; margin-left: auto; }
++.gdStat > div { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; }
++.gdStat small { line-height: 1.15; }
++.gdStat small.sub { color: var(--dim); font-size: 10.5px; }
++.gdVal { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
++.gdVal .amber { color: var(--needs); }
++.gdVal [data-clock] { font: 600 15px var(--mono); }
++.gdVal.dim { color: var(--muted); }
++.gdDot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); display: inline-block; flex: none; }
++.gdDot.ok { background: var(--ok); } .gdDot.run, .gdDot.info { background: var(--work); } .gdDot.wait { background: var(--needs); } .gdDot.bad { background: var(--bad); }
++.gdMini { padding: 1px 8px; font-size: 11px; color: var(--ink-soft); width: max-content; }
++.gdNav { grid-area: nav; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; border-right: 1px solid var(--line); overflow: auto; background: var(--panel); }
++.gdNav button { display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 9px 12px; border-color: transparent; border-radius: 8px; color: var(--ink-soft); font-size: 13.5px; text-align: left; }
++.gdNav button:hover { background: var(--panel-3); color: var(--ink); }
++.gdNav button.on { background: color-mix(in srgb, var(--work) 14%, transparent); border-color: color-mix(in srgb, var(--work) 35%, transparent); color: var(--work); }
++.gdNav button:last-child { margin-top: auto; }
++.gdPage { grid-area: page; overflow: auto; padding: 18px 20px 14px; min-width: 0; }
++.gdBody { max-width: 1640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
++.gdH1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
++.gdCmd { background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; padding: 12px 14px; transition: border-color 0.15s; }
++.gdCmd:focus-within { border-color: var(--work); }
++.gdCmd textarea { width: 100%; resize: none; background: transparent; border: 0; padding: 2px 0 8px; font-size: 14px; outline: none; min-height: 52px; }
++.gdCmdBar { display: flex; align-items: center; gap: 8px; min-height: 34px; }
++.gdCmdBar > button:not(.gdBtn) { border-color: transparent; color: var(--ink-soft); padding: 6px; }
++.gdHint { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++.gdOut { color: var(--ink-soft); font-size: 12px; max-width: 38ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.gdBtn { padding: 7px 14px; border-radius: 8px; }
++.gdBtn.primary { background: var(--work); color: var(--bg); }
++.gdBtn.primary:hover { filter: brightness(1.1); background: var(--work); }
++.gdGrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
++.gdMain, .gdSide, .gdFull { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
++.gdTwo { align-items: start; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; }
++.gdCard { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 14px 10px; min-width: 0; }
++.gdHead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
++.gdHead h3, .gdApproval h3 { margin: 0; font-size: 15px; font-weight: 600; }
++.gdCount { font-size: 11px; color: var(--muted); background: var(--panel-3); border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; font-weight: 400; }
++.gdEmpty { color: var(--muted); padding: 6px 4px 10px; font-size: 13px; }
++.gdTable { display: flex; flex-direction: column; }
++.gdTr { display: grid; align-items: center; gap: 12px; padding: 9px 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0; width: 100%; text-align: left; font-size: 12.5px; background: transparent; }
++.gdTr > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
++.gdTr.gdTh { border-top: 0; color: var(--muted); font-size: 11.5px; padding-top: 2px; padding-bottom: 6px; }
++.gdTasks { grid-template-columns: minmax(0, 2.4fr) 150px minmax(0, 1.2fr) 80px 16px; }
++.gdModels { grid-template-columns: 58px 96px minmax(0, 1.7fr) minmax(0, 0.9fr); align-items: start; font-size: 12px; }
++.gdUse { display: flex; flex-direction: column; gap: 2px; overflow: visible; white-space: nowrap; }
++.gdUse > span { overflow: hidden; text-overflow: ellipsis; }
++.gdFlow { grid-template-columns: minmax(0, 1fr) auto 16px; }
++.gdRow:hover { background: var(--panel-2); }
++.gdCell { display: flex; flex-direction: column; gap: 1px; }
++.gdCell b { font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++.gdCell small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++.mut { color: var(--muted); }
++.gdPill { display: inline-block; width: max-content; max-width: 100%; padding: 1px 9px; border-radius: 6px; font-size: 11px; line-height: 1.5; white-space: nowrap; border: 1px solid var(--line); color: var(--muted); }
++.gdPill.run, .gdPill.ok { color: var(--work); border-color: color-mix(in srgb, var(--work) 40%, transparent); background: color-mix(in srgb, var(--work) 12%, transparent); }
++.gdPill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: color-mix(in srgb, var(--ok) 12%, transparent); }
++.gdPill.wait { color: var(--needs); border-color: color-mix(in srgb, var(--needs) 45%, transparent); background: color-mix(in srgb, var(--needs) 12%, transparent); }
++.gdPill.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); background: color-mix(in srgb, var(--bad) 12%, transparent); }
++.gdApproval { position: relative; border: 1px solid color-mix(in srgb, var(--needs) 55%, transparent); border-radius: 10px; padding: 14px; background: color-mix(in srgb, var(--needs) 7%, var(--panel)); }
++.gdApproval[hidden] { display: none; }
++.gdApproval h3 { display: flex; align-items: center; gap: 8px; color: var(--needs); }
++.gdApproval p { margin: 8px 0 12px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
++.gdBtns { display: flex; gap: 8px; }
++.gdBtns button { padding: 5px 14px; border-radius: 8px; }
++.gdX { position: absolute; top: 8px; right: 8px; border-color: transparent; padding: 3px; color: var(--muted); }
++.gdAgents { display: flex; flex-direction: column; gap: 6px; padding: 0 2px 2px 0; }
++.gdAgent { flex: none; }
++.gdDesc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++.gdAgent { display: flex; flex-direction: column; gap: 2px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; transition: border-color 0.15s, background 0.15s; }
++.gdAgent:hover { background: var(--panel-2); }
++.gdAgent.on { border-color: color-mix(in srgb, var(--work) 50%, transparent); }
++.gdAgent .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
++.gdAgent small { overflow-wrap: anywhere; }
++.gdAudit { display: flex; flex-direction: column; }
++.gdEv { display: grid; grid-template-columns: 8px 40px minmax(0, 1fr); gap: 8px; align-items: start; padding: 9px 2px; border-top: 1px solid var(--line); font-size: 12.5px; }
++.gdEv:first-child { border-top: 0; }
++.gdEv .gdDot { margin-top: 5px; }
++.gdEv time { color: var(--muted); font: 11.5px var(--mono); padding-top: 1px; }
++.gdEv b { font-weight: 500; overflow-wrap: anywhere; display: block; }
++.gdEv small { display: block; overflow-wrap: anywhere; }
++.gdLink { border: 0; color: var(--ink-soft); font-size: 12px; margin-left: auto; display: flex; align-items: center; gap: 4px; }
++.gdBanner { grid-area: banner; display: flex; align-items: center; gap: 0; margin: 0 20px 14px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--needs) 50%, transparent);
++  border-radius: 10px; background: color-mix(in srgb, var(--needs) 8%, var(--panel)); }
++.gdBanner[hidden] { display: none; }
++.gdBanLow, .gdBanHand { display: flex; align-items: center; gap: 12px; min-width: 0; }
++.gdBanLow { color: var(--needs); padding-right: 20px; }
++.gdBanLow > div, .gdBanHand > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
++.gdBanLow b, .gdBanHand b { color: var(--needs); font-weight: 600; font-size: 13px; }
++.gdBanLow small, .gdBanHand small { color: var(--ink-soft); }
++.gdBanHand { flex: 1; border-left: 1px solid var(--line-2); padding-left: 20px; color: var(--needs); }
++.gdBanHand button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--ink); }
++@media (max-width: 1100px) {
++  #gideon { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "top" "nav" "page" "banner"; }
++  .gdTop { flex-wrap: wrap; row-gap: 8px; padding: 8px 12px; }
++  .gdStat { padding: 0 12px; } .gdStat:last-child { margin-left: 0; }
++  .gdNav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 6px 10px; }
++  .gdNav button { padding: 6px 10px; white-space: nowrap; } .gdNav button:last-child { margin-top: 0; }
++  .gdGrid, .gdTwo { grid-template-columns: minmax(0, 1fr); }
++  .gdBanner { flex-direction: column; align-items: stretch; gap: 10px; } .gdBanHand { border-left: 0; padding-left: 0; }
++  .gdTasks { grid-template-columns: minmax(0, 1fr) 130px; } .gdTasks > :nth-child(n+3) { display: none; }
++}
+diff --git a/src/types.ts b/src/types.ts
+index 3aae5c9..2529a86 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -45,6 +45,7 @@ export interface Settings {
+   routeLight: string; routeGeneral: string; routeStrong: string; // model router tiers: nv:<id>, local:<ollama>, or a Claude model
+   routeFallback: string; // free model used when a tier's model fails (never a paid one)
+   nvidiaModels: string;  // NVIDIA Build models the router may use, comma-separated (free endpoints only)
++  langflowLinks: string; // Langflow workflows shown in GIDEON, one "Name: url" per line
+   vaultPath: string;     // Obsidian vault: run logs are copied to <vault>/Gideon/Runs
+   shortcuts?: Record<string, string>;
+ }
+@@ -55,6 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
+   // Tested 2026-10-24: lightning ~1.4 s, super-vl ~1 s, gpt-oss-20b ~40 s; deepseek-v4.1-flash and glm-5.3-flash timed out at 60 s.
+   routeLight: "nv:nvidia/nemotron-3.5-lightning-30b-a3b", routeGeneral: "nv:openai/gpt-oss-20b", routeStrong: "nv:nvidia/nemotron-3.5-super-vl-120b-a12b",
+   routeFallback: "local:qwen3.5:2b", nvidiaModels: "nvidia/nemotron-3.5-lightning-30b-a3b, openai/gpt-oss-20b, nvidia/nemotron-3.5-super-vl-120b-a12b",
++  langflowLinks: "",
+   vaultPath: "C:/Users/m.ahmed/Documents/Obsidian Vault",
+   roles: [
+     "Architect: Plan the approach before any code: components, data flow, risks. Write the plan; don't implement unless asked.",
+@@ -68,7 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
+ };
+ 
+ export interface Saved { version: 1; active: string; boards: Board[]; profiles?: Profile[]; presets?: Preset[];
+-  settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; activity?: boolean; inspector?: boolean };
++  settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; activity?: boolean; inspector?: boolean; sessionStart?: number };
+   templates?: { name: string; nodes: Node[]; links: Link[] }[]; automations?: any[];
+   projectNames?: Record<string, string> /* display name per project folder */ }
+ 

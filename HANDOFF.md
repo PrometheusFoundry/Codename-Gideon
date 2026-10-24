@@ -12,7 +12,8 @@
 - **Done:** router defaults in `src/types.ts` and `~/.claude/bin/nv.mjs` are now bolt-e4b / minimax-m3.1-flash / lightning (`NV_MAX_TOKENS`, `NV_THINK=0` added to nv.mjs). `AGENTS.md` has SAFO, DISPATCH (router), TRANSCRIBER, SCOUT, MNEMOSYNE, KEEPER. `scripts/check.mjs` + `npm run check` + `tests/check.test.ts` (deterministic repo and vault checks). Vault: `Gideon/Projects.md`, `Gideon/Projects/Paddock/Overview.md`, `Gideon/Agent Registry.md`, links in Home, Model Routing, Decisions.
 - **Verified on the PC:** `npm test` 25/25, `npx tsc --noEmit` exit 0, each new tier answered via nv.mjs with `served=` equal to requested. `npm run check` exits 1 on one real item: fake key fixture in `docs/integrations/stage-ab.diff:408` (keep the diff out of the first commit).
 - **NOT RUN:** tauri build/install. The installed app keeps its saved router settings; change them in Settings → Model router.
-- **Waiting on the user:** git name/email, first commit, private GitHub repo, backup folder.
+- **Git:** private remote `ahmedibnmubeen-ops/Codename-Gideon`, branch `main`, first commit 8943b53 pushed 2026-10-24 (repo-local identity ahmedibnmubeen-ops). `docs/integrations/stage-ab.diff` is git-ignored (fake key fixtures).
+- **Waiting on the user:** backup folder for a weekly `git bundle`.
 
 ## Earlier: SAFO + Internal Arguments integration (2026-10-24, cloud thread)
 

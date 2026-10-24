@@ -57,7 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // (text, classify, JSON, tools). super-vl answers as private/nvidia/nemotron-3.5-super-120b-a12b, gpt-oss-20b 7-13 s: kept as options only.
   // deepseek-v4.1-flash and glm-5.3-flash timed out at 60 s.
   routeLight: "nv:nvidia/nemotron-3.5-bolt-e4b", routeGeneral: "nv:minimaxai/minimax-m3.1-flash", routeStrong: "nv:nvidia/nemotron-3.5-lightning-30b-a3b",
-  routeFallback: "local:qwen3.5:2b",
+  routeFallback: "local:qwen3.5:0.8b", // PASS all four local cases 2026-10-24 (docs/olmatrix.mjs); qwen3.5:2b is no longer installed
   nvidiaModels: "nvidia/nemotron-3.5-bolt-e4b, minimaxai/minimax-m3.1-flash, nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b, openai/gpt-oss-20b",
   langflowLinks: "",
   vaultPath: "C:/Users/m.ahmed/Documents/Obsidian Vault",

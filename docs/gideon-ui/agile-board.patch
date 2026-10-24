@@ -1,0 +1,497 @@
+diff --git a/src/agile.ts b/src/agile.ts
+new file mode 100644
+index 0000000..8baa207
+--- /dev/null
++++ b/src/agile.ts
+@@ -0,0 +1,103 @@
++// Pure derivation for the GIDEON agile board. No imports, erasable TS only. Everything shown is derived from a plain snapshot
++// that command.ts builds from existing app data; the only new state is the small backlog.
++export type Col = "backlog" | "progress" | "needs" | "review" | "done";
++export const COLS: { id: Col; title: string }[] = [
++  { id: "backlog", title: "Backlog" }, { id: "progress", title: "In progress" }, { id: "needs", title: "Needs you" },
++  { id: "review", title: "In review" }, { id: "done", title: "Done" },
++];
++export type Source = "Backlog" | "Mission" | "Worker" | "Pipeline" | "Log";
++
++export interface BacklogIn { id: string; title: string; notes: string; project: string; assignee: string; priority: string; status: "backlog" | "sent" | "done"; createdAt: number; sentAt?: number; missionNode?: string }
++export interface NodeIn { id: string; kind: "mission" | "console" | "worker"; title: string; project: string; status: "working" | "needs" | "idle" | "exited"; agent: string; model: string; at: number; workerState?: string }
++export interface PipeIn { id: string; title: string; project: string; stage: string; at: number; model?: string }
++export interface OutcomeIn { at: number; kind: string; role: string; model: string; verdict: string; tokens?: number; mission?: string; note?: string; project: string }
++export interface Input { now: number; sessionStart?: number; backlog: BacklogIn[]; nodes: NodeIn[]; pipelines: PipeIn[]; outcomes: OutcomeIn[] }
++
++export interface Card {
++  id: string; col: Col; source: Source; title: string; agent: string; model: string; project: string; at: number;
++  fail?: boolean; nodeId?: string; backlogId?: string; priority?: string; notes?: string; draggable: boolean; detail?: string;
++}
++
++const PIPE_COL: Record<string, Col> = { spec: "progress", building: "progress", fixing: "progress", reviewing: "review", approving: "review", human: "needs", approved: "needs", merged: "done", failed: "done", stopped: "done" };
++const PIPE_LABEL: Record<string, string> = { spec: "Writing the spec", building: "Building", fixing: "Fixing review findings", reviewing: "Reviews running", approving: "Approver running", human: "Needs human review", approved: "Approved, ready to merge", merged: "Merged", failed: "Failed", stopped: "Stopped" };
++export const isFail = (v: string) => /fail|changes|reject|block|error|stopped/i.test(v);
++export const isPass = (v: string) => /pass|approve|ok|merged|success|done/i.test(v) && !isFail(v);
++
++/** Parse gideon-outcomes.jsonl text. Blank, invalid or non-object lines are skipped; never throws. */
++export function parseOutcomes(text: string, project: string): OutcomeIn[] {
++  const out: OutcomeIn[] = [];
++  for (const line of String(text ?? "").split(/\r?\n/)) {
++    if (!line.trim()) continue;
++    try {
++      const r = JSON.parse(line);
++      if (!r || typeof r !== "object" || Array.isArray(r)) continue;
++      const at = typeof r.ts === "string" ? Date.parse(r.ts) : NaN;
++      if (!Number.isFinite(at)) continue;
++      const s = (v: unknown) => (typeof v === "string" ? v : "");
++      out.push({ at, kind: s(r.kind), role: s(r.role), model: s(r.model), verdict: s(r.verdict), mission: s(r.mission) || undefined, note: s(r.note) || undefined, project,
++        tokens: typeof r.tokens === "number" && Number.isFinite(r.tokens) && r.tokens >= 0 ? r.tokens : undefined });
++    } catch { /* tolerate a bad line */ }
++  }
++  return out;
++}
++
++export function deriveBoard(inp: Input): { id: Col; title: string; cards: Card[] }[] {
++  const cards: Card[] = [];
++  const nodeById = new Map(inp.nodes.map((n) => [n.id, n]));
++  const hidden = new Set<string>(); // mission nodes already represented by a sent backlog card
++  for (const b of inp.backlog) {
++    const mn = b.missionNode ? nodeById.get(b.missionNode) : undefined;
++    let col: Col = b.status === "backlog" ? "backlog" : b.status === "done" ? "done" : "progress";
++    if (b.status === "sent" && b.missionNode) hidden.add(b.missionNode);
++    if (b.status === "sent" && mn && b.sentAt !== undefined) {
++      if (mn.status === "needs") col = "needs";
++      else if (mn.status === "idle" && mn.at > b.sentAt) col = "done";
++    }
++    cards.push({ id: "b:" + b.id, col, source: "Backlog", title: b.title, agent: b.assignee || "auto", model: mn?.model ?? "", project: b.project, at: b.sentAt ?? b.createdAt,
++      backlogId: b.id, nodeId: b.missionNode, priority: b.priority, notes: b.notes, draggable: col === "backlog" || col === "done" || col === "progress" });
++  }
++  for (const n of inp.nodes) {
++    if (hidden.has(n.id)) continue;
++    let col: Col | undefined, fail = false;
++    if (n.kind === "worker") {
++      if (n.workerState === "done") col = "done"; else if (n.workerState === "asked") col = "needs";
++      else if (n.status === "exited") { col = "done"; fail = true; } else if (n.status === "needs") col = "needs"; else if (n.status === "working") col = "progress";
++    } else if (n.status === "working") col = "progress";
++    else if (n.status === "needs") col = "needs";
++    else if (n.status === "exited") { col = "done"; fail = true; }
++    if (!col) continue;
++    cards.push({ id: "n:" + n.id, col, source: n.kind === "mission" ? "Mission" : "Worker", title: n.title, agent: n.agent, model: n.model, project: n.project, at: n.at, fail, nodeId: n.id, draggable: false });
++  }
++  for (const p of inp.pipelines) {
++    const col = PIPE_COL[p.stage];
++    if (!col) continue;
++    cards.push({ id: "p:" + p.id, col, source: "Pipeline", title: p.title, agent: "Pipeline", model: p.model ?? "", project: p.project, at: p.at, fail: p.stage === "failed" || p.stage === "stopped", nodeId: p.id, detail: PIPE_LABEL[p.stage], draggable: false });
++  }
++  const logs = [...inp.outcomes].sort((a, b) => b.at - a.at).slice(0, 40);
++  logs.forEach((o, i) => cards.push({ id: `l:${i}:${o.at}`, col: "done", source: "Log", title: o.note || [o.kind, o.role].filter(Boolean).join(" · ") || "Outcome", agent: o.role || o.kind, model: o.model, project: o.project, at: o.at,
++    fail: isFail(o.verdict), detail: o.verdict || undefined, draggable: false }));
++  const prio = (c: Card) => (c.priority ?? "P2");
++  return COLS.map((c) => ({ ...c, cards: cards.filter((x) => x.col === c.id).sort((a, b) => c.id === "backlog" ? prio(a).localeCompare(prio(b)) || a.at - b.at : b.at - a.at) }));
++}
++
++export function metrics(inp: Input, cols = deriveBoard(inp)) {
++  const get = (c: Col) => cols.find((x) => x.id === c)!.cards;
++  const reviews = inp.outcomes.filter((o) => o.kind === "review" || o.kind === "approver").filter((o) => isPass(o.verdict) || isFail(o.verdict));
++  const tok = inp.outcomes.filter((o) => typeof o.tokens === "number");
++  const s = inp.sessionStart;
++  return {
++    wip: get("progress").length + get("review").length,
++    needs: get("needs").length,
++    doneInSession: s ? get("done").filter((c) => c.at >= s && !c.fail).length : null as number | null,
++    reviewPass: reviews.length ? `${Math.round((reviews.filter((o) => isPass(o.verdict)).length / reviews.length) * 100)}% (${reviews.length})` : "No reviews yet",
++    tokens: tok.length ? tok.reduce((a, o) => a + (o.tokens ?? 0), 0) : null as number | null,
++  };
++}
++
++/** Elapsed time as HH:MM (24 h, zero padded); days beyond 99 h collapse to "Nd". */
++export function fmtAge(ms: number) {
++  if (!Number.isFinite(ms) || ms < 0) return "--:--";
++  const m = Math.floor(ms / 60000), h = Math.floor(m / 60);
++  if (h > 99) return `${Math.floor(h / 24)}d`;
++  return `${String(h).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
++}
+diff --git a/src/command.ts b/src/command.ts
+index 237822f..6c52c98 100644
+--- a/src/command.ts
++++ b/src/command.ts
+@@ -1,5 +1,7 @@
+ import { invoke } from "@tauri-apps/api/core";
+-import { esc, type Saved, type Settings } from "./types";
++import { esc, uid, type AgileCard, type Saved, type Settings } from "./types";
++import { ask } from "@tauri-apps/plugin-dialog";
++import { COLS, deriveBoard, metrics, parseOutcomes, fmtAge, type Card, type Input, type OutcomeIn } from "./agile";
+ import { ROSTER } from "./mission";
+ import { nvidiaReady } from "./router";
+ 
+@@ -20,11 +22,12 @@ export interface CommandCtx {
+   showText(title: string, text: string): void;
+   openSettings(): void;
+   goBoards(): void;
++  switchBoard(id: string): void;
+   goTo(nodeId: string): void;
+   save(): void;
+ }
+ export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean }
+-export type Page = "overview" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity";
++export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity";
+ 
+ const HOUR = 3600000, SESSION = 4 * HOUR, LOW = 3 * HOUR, HANDOFF = 3.75 * HOUR;
+ const I: Record<string, string> = {
+@@ -33,16 +36,18 @@ const I: Record<string, string> = {
+   models: '<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 12l9-5M12 12L3 7M12 12v10"/>',
+   workflows: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.3 11l7.4-4M8.3 13l7.4 4"/>',
+   knowledge: '<path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5z"/><path d="M12 6v13.5"/>',
++  agile: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="9.5" y="4" width="5" height="10" rx="1"/><rect x="16" y="4" width="5" height="13" rx="1"/>',
+   activity: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
+   boards: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>', at: '<circle cx="12" cy="12" r="3.5"/><path d="M15.5 8.5v5a2.5 2.5 0 005 0V12a8.5 8.5 0 10-3.4 6.8"/>',
+   doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>', play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>',
+   alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>', clock: '<circle cx="12" cy="13" r="8"/><path d="M12 8.5V13l3 2M9.5 2h5"/>',
+   heart: '<path d="M12 20s-8-4.7-8-10.5A4.5 4.5 0 0112 7a4.5 4.5 0 018 2.5C20 15.3 12 20 12 20z"/>', ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
++  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+   close: '<path d="M6 6l12 12M18 6L6 18"/>', chev: '<path d="M9 6l6 6-6 6"/>',
+ };
+ const svg = (n: string, s = 16) => `<svg class="gi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] ?? ""}</svg>`;
+-const NAV: [Page | "settings" | "boards", string][] = [["overview", "Overview"], ["tasks", "Tasks"], ["agents", "Agents"], ["models", "Models"], ["workflows", "Workflows"],
++const NAV: [Page | "settings" | "boards", string][] = [["overview", "Overview"], ["agile", "Agile"], ["tasks", "Tasks"], ["agents", "Agents"], ["models", "Models"], ["workflows", "Workflows"],
+   ["knowledge", "Knowledge"], ["activity", "Activity & Logs"], ["settings", "Settings"], ["boards", "Boards"]];
+ 
+ const pad = (n: number) => String(n).padStart(2, "0");
+@@ -64,6 +69,45 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
+   const root = document.getElementById("gideon")!;
+   let page: Page = "overview", draft = "", nvKey: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
+   const dismissed = new Set<string>();
++  let outcomes: OutcomeIn[] = [], fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false;
++  const cardsStore = () => (ctx.state().agile ??= { cards: [] }).cards;
++  const projLabel = (cwd: string) => ctx.state().projectNames?.[cwd] ?? (cwd.split(/[\\/]/).filter(Boolean).pop() || cwd);
++  const boardLabel = (id: string) => { const b = ctx.state().boards.find((x) => x.id === id); return b ? projLabel(b.cwd) : ""; };
++  function snapshot(): Input {
++    const live = ctx.live(), st = ctx.state(), nodes: Input["nodes"] = [], pipelines: Input["pipelines"] = [];
++    for (const b of st.boards) for (const n of b.nodes) {
++      const project = projLabel(b.cwd), L = live.get(n.id);
++      if (n.kind === "mission" && n.data?.current) {
++        const c = n.data.current, s = c.status as string;
++        nodes.push({ id: n.id, kind: "mission", title: String(c.task || c.summary || n.title).slice(0, 120), project, agent: "GIDEON", model: String(c.model ?? ""), at: Math.max(c.endedAt ?? 0, c.sentAt ?? 0, c.startedAt ?? 0),
++          status: s === "needs-you" ? "needs" : s === "starting" || s === "running" ? "working" : s === "stopped" ? "exited" : "idle" });
++      } else if (n.kind === "subagent" && n.data) {
++        const s = n.data;
++        nodes.push({ id: n.id, kind: "worker", title: String(s.description || "(no brief)").slice(0, 120), project, agent: String(s.type ?? "agent"), model: String(s.model ?? ""), at: s.endedAt ?? s.startedAt ?? 0, status: s.status === "done" ? "idle" : "working", workerState: s.status === "done" ? "done" : undefined });
++      } else if (n.kind === "pipeline" && n.data?.run) {
++        const r = n.data.run, last = Array.isArray(r.log) && r.log.length ? r.log[r.log.length - 1].at : r.sentAt ?? 0;
++        pipelines.push({ id: n.id, title: String(n.data.request || n.title).slice(0, 120), project, stage: String(r.stage), at: last, model: n.data.models?.builder });
++      } else if (n.kind === "console" && L && (L.running || L.status === "exited")) {
++        const w = n.data?.worker, status = L.status === "working" ? "working" : L.status === "needs" ? "needs" : L.status === "exited" ? "exited" : "idle";
++        nodes.push({ id: n.id, kind: w ? "worker" : "console", title: n.title, project, agent: ctx.agentName(n.agent), model: "", status, workerState: w?.state,
++          at: L.last > 0 ? Date.now() - (performance.now() - L.last) : 0 });
++      }
++    }
++    const backlog = cardsStore().map((k) => ({ ...k, project: boardLabel(k.project) }));
++    return { now: Date.now(), sessionStart: ui().sessionStart, backlog, nodes, pipelines, outcomes };
++  }
++  const agileCols = () => deriveBoard(snapshot());
++  const passes = (c: Card) => (!fProj || c.project === fProj) && (!fAgent || c.agent === fAgent);
++  async function loadOutcomes() {
++    const rows: OutcomeIn[] = [], seen = new Set<string>();
++    for (const b of ctx.state().boards) {
++      if (seen.has(b.cwd)) continue;
++      seen.add(b.cwd);
++      const txt = await invoke<string>("read_text", { path: `${b.cwd}/.paddock/gideon-outcomes.jsonl` }).catch(() => "");
++      rows.push(...parseOutcomes(txt ?? "", projLabel(b.cwd)));
++    }
++    outcomes = rows;
++  }
+   const ui = () => (ctx.state().ui ??= {});
+   const board = () => { const s = ctx.state(); return s.boards.find((b) => b.id === s.active) ?? s.boards[0]; };
+   const allNodes = () => ctx.state().boards.flatMap((b) => b.nodes.map((n) => ({ b, n })));
+@@ -141,6 +185,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
+       notesFor = vault;
+       notes = await invoke<string[]>("list_files", { root: `${vault}/Gideon`, ext: "md" }).then((l) => (l.length ? l : "none" as const)).catch(() => "none" as const);
+     }
++    if (page === "overview" || page === "agile") await loadOutcomes();
+     refresh();
+   }
+ 
+@@ -221,7 +266,37 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
+     if (notes === "none") return card("Knowledge", "", empty(`No Gideon/ notes found in ${vault}.`));
+     return card("Knowledge", `${notes.length} note${notes.length === 1 ? "" : "s"}`, `<div class="gdTable">${notes.map((f, i) => `<button class="gdTr gdFlow gdRow" data-note="${i}"><span class="gdCell"><b>${esc(f.replace(/\.md$/i, ""))}</b><small>Gideon/${esc(f)}</small></span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`);
+   }
+-  const panel = (name: string) => (({ queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
++  function sprint() {
++    const inp = snapshot(), cols = deriveBoard(inp), m = metrics(inp, cols), ph = phase();
++    const chip = (l: string, v: string, cls = "") => `<span class="gdSp ${cls}"><small>${l}</small><b>${esc(v)}</b></span>`;
++    const sess = ph === "none" ? "No session started" : `${fmtAge(elapsed())} of 04:00`;
++    return `<button class="gdSprint" data-nav="agile" title="Open the agile board"><span class="gdSpHead">${svg("agile", 16)}<b>Sprint</b><small>${esc(sess)}</small></span>
++      ${chip("WIP", String(m.wip))}${chip("Needs you", String(m.needs), m.needs ? "wait" : "")}${chip("Done this session", m.doneInSession === null ? "No session started" : String(m.doneInSession))}
++      ${chip("Review pass rate", m.reviewPass)}${chip("Tokens", m.tokens === null ? "Unknown" : m.tokens.toLocaleString("en-US"))}
++      <span class="gdSpCols">${cols.map((c) => `<i title="${c.title}">${c.title} <b>${c.cards.length}</b></i>`).join("")}</span></button>`;
++  }
++  function agileBar() {
++    const all = agileCols().flatMap((c) => c.cards), projs = [...new Set(all.map((c) => c.project).filter(Boolean))], ags = [...new Set(all.map((c) => c.agent).filter(Boolean))];
++    const sel = (name: string, label: string, opts: string[], v: string) => `<label class="gdFilter">${label}<select data-filter="${name}"><option value="">All</option>${opts.map((o) => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
++    return `<div class="gdBar">${sel("proj", "Project", projs, fProj)}${sel("agent", "Agent", ags, fAgent)}<span class="grow"></span><button class="gdBtn" data-act="addcard">+ Add card</button></div>`;
++  }
++  function cardHtml(c: Card) {
++    const chip = c.source;
++    const acts = c.backlogId
++      ? (c.col === "backlog" ? `<button data-act="runcard" data-id="${esc(c.backlogId)}">Run</button><button data-act="plancard" data-id="${esc(c.backlogId)}">Plan</button>` : "") +
++        `<button data-act="editcard" data-id="${esc(c.backlogId)}">Edit</button>` + (c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "") + `<button class="del" title="Delete" aria-label="Delete" data-act="delcard" data-id="${esc(c.backlogId)}">${svg("trash", 13)}</button>`
++      : c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "";
++    return `<article class="gdK${c.fail ? " bad" : ""}" ${c.draggable && c.backlogId ? `draggable="true" data-drag="${esc(c.backlogId)}"` : ""}>
++      <div class="gdKTop"><span class="gdChip">${chip}</span>${c.priority ? `<span class="gdChip pr">${esc(c.priority)}</span>` : ""}${c.fail ? '<span class="gdPill bad">Failed</span>' : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
++      <b class="gdKTitle">${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ""}
++      <small class="mut">${esc(c.agent || "Unknown")}${c.model ? " · " + esc(c.model) : ""}</small><small class="mut">${esc(c.project || "Any project")}</small>${acts ? `<div class="gdKActs">${acts}</div>` : ""}</article>`;
++  }
++  const colPanel = (id: string, head: boolean) => {
++    const col = agileCols().find((x) => x.id === id)!, cs = col.cards.filter(passes);
++    return head ? `<h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdEmpty">${id === "done" ? "Nothing finished yet" : "Nothing here"}</div>`;
++  };
++  const panel = (name: string) => name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : panel2(name);
++  const panel2 = (name: string) => (({ queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+ 
+   // ----- shell -----
+   const P = (name: string, cls = "") => `<section class="gdCard ${cls}" data-panel="${name}"></section>`;
+@@ -231,8 +306,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
+         <div class="gdCmdBar"><button data-act="mic" title="Speak (click again to stop)">${svg("mic", 18)}</button><button data-act="at" title="Direct work to an agent">${svg("at", 18)}</button>
+           <span class="gdHint">Use @ to direct work to an agent</span><span class="grow"></span><span class="gdOut" data-out></span>
+           <button data-act="plan" class="gdBtn">${svg("doc", 15)} Plan first</button><button data-act="run" class="gdBtn primary">${svg("play", 14)} Run task</button></div></div>
++      <div data-panel="sprint"></div>
+       <div class="gdGrid"><div class="gdMain">${P("queue")}<div class="gdTwo">${P("models")}${P("workflows")}</div></div>
+         <div class="gdSide"><div class="gdApproval" data-panel="approval"></div>${P("roster")}${P("audit")}</div></div>`;
++    if (page === "agile") return `<h1 class="gdH1">Agile</h1><div data-panel="agileBar"></div><div class="gdKan">${COLS.map((k) => `<section class="gdCol" data-col="${k.id}"><header class="gdColH" data-panel="colh:${k.id}"></header>${k.id === "backlog" ? '<div data-slot="form"></div>' : ""}<div class="gdCards" data-panel="col:${k.id}"></div></section>`).join("")}</div>`;
+     const one = { tasks: P("queueFull"), agents: P("roster"), models: P("models"), workflows: P("workflows"), knowledge: P("knowledge"), activity: P("auditFull") }[page];
+     return `<h1 class="gdH1">${NAV.find((n) => n[0] === page)![1]}</h1><div class="gdFull">${one}</div>`;
+   }
+@@ -245,7 +322,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
+     refresh();
+   }
+   function refresh() {
+-    if (root.hidden) return;
++    if (root.hidden || dragging) return;
+     root.querySelectorAll<HTMLElement>("[data-panel]").forEach((e) => {
+       const html = panel(e.dataset.panel!);
+       patch(e, html);
+@@ -280,6 +357,61 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
+     ctx.showText("HANDOFF.md", txt || `No HANDOFF.md found in ${b.cwd}.`);
+   }
+ 
++  const ASSIGN = ["auto", "light", "general", "strong", ...Object.keys(ROSTER)];
++  function renderForm() {
++    const slot = root.querySelector<HTMLElement>('[data-slot="form"]');
++    if (!slot) return;
++    if (formFor === null) { slot.innerHTML = ""; return; }
++    const k = formFor === "new" ? undefined : cardsStore().find((x) => x.id === formFor);
++    const opt = (v: string, l: string, cur?: string) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`;
++    slot.innerHTML = `<form class="gdForm" onsubmit="return false"><input name="title" placeholder="Card title" value="${esc(k?.title ?? "")}" maxlength="200" />
++      <textarea name="notes" rows="2" placeholder="Notes (sent with the task)">${esc(k?.notes ?? "")}</textarea>
++      <div class="gdFormRow"><select name="project" title="Project">${opt("", "Any project", k?.project)}${ctx.state().boards.map((b) => opt(b.id, `${projLabel(b.cwd)} · ${b.ws ?? "Workspace"}`, k?.project)).join("")}</select>
++        <select name="assignee" title="Assignee">${ASSIGN.map((a) => opt(a, a, k?.assignee ?? "auto")).join("")}</select>
++        <select name="priority" title="Priority">${["P1", "P2", "P3"].map((p) => opt(p, p, k?.priority ?? "P2")).join("")}</select></div>
++      <div class="gdBtns"><button class="gdBtn primary" data-act="savecard">${k ? "Save" : "Add"}</button><button data-act="cancelcard">Cancel</button></div></form>`;
++    slot.querySelector<HTMLInputElement>("input[name=title]")!.focus();
++  }
++  function saveForm() {
++    const f = root.querySelector<HTMLFormElement>(".gdForm");
++    if (!f) return;
++    const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
++    if (!v("title")) return void (f.elements.namedItem("title") as HTMLInputElement).focus();
++    const k = formFor && formFor !== "new" ? cardsStore().find((x) => x.id === formFor) : undefined;
++    const data = { title: v("title"), notes: v("notes"), project: v("project"), assignee: v("assignee") || "auto", priority: (v("priority") || "P2") as AgileCard["priority"] };
++    if (k) Object.assign(k, data); else cardsStore().push({ id: uid(), status: "backlog", createdAt: Date.now(), ...data });
++    formFor = null; ctx.save(); renderForm(); refresh();
++  }
++  async function runCard(id: string, planFirst: boolean) {
++    const k = cardsStore().find((x) => x.id === id);
++    if (!k) return;
++    const hint = k.assignee && k.assignee !== "auto" ? `Use ${k.assignee} for this: ` : "";
++    const text = `${hint}${k.title}${k.notes ? `\n${k.notes}` : ""}`;
++    const b = ctx.state().boards.find((x) => x.id === k.project) ?? board();
++    k.status = "sent"; k.sentAt = Date.now(); k.missionNode = b?.nodes.find((n) => n.kind === "mission")?.id;
++    ctx.save(); refresh();
++    if (b && b.id !== ctx.state().active) ctx.switchBoard(b.id);
++    await ctx.submit(planFirst ? `Plan only, don't implement: ${text}` : text);
++  }
++  root.addEventListener("change", (e) => {
++    const s = (e.target as HTMLElement).closest<HTMLSelectElement>("[data-filter]");
++    if (!s) return;
++    if (s.dataset.filter === "proj") fProj = s.value; else fAgent = s.value;
++    refresh();
++  });
++  root.addEventListener("dragstart", (e) => { const d = (e.target as HTMLElement).closest<HTMLElement>("[data-drag]"); if (d) { dragging = true; e.dataTransfer?.setData("text/plain", d.dataset.drag!); } });
++  root.addEventListener("dragend", () => { dragging = false; refresh(); });
++  root.addEventListener("dragover", (e) => { const c = (e.target as HTMLElement).closest<HTMLElement>("[data-col]")?.dataset.col; if (dragging && (c === "backlog" || c === "done")) e.preventDefault(); });
++  root.addEventListener("drop", (e) => {
++    const c = (e.target as HTMLElement).closest<HTMLElement>("[data-col]")?.dataset.col, id = e.dataTransfer?.getData("text/plain");
++    const k = cardsStore().find((x) => x.id === id);
++    dragging = false;
++    if (!k || (c !== "backlog" && c !== "done")) return refresh();
++    e.preventDefault();
++    k.status = c === "done" ? "done" : "backlog";
++    if (c === "backlog") { delete k.sentAt; delete k.missionNode; }
++    ctx.save(); refresh();
++  });
+   root.addEventListener("click", async (e) => {
+     const t = e.target as HTMLElement, q = (s: string) => t.closest<HTMLElement>(s);
+     const nav = q("[data-nav]")?.dataset.nav;
+@@ -303,11 +435,18 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
+       case "start": ui().sessionStart = Date.now(); ctx.save(); return refresh();
+       case "reset": ui().sessionStart = Date.now(); ctx.save(); return refresh();
+       case "handoff": return void handoff();
++      case "addcard": formFor = formFor === "new" ? null : "new"; return renderForm();
++      case "cancelcard": formFor = null; return renderForm();
++      case "savecard": return saveForm();
++      case "editcard": formFor = act.dataset.id!; return renderForm();
++      case "delcard": { const k = cardsStore().find((x) => x.id === act.dataset.id); if (k && await ask(`Delete the card "${k.title}"?`, { kind: "warning" })) { ctx.state().agile!.cards = cardsStore().filter((x) => x !== k); ctx.save(); refresh(); } return; }
++      case "runcard": return void runCard(act.dataset.id!, false);
++      case "plancard": return void runCard(act.dataset.id!, true);
+       case "dismiss": dismissed.add(act.dataset.id!); return refresh();
+     }
+   });
+ 
+-  function show(p: Page = "overview") {
++  function show(p: Page = page) {
+     const was = page;
+     page = p;
+     root.hidden = false;
+diff --git a/src/main.ts b/src/main.ts
+index e869d31..e5b57fd 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -3345,7 +3345,7 @@ document.addEventListener("keydown", (e) => {
+     agentName: (id) => AGENTS.find((a) => a.id === id)?.name ?? id ?? "Unknown",
+     detectAgents, status: () => $("#cmdOut").textContent ?? "", toggleVoice: () => { ensureBoard(); toggleVoice("board"); },
+     submit: async (text) => { ensureBoard(); await submitComposer(text); return $("#cmdOut").textContent ?? ""; },
+-    showText: (t, x) => showText(t, x), openSettings: () => $<HTMLButtonElement>("#settingsBtn").click(), goBoards: () => { goHome(); }, goTo, save,
++    showText: (t, x) => showText(t, x), openSettings: () => $<HTMLButtonElement>("#settingsBtn").click(), goBoards: () => { goHome(); }, switchBoard: (id) => { switchTo(id); gideon?.show(); }, goTo, save,
+   });
+   $("#gideonBtn").onclick = () => gideon?.show();
+   gideon.show(); // GIDEON is the landing view; "Boards" or Home returns to the projects
+diff --git a/src/styles.css b/src/styles.css
+index 5e56f82..6b2f6fb 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -878,3 +878,42 @@ body.ongideon #gideonBtn { border-color: var(--work); color: var(--work); }
+   .gdBanner { flex-direction: column; align-items: stretch; gap: 10px; } .gdBanHand { border-left: 0; padding-left: 0; }
+   .gdTasks { grid-template-columns: minmax(0, 1fr) 130px; } .gdTasks > :nth-child(n+3) { display: none; }
+ }
++
++/* GIDEON agile board */
++.gdSprint { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; width: 100%; padding: 10px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); text-align: left; }
++.gdSprint:hover { background: var(--panel-2); border-color: var(--line-2); }
++.gdSpHead { display: flex; align-items: center; gap: 8px; color: var(--work); }
++.gdSpHead b { color: var(--ink); font-size: 14px; }
++.gdSp { display: flex; flex-direction: column; line-height: 1.2; }
++.gdSp b { font-size: 13px; font-weight: 500; color: var(--ink); } .gdSp.wait b { color: var(--needs); }
++.gdSpCols { display: flex; gap: 12px; margin-left: auto; color: var(--muted); font-size: 11.5px; }
++.gdSpCols i { font-style: normal; } .gdSpCols b { color: var(--ink-soft); font-weight: 600; }
++.gdBar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
++.gdFilter { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
++.gdFilter select { padding: 3px 8px; font-size: 12px; }
++.gdKan { display: grid; grid-template-columns: repeat(5, minmax(210px, 1fr)); gap: 12px; align-items: start; }
++.gdCol { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-width: 0; display: flex; flex-direction: column; gap: 8px; min-height: 160px; }
++.gdColH { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
++.gdColH h3 { margin: 0; font-size: 13px; font-weight: 600; }
++.gdCards { display: flex; flex-direction: column; gap: 8px; }
++.gdK { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); transition: border-color 0.15s, background 0.15s; min-width: 0; }
++.gdK:hover { border-color: var(--line-2); background: var(--panel-3); }
++.gdK[draggable="true"] { cursor: grab; }
++.gdK.bad { border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
++.gdK.bad .gdKTitle { color: var(--bad); }
++.gdKTop { display: flex; align-items: center; gap: 6px; }
++.gdKTitle { font-weight: 500; font-size: 13px; overflow-wrap: anywhere; }
++.gdK small { overflow-wrap: anywhere; }
++.gdChip { font-size: 10.5px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--ink-soft); }
++.gdChip.pr { color: var(--needs); border-color: color-mix(in srgb, var(--needs) 40%, transparent); }
++.gdKActs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
++/* actions stay on one line; Delete is a small icon pushed right */
++.gdKActs { flex-wrap: nowrap; }
++.gdKActs .del { margin-left: auto; padding: 2px 6px; color: var(--muted); }
++.gdKActs .del:hover { color: var(--bad); }
++.gdKActs button { padding: 2px 9px; font-size: 11.5px; border-radius: 6px; }
++.gdForm { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--work); border-radius: 8px; background: var(--panel-2); }
++.gdForm input, .gdForm textarea, .gdForm select { width: 100%; font-size: 12.5px; }
++.gdForm textarea { resize: vertical; }
++.gdFormRow { display: grid; grid-template-columns: 1fr 1fr 64px; gap: 6px; }
++@media (max-width: 1100px) { .gdKan { overflow-x: auto; grid-template-columns: repeat(5, 260px); padding-bottom: 8px; } .gdSpCols { margin-left: 0; } }
+diff --git a/src/types.ts b/src/types.ts
+index 4cd7caa..01dbc62 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -72,10 +72,13 @@ export const DEFAULT_SETTINGS: Settings = {
+   ].join("\n"),
+ };
+ 
++export interface AgileCard { id: string; title: string; notes: string; project: string /* board id or "" */; assignee: string /* tier, agent or "auto" */;
++  priority: "P1" | "P2" | "P3"; status: "backlog" | "sent" | "done"; createdAt: number; sentAt?: number; missionNode?: string }
+ export interface Saved { version: 1; active: string; boards: Board[]; profiles?: Profile[]; presets?: Preset[];
+   settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; activity?: boolean; inspector?: boolean; sessionStart?: number };
+   templates?: { name: string; nodes: Node[]; links: Link[] }[]; automations?: any[];
+-  projectNames?: Record<string, string> /* display name per project folder */ }
++  projectNames?: Record<string, string> /* display name per project folder */;
++  agile?: { cards: AgileCard[] } }
+ 
+ /** What node modules may use from the app, so they don't import main.ts. */
+ export interface Ctx {
+diff --git a/tests/agile.test.ts b/tests/agile.test.ts
+new file mode 100644
+index 0000000..2ae03ae
+--- /dev/null
++++ b/tests/agile.test.ts
+@@ -0,0 +1,61 @@
++// Tests for src/agile.ts. Run: npm test
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { deriveBoard, metrics, parseOutcomes, fmtAge, type Input } from "../src/agile.ts";
++
++const base = (o: Partial<Input> = {}): Input => ({ now: 10_000_000, backlog: [], nodes: [], pipelines: [], outcomes: [], ...o });
++const col = (i: Input, id: string) => deriveBoard(i).find((c) => c.id === id)!.cards;
++const node = (o: object) => ({ id: "n1", kind: "console", title: "T", project: "p", status: "working", agent: "claude", model: "", at: 1, ...o }) as Input["nodes"][number];
++
++test("node statuses map to columns; idle consoles are not cards, exited are red in Done", () => {
++  const i = base({ nodes: [node({ id: "a", status: "working" }), node({ id: "b", status: "needs" }), node({ id: "c", status: "idle" }), node({ id: "d", status: "exited" })] });
++  assert.deepEqual(col(i, "progress").map((c) => c.nodeId), ["a"]);
++  assert.deepEqual(col(i, "needs").map((c) => c.nodeId), ["b"]);
++  const done = col(i, "done"); assert.equal(done.length, 1); assert.equal(done[0].fail, true);
++});
++
++test("worker state done/asked wins over status", () => {
++  const i = base({ nodes: [node({ id: "w1", kind: "worker", status: "working", workerState: "done" }), node({ id: "w2", kind: "worker", status: "working", workerState: "asked" })] });
++  assert.equal(col(i, "done")[0].nodeId, "w1"); assert.equal(col(i, "needs")[0].nodeId, "w2");
++});
++
++test("pipeline stages map to columns", () => {
++  const st = ["spec", "building", "fixing", "reviewing", "approving", "human", "approved", "merged", "failed"];
++  const i = base({ pipelines: st.map((stage) => ({ id: stage, title: stage, project: "p", stage, at: 1 })) });
++  assert.equal(col(i, "progress").length, 3); assert.equal(col(i, "review").length, 2); assert.equal(col(i, "needs").length, 2);
++  const done = col(i, "done"); assert.equal(done.length, 2); assert.equal(done.filter((c) => c.fail).length, 1);
++});
++
++test("sent backlog card: in progress, then done when its mission goes idle after sentAt; mission card hidden", () => {
++  const b = { id: "k", title: "Do it", notes: "", project: "p", assignee: "auto", priority: "P1", status: "sent" as const, createdAt: 1, sentAt: 100, missionNode: "m" };
++  const run = base({ backlog: [b], nodes: [node({ id: "m", kind: "mission", status: "working", at: 50 })] });
++  assert.equal(col(run, "progress").length, 1); assert.equal(col(run, "progress")[0].source, "Backlog");
++  const idleOld = base({ backlog: [b], nodes: [node({ id: "m", kind: "mission", status: "idle", at: 50 })] });
++  assert.equal(col(idleOld, "progress").length, 1);
++  const idleNew = base({ backlog: [b], nodes: [node({ id: "m", kind: "mission", status: "idle", at: 200 })] });
++  assert.equal(col(idleNew, "done").length, 1); assert.equal(col(idleNew, "progress").length, 0);
++});
++
++test("backlog cards sort by priority and only backlog/done are draggable-less derived", () => {
++  const mk = (id: string, priority: string) => ({ id, title: id, notes: "", project: "", assignee: "auto", priority, status: "backlog" as const, createdAt: 1 });
++  const i = base({ backlog: [mk("c", "P3"), mk("a", "P1")], nodes: [node({ status: "working" })] });
++  assert.deepEqual(col(i, "backlog").map((c) => c.title), ["a", "c"]);
++  assert.equal(col(i, "progress")[0].draggable, false);
++});
++
++test("parseOutcomes tolerates bad, blank and non-object lines", () => {
++  const t = ['{"ts":"2026-10-24T10:00:00Z","kind":"review","role":"tester","model":"haiku","verdict":"pass","tokens":120}', "", "not json", "[1]", '{"kind":"x"}', '{"ts":"2026-10-24T11:00:00Z","kind":"review","role":"r","model":"m","verdict":"changes","tokens":"x"}'].join("\n");
++  const r = parseOutcomes(t, "p");
++  assert.equal(r.length, 2); assert.equal(r[0].tokens, 120); assert.equal(r[1].tokens, undefined);
++  assert.deepEqual(parseOutcomes(undefined as any, "p"), []);
++});
++
++test("metrics: pass rate, tokens, session count, unknowns", () => {
++  const o = parseOutcomes(['{"ts":"2026-10-24T10:00:00Z","kind":"review","role":"a","model":"m","verdict":"pass","tokens":5}', '{"ts":"2026-10-24T10:05:00Z","kind":"review","role":"a","model":"m","verdict":"changes"}'].join("\n"), "p");
++  const m = metrics(base({ outcomes: o, sessionStart: Date.parse("2026-10-24T09:00:00Z") }));
++  assert.equal(m.reviewPass, "50% (2)"); assert.equal(m.tokens, 5); assert.equal(m.doneInSession, 1);
++  const e = metrics(base());
++  assert.equal(e.reviewPass, "No reviews yet"); assert.equal(e.tokens, null); assert.equal(e.doneInSession, null);
++});
++
++test("fmtAge is HH:MM", () => { assert.equal(fmtAge(0), "00:00"); assert.equal(fmtAge(125 * 60000), "02:05"); assert.equal(fmtAge(-1), "--:--"); });

@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Paddock</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+  <body>
+    <nav id="bar">
+      <button id="sidebarBtn" title="Workspaces sidebar"><i data-lucide="panel-left"></i></button>
+      <button id="gideonBtn" title="GIDEON command center">GIDEON</button>
+      <button id="homeBtn" title="All projects">← Home</button>
+      <select id="projectSel" title="Switch project"></select>
+      <div id="tabs"></div>
+      <button id="closeProject" title="Close this project">× Close</button>
+      <button id="cmdField" title="Command palette (Ctrl+Shift+P)"><i data-lucide="search"></i><span>Search anything or type a command…</span><kbd>Ctrl+Shift+P</kbd></button>
+      <span class="grow"></span>
+      <div id="mission"></div>
+      <div class="menu" id="bellWrap">
+        <button id="bellBtn" title="Notifications"><i data-lucide="bell"></i><span id="bellCount" hidden>0</span></button>
+        <div id="notifPop" class="pop" hidden></div>
+      </div>
+      <button id="mapBtn" title="Mission map (M)"><i data-lucide="map"></i> Map</button>
+      <button id="activityBtn" title="Activity and notifications (Ctrl+Shift+A)"><i data-lucide="list-checks"></i></button>
+      <button id="inspectorBtn" title="Inspector: settings of the selected node"><i data-lucide="panel-left"></i></button>
+      <button id="settingsBtn" title="Settings"><i data-lucide="settings"></i></button>
+    </nav>
+
+    <main id="board"></main>
+    <aside id="sidebar" hidden></aside>
+
+    <!-- Left: tools that act on the board -->
+    <aside id="railL" class="rail">
+      <button id="selectBtn" class="on" title="Select and move (Esc)"><i data-lucide="mouse-pointer-2"></i></button>
+      <div class="menu">
+        <button id="spawnBtn" class="spawn" title="Spawn an agent"><i data-lucide="plus"></i></button>
+        <div id="agentMenu" class="pop side" hidden></div>
+      </div>
+      <button data-add="text" title="Text label"><i data-lucide="type"></i></button>
+      <button data-add="note" title="Sticky note"><i data-lucide="sticky-note"></i></button>
+      <div class="menu">
+        <button id="penBtn" title="Draw on the board"><i data-lucide="pen-line"></i></button>
+        <div id="inkMenu" class="pop side" hidden>
+          <button data-color="#e8604d"><span>Coral</span><small style="color:#e8604d">●</small></button>
+          <button data-color="#e8b048"><span>Gold</span><small style="color:#e8b048">●</small></button>
+          <button data-color="#2bbcb3"><span>Teal</span><small style="color:#2bbcb3">●</small></button>
+          <button data-color="#f5f5f5"><span>Chalk</span><small style="color:#f5f5f5">●</small></button>
+          <hr />
+          <button data-ink="clear"><span>Clear all ink</span></button>
+        </div>
+      </div>
+      <button id="eraseBtn" title="Erase ink: click a stroke"><i data-lucide="eraser"></i></button>
+      <button id="imageBtn" title="Add an image"><i data-lucide="image"></i></button>
+      <button data-add="web" title="Live web preview"><i data-lucide="globe"></i></button>
+      <button id="fitAll" title="Fit everything in view"><i data-lucide="maximize"></i></button>
+      <input id="imageFile" type="file" accept="image/*" multiple hidden />
+    </aside>
+
+    <!-- Right: panels and studios -->
+    <aside id="railR" class="rail">
+      <button data-add="mission" class="orchBtn" title="Mission: Claude orchestrates its own sub-agents on the right models"><i data-lucide="workflow"></i></button>
+      <button data-add="orchestrator" title="Team run: parallel workers in git worktrees → review"><i data-lucide="network"></i></button>
+      <button data-add="pipeline" title="Review pipeline: spec → build → 4 reviews → approve → merge"><i data-lucide="git-compare"></i></button>
+      <button data-add="agents" title="Agents studio: subagents, commands, skills, MCP"><i data-lucide="bot"></i></button>
+      <button id="teamBtn" title="Team panel"><i data-lucide="users"></i></button>
+      <button data-add="kanban" title="Kanban"><i data-lucide="kanban"></i></button>
+      <button data-add="checklist" title="Checklist"><i data-lucide="list-checks"></i></button>
+      <button data-add="calendar" title="Calendar"><i data-lucide="calendar"></i></button>
+      <button data-add="git" title="Git"><i data-lucide="git-branch"></i></button>
+      <button data-add="code" title="Code studio"><i data-lucide="code"></i></button>
+      <button data-add="vault" title="Markdown vault"><i data-lucide="book-open"></i></button>
+      <button data-add="doc" title="Document studio"><i data-lucide="file-text"></i></button>
+      <button data-add="diagram" title="Diagram studio"><i data-lucide="shapes"></i></button>
+      <button data-add="graphify" title="Graphify knowledge graph"><i data-lucide="waypoints"></i></button>
+      <button data-add="usage" title="Usage and tokens"><i data-lucide="gauge"></i></button>
+      <button data-add="memory" title="Project memory"><i data-lucide="brain"></i></button>
+    </aside>
+
+    <aside id="teamPanel" hidden></aside>
+    <aside id="inspector" hidden aria-label="Inspector"></aside>
+    <section id="activity" hidden aria-label="Activity"></section>
+
+    <!-- Bottom: quick actions and the composer -->
+    <div id="dock">
+      <p id="cmdOut"></p>
+      <div id="chips">
+        <button data-chip="orchestrate" class="primary">Orchestrate</button>
+        <button data-chip="new">New console</button>
+        <button data-chip="spawn4">Spawn 4</button>
+        <button data-chip="group">Group</button>
+        <div class="menu">
+          <button id="layoutBtn">Presets</button>
+          <div id="layoutMenu" class="pop up" hidden></div>
+        </div>
+        <button data-chip="pause">Pause all</button>
+        <button data-chip="resume">Resume all</button>
+        <button data-chip="memory">Memory</button>
+      </div>
+      <div id="composer">
+        <button id="micBtn" title="Push to talk (or hold Space on the board). Ctrl+Shift+D dictates into the focused console."><i data-lucide="mic"></i></button>
+        <input id="cmdIn" placeholder="Hold Space to speak · @ to direct · or type a command" autocomplete="off" />
+        <button id="sendBtn" title="Run (Enter)"><i data-lucide="corner-down-left"></i></button>
+      </div>
+    </div>
+
+    <div id="branch" title="Git branch of this project"></div>
+    <div id="zoomCtl"><button id="zoomOut">−</button><span id="zoom">100%</span><button id="zoomIn">+</button></div>
+    <div id="map" hidden></div>
+
+    <section id="gideon" hidden></section>
+
+    <section id="home" hidden>
+      <div class="homeIn">
+        <h1>Paddock</h1>
+        <p>Every coding agent you run, on one board, each in a real terminal.</p>
+        <div class="row"><button class="primary" id="newProjectBtn">＋ New project</button><button id="openFirst">Open existing folder</button><button id="setupBtn">Configure AI agents</button></div>
+        <div id="projects"></div>
+        <small>Agents run as the CLIs already on your PATH, under your own logins.</small>
+      </div>
+    </section>
+
+    <dialog id="settings">
+      <form method="dialog">
+        <h2>Settings</h2>
+        <fieldset>
+          <legend>Agents</legend>
+          <label class="check"><input type="checkbox" name="autoApprove" /> Auto-approve: start agents with their own
+            "don't ask for permission" flag (Claude <code>--dangerously-skip-permissions</code>, Codex <code>--full-auto</code>,
+            Gemini <code>--yolo</code>). Off by default.</label>
+          <label class="check"><input type="checkbox" name="desktopNotify" /> Desktop notifications when a console needs you</label>
+          <label class="check"><input type="checkbox" name="gpu" /> GPU (WebGL) terminal rendering</label>
+          <label>Shell for plain consoles (agents always start through Command Prompt)
+            <select name="shell"><option value="powershell">Windows PowerShell</option><option value="pwsh">PowerShell 7 (pwsh)</option>
+              <option value="cmd">Command Prompt</option><option value="wsl">WSL (default distribution)</option></select></label>
+          <div class="row"><label class="grow">Terminal font size <input name="fontSize" type="number" min="9" max="24"></label>
+            <label class="grow">Canvas background <select name="background"><option value="dots">Dots</option><option value="grid">Grid</option><option value="plain">Plain</option></select></label></div>
+          <div class="row"><button type="button" id="setupBtn2">AI agent setup: check installed CLIs</button></div>
+        </fieldset>
+        <fieldset>
+          <legend>Roles</legend>
+          <label>Role library, one per line as <code>Name: instructions</code>. Pick a role in a console's inspector; "Brief the agent" sends its instructions.
+            <textarea name="roles" rows="7"></textarea></label>
+        </fieldset>
+        <fieldset>
+          <legend>The paddock command</legend>
+          <small>Every console has a <code>paddock</code> command that drives this board: <code>paddock list</code>, <code>read</code>,
+            <code>send</code>, <code>notify</code>, <code>spawn</code>, <code>split</code>, <code>browse</code>… Run <code>paddock help</code> in a console.</small>
+          <div class="row"><button type="button" id="skillBtn">Install the Paddock skill for Claude Code</button></div>
+        </fieldset>
+        <fieldset>
+          <legend>Keyboard shortcuts</legend>
+          <div id="shortcutList"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Planner (free-form commands and voice)</legend>
+          <label>Engine
+            <select name="plannerEngine">
+              <option value="cli">Your CLI, headless (uses your plan, no API key)</option>
+              <option value="http">OpenAI-compatible endpoint (fast; needs a key)</option>
+              <option value="off">Off (simple commands only)</option>
+            </select></label>
+          <label>CLI command (reads the prompt on stdin) <input name="plannerCli" placeholder="claude -p" /></label>
+          <label>Endpoint base URL <input name="plannerUrl" placeholder="https://api.groq.com/openai/v1" /></label>
+          <div class="row">
+            <label class="grow">Model <input name="plannerModel" /></label>
+            <label class="grow">API key <input name="plannerKey" type="password" autocomplete="off" /></label>
+          </div>
+          <button type="button" id="ollamaPlanner" title="Fill in your local Ollama endpoint (no key, runs on this computer)">Use Ollama (local)</button>
+          <small>The planner gets your command and a snapshot of the board (console names, states, roles, their last lines, note text).
+            The key is stored in this app's data folder on this computer.</small>
+        </fieldset>
+        <fieldset>
+          <legend>Studios</legend>
+          <label>CLI for documents and diagrams <input name="studioCli" placeholder="claude -p" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Voice</legend>
+          <label>Speech model (Hugging Face id, runs on this computer) <input name="voiceModel" /></label>
+          <label class="check"><input type="checkbox" name="voice" /> Voice control (push-to-talk with Space and the mic button)</label>
+          <label class="check"><input type="checkbox" name="speak" /> Answer voice commands out loud</label>
+          <label class="check"><input type="checkbox" name="announce" /> Announce finished missions, questions and failures out loud</label>
+        </fieldset>
+        <fieldset>
+          <legend>Limits</legend>
+          <label>Max workers running at once per orchestrator <input name="maxWorkers" type="number" min="1" /></label>
+          <label>Max retries per Team worker (fix and escalate) before it needs you <input name="maxRetries" type="number" min="1" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Model router</legend>
+          <small>Agents call it with <code>paddock llm light|general|strong "prompt"</code>; the review pipeline offers the same models.
+            Use <code>nv:&lt;id&gt;</code> (NVIDIA Build free endpoint), <code>local:&lt;name&gt;</code> (Ollama) or a Claude model (sonnet, haiku…, uses your plan).
+            NVIDIA needs the <code>NVIDIA_API_KEY</code> environment variable set for your Windows user; Paddock reads it on start and never shows or logs it.</small>
+          <label>Light (summaries, classification, extraction) <input name="routeLight" /></label>
+          <label>General (reasoning, simple code help) <input name="routeGeneral" /></label>
+          <label>Strong (hard reasoning, coding review) <input name="routeStrong" /></label>
+          <label>Free fallback when a model fails <input name="routeFallback" placeholder="local:qwen3.5:2b" /></label>
+          <label>Enabled NVIDIA models (free endpoints only, comma-separated) <input name="nvidiaModels" /></label>
+          <div class="row"><button type="button" id="testModels">Test models</button><small class="hint grow" id="testModelsOut"></small></div>
+        </fieldset>
+        <fieldset>
+          <legend>Obsidian</legend>
+          <label>Vault folder (run logs are copied to Gideon/Runs) <input name="vaultPath" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Langflow</legend>
+          <label>Workflows shown in GIDEON (one per line, <code>Name: url</code>) <textarea name="langflowLinks" rows="3" placeholder="Data pipeline: http://localhost:7860/flow/abc"></textarea></label>
+        </fieldset>
+        <div class="row end"><button value="cancel">Cancel</button><button class="primary" value="save">Save</button></div>
+      </form>
+    </dialog>
+    <dialog id="newProject"><form method="dialog">
+      <h2>New project</h2>
+      <label>Name <input name="name" required placeholder="e.g. Client portal" autocomplete="off" /></label>
+      <label>Location
+        <div class="row"><input name="location" class="grow" /><button type="button" id="npBrowse">Browse…</button></div></label>
+      <label class="check"><input type="checkbox" name="git" checked /> Start a git repository (git init + README)</label>
+      <small>Paddock creates the folder, opens it as a project and remembers the name. Orchestrated work in a git repo can run in isolated worktrees and be reviewed before merging.</small>
+      <p id="npError" class="npError"></p>
+      <div class="row end"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="create">Create project</button></div>
+    </form></dialog>
+    <dialog id="textDlg"><form method="dialog">
+      <div class="row"><b id="textDlgTitle" class="grow"></b><button value="close">Close</button></div>
+      <pre id="textDlgBody"></pre>
+    </form></dialog>
+    <div id="print"></div>
+  </body>
+</html>

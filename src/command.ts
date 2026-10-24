@@ -1,0 +1,464 @@
+import { invoke } from "@tauri-apps/api/core";
+import { esc, uid, type AgileCard, type Saved, type Settings } from "./types";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { COLS, deriveBoard, metrics, parseOutcomes, fmtAge, type Card, type Input, type OutcomeIn } from "./agile";
+import { ROSTER } from "./mission";
+import { nvidiaReady } from "./router";
+
+// GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
+// every value shown comes from that state, and anything not known is said plainly ("Not checked", "Unknown", ...).
+
+export interface CommandCtx {
+  state(): Saved;
+  settings(): Settings;
+  live(): Map<string, { status: string; last: number; running: boolean; since: number }>;
+  events(): { at: number; text: string; node?: string; kind: "info" | "warn" | "error" }[];
+  notifs(): { id: string; node?: string; title: string; body: string; at: number; read: boolean }[];
+  agentName(id?: string): string;
+  detectAgents(): Promise<Set<string>>;
+  submit(text: string): Promise<string>;
+  status(): string;
+  toggleVoice(): void;
+  showText(title: string, text: string): void;
+  openSettings(): void;
+  goBoards(): void;
+  switchBoard(id: string): void;
+  goTo(nodeId: string): void;
+  save(): void;
+}
+export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean }
+export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity";
+
+const HOUR = 3600000, SESSION = 4 * HOUR, LOW = 3 * HOUR, HANDOFF = 3.75 * HOUR;
+const I: Record<string, string> = {
+  overview: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', tasks: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+  agents: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.5c2.3.7 3.5 2.6 3.5 5.5"/>',
+  models: '<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 12l9-5M12 12L3 7M12 12v10"/>',
+  workflows: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.3 11l7.4-4M8.3 13l7.4 4"/>',
+  knowledge: '<path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5z"/><path d="M12 6v13.5"/>',
+  agile: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="9.5" y="4" width="5" height="10" rx="1"/><rect x="16" y="4" width="5" height="13" rx="1"/>',
+  activity: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
+  boards: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>', at: '<circle cx="12" cy="12" r="3.5"/><path d="M15.5 8.5v5a2.5 2.5 0 005 0V12a8.5 8.5 0 10-3.4 6.8"/>',
+  doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>', play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>',
+  alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>', clock: '<circle cx="12" cy="13" r="8"/><path d="M12 8.5V13l3 2M9.5 2h5"/>',
+  heart: '<path d="M12 20s-8-4.7-8-10.5A4.5 4.5 0 0112 7a4.5 4.5 0 018 2.5C20 15.3 12 20 12 20z"/>', ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>', chev: '<path d="M9 6l6 6-6 6"/>',
+};
+const svg = (n: string, s = 16) => `<svg class="gi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] ?? ""}</svg>`;
+const NAV: [Page | "settings" | "boards", string][] = [["overview", "Overview"], ["agile", "Agile"], ["tasks", "Tasks"], ["agents", "Agents"], ["models", "Models"], ["workflows", "Workflows"],
+  ["knowledge", "Knowledge"], ["activity", "Activity & Logs"], ["settings", "Settings"], ["boards", "Boards"]];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const hms = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
+const hm = (t: number) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function ago(t: number) {
+  if (!t) return "Unknown";
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
+}
+const cache = new WeakMap<Element, string>();
+/** Replace an element's HTML only when it changed, so a refresh never disturbs hover, focus or clicks. */
+function patch(e: Element, html: string) { if (cache.get(e) !== html) { cache.set(e, html); e.innerHTML = html; } }
+
+interface Task { id: string; title: string; sub: string; status: "Running" | "Waiting for approval" | "Completed" | "Stopped" | "Idle"; agent: string; at: number }
+const pill = (s: Task["status"]) => `<span class="gdPill ${{ Running: "run", "Waiting for approval": "wait", Completed: "ok", Stopped: "bad", Idle: "dim" }[s]}">${s}</span>`;
+
+export function mountCommand(ctx: CommandCtx): CommandApi {
+  const root = document.getElementById("gideon")!;
+  let page: Page = "overview", draft = "", nvKey: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
+  const dismissed = new Set<string>();
+  let outcomes: OutcomeIn[] = [], fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false;
+  const cardsStore = () => (ctx.state().agile ??= { cards: [] }).cards;
+  const projLabel = (cwd: string) => ctx.state().projectNames?.[cwd] ?? (cwd.split(/[\\/]/).filter(Boolean).pop() || cwd);
+  const boardLabel = (id: string) => { const b = ctx.state().boards.find((x) => x.id === id); return b ? projLabel(b.cwd) : ""; };
+  function snapshot(): Input {
+    const live = ctx.live(), st = ctx.state(), nodes: Input["nodes"] = [], pipelines: Input["pipelines"] = [];
+    for (const b of st.boards) for (const n of b.nodes) {
+      const project = projLabel(b.cwd), L = live.get(n.id);
+      if (n.kind === "mission" && n.data?.current) {
+        const c = n.data.current, s = c.status as string;
+        nodes.push({ id: n.id, kind: "mission", title: String(c.task || c.summary || n.title).slice(0, 120), project, agent: "GIDEON", model: String(c.model ?? ""), at: Math.max(c.endedAt ?? 0, c.sentAt ?? 0, c.startedAt ?? 0),
+          status: s === "needs-you" ? "needs" : s === "starting" || s === "running" ? "working" : s === "stopped" ? "exited" : "idle" });
+      } else if (n.kind === "subagent" && n.data) {
+        const s = n.data;
+        nodes.push({ id: n.id, kind: "worker", title: String(s.description || "(no brief)").slice(0, 120), project, agent: String(s.type ?? "agent"), model: String(s.model ?? ""), at: s.endedAt ?? s.startedAt ?? 0, status: s.status === "done" ? "idle" : "working", workerState: s.status === "done" ? "done" : undefined });
+      } else if (n.kind === "pipeline" && n.data?.run) {
+        const r = n.data.run, last = Array.isArray(r.log) && r.log.length ? r.log[r.log.length - 1].at : r.sentAt ?? 0;
+        pipelines.push({ id: n.id, title: String(n.data.request || n.title).slice(0, 120), project, stage: String(r.stage), at: last, model: n.data.models?.builder });
+      } else if (n.kind === "console" && L && (L.running || L.status === "exited")) {
+        const w = n.data?.worker, status = L.status === "working" ? "working" : L.status === "needs" ? "needs" : L.status === "exited" ? "exited" : "idle";
+        nodes.push({ id: n.id, kind: w ? "worker" : "console", title: n.title, project, agent: ctx.agentName(n.agent), model: "", status, workerState: w?.state,
+          at: L.last > 0 ? Date.now() - (performance.now() - L.last) : 0 });
+      }
+    }
+    const backlog = cardsStore().map((k) => ({ ...k, project: boardLabel(k.project) }));
+    return { now: Date.now(), sessionStart: ui().sessionStart, backlog, nodes, pipelines, outcomes };
+  }
+  const agileCols = () => deriveBoard(snapshot());
+  const passes = (c: Card) => (!fProj || c.project === fProj) && (!fAgent || c.agent === fAgent);
+  async function loadOutcomes() {
+    const rows: OutcomeIn[] = [], seen = new Set<string>();
+    for (const b of ctx.state().boards) {
+      if (seen.has(b.cwd)) continue;
+      seen.add(b.cwd);
+      const txt = await invoke<string>("read_text", { path: `${b.cwd}/.paddock/gideon-outcomes.jsonl` }).catch(() => "");
+      rows.push(...parseOutcomes(txt ?? "", projLabel(b.cwd)));
+    }
+    outcomes = rows;
+  }
+  const ui = () => (ctx.state().ui ??= {});
+  const board = () => { const s = ctx.state(); return s.boards.find((b) => b.id === s.active) ?? s.boards[0]; };
+  const allNodes = () => ctx.state().boards.flatMap((b) => b.nodes.map((n) => ({ b, n })));
+
+  // ----- session clock -----
+  const elapsed = () => { const t = ui().sessionStart; return t ? Date.now() - t : -1; };
+  const phase = () => { const e = elapsed(); return e < 0 ? "none" : e >= SESSION ? "over" : e >= HANDOFF ? "handoff" : e >= LOW ? "low" : "ok"; };
+
+  // ----- data -----
+  function tasks(): Task[] {
+    const out: Task[] = [], live = ctx.live();
+    for (const { n } of allNodes()) {
+      const L = live.get(n.id);
+      if (n.kind === "mission" && n.data?.current) {
+        const c = n.data.current;
+        const st = { starting: "Running", running: "Running", "needs-you": "Waiting for approval", done: "Completed", stopped: "Stopped" }[c.status as string] as Task["status"] | undefined;
+        if (st && (c.task || c.summary)) out.push({ id: n.id, title: String(c.task || c.summary).slice(0, 120), sub: "Mission", status: st, agent: `GIDEON (${c.model || "Claude"})`, at: c.endedAt ?? c.startedAt ?? 0 });
+      } else if (n.kind === "subagent" && n.data) {
+        const s = n.data;
+        out.push({ id: n.id, title: String(s.description || "(no brief)").slice(0, 120), sub: "Sub-agent", status: s.status === "done" ? "Completed" : "Running", agent: `${s.type ?? "agent"} (${s.model ?? "model unknown"})`, at: s.endedAt ?? s.startedAt ?? 0 });
+      } else if ((n.kind === "console" || n.kind === "pipeline") && L && (L.running || L.status === "exited")) {
+        const st: Task["status"] = L.status === "working" ? "Running" : L.status === "needs" ? "Waiting for approval" : L.status === "exited" ? "Stopped" : L.since > 0 ? "Completed" : "Idle";
+        out.push({ id: n.id, title: n.title, sub: n.label || (n.kind === "pipeline" ? "Pipeline" : "Console"), status: st, agent: ctx.agentName(n.agent), at: L.last > 0 ? Date.now() - (performance.now() - L.last) : 0 });
+      }
+    }
+    return out.sort((a, b) => b.at - a.at);
+  }
+  function needing(): { id: string; who: string; what: string }[] {
+    const out: { id: string; who: string; what: string }[] = [], live = ctx.live();
+    for (const { n } of allNodes()) {
+      const wait = n.kind === "mission" ? n.data?.current?.status === "needs-you" : live.get(n.id)?.status === "needs";
+      if (!wait) continue;
+      const note = ctx.notifs().find((x) => x.node === n.id && !x.read);
+      out.push({ id: n.id, who: n.title, what: note?.body ? note.body.slice(0, 220) : "is waiting for your decision." });
+    }
+    return out;
+  }
+  function audit() {
+    const rows: { at: number; text: string; sub: string; tone: string }[] = [];
+    for (const e of ctx.events()) rows.push({ at: e.at, text: e.text, sub: "", tone: e.kind === "error" ? "bad" : e.kind === "warn" ? "wait" : "info" });
+    for (const x of ctx.notifs()) rows.push({ at: x.at, text: x.title, sub: x.body.slice(0, 160), tone: "wait" });
+    for (const b of ctx.state().boards) for (const h of b.handoffLog ?? []) {
+      const name = (id: string) => b.nodes.find((n) => n.id === id)?.title ?? id;
+      rows.push({ at: h.at, text: `Handoff ${h.status}: ${name(h.from)} to ${name(h.to)}`, sub: h.note ?? "", tone: "info" });
+    }
+    return rows.sort((a, b) => b.at - a.at);
+  }
+  const routes = () => {
+    const st = ctx.settings(), by: Record<string, { tiers: { tier: string; id: string }[] }> = {};
+    const add = (m: string, tier: string) => {
+      m = String(m ?? "").trim();
+      if (!m) return;
+      (by[m.startsWith("nv:") ? "NVIDIA" : m.startsWith("local:") ? "Ollama" : "Claude"] ??= { tiers: [] }).tiers.push({ tier, id: m.replace(/^(nv|local):/, "") });
+    };
+    add(st.routeLight, "Light"); add(st.routeGeneral, "General"); add(st.routeStrong, "Strong"); add(st.routeFallback, "Fallback");
+    by.Claude ??= { tiers: [] };
+    by.NVIDIA ??= { tiers: [] };
+    return by;
+  };
+  const shortModel = (id: string) => id.replace(/^[^/:]+\//, "").replace(/-\d+b-a\d+b$/i, "");
+  const links = () => String(ctx.settings().langflowLinks ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const m = l.match(/^(.*?):\s*(https?:\/\/\S+)$/) ?? l.match(/^()(https?:\/\/\S+)$/);
+    if (!m) return null;
+    let name = m[1].trim();
+    if (!name) { try { name = new URL(m[2]).host; } catch { name = m[2]; } }
+    return { name, url: m[2] };
+  }).filter(Boolean) as { name: string; url: string }[];
+
+  async function poll() {
+    polled = Date.now();
+    nvKey = await nvidiaReady();
+    claudeFound = (await ctx.detectAgents().catch(() => undefined))?.has("claude");
+    const vault = String(ctx.settings().vaultPath ?? "").trim();
+    if (page === "knowledge" && vault) {
+      notesFor = vault;
+      notes = await invoke<string[]>("list_files", { root: `${vault}/Gideon`, ext: "md" }).then((l) => (l.length ? l : "none" as const)).catch(() => "none" as const);
+    }
+    if (page === "overview" || page === "agile") await loadOutcomes();
+    refresh();
+  }
+
+  // ----- panels -----
+  const card = (title: string, count: string, body: string) => `<header class="gdHead"><h3>${title}</h3>${count ? `<span class="gdCount">${esc(count)}</span>` : ""}</header>${body}`;
+  const empty = (t: string) => `<div class="gdEmpty">${esc(t)}</div>`;
+
+  function topbar() {
+    const live = ctx.live(), exited = [...live.values()].filter((l) => l.status === "exited").length;
+    const errs = ctx.events().filter((e) => e.kind === "error" && Date.now() - e.at < 600000).length;
+    const health = errs ? { c: "bad", t: "Errors", s: `${errs} in the last 10 min` } : exited ? { c: "wait", t: "Attention", s: `${exited} stopped` } : { c: "ok", t: "Healthy", s: "no errors seen" };
+    const claude = claudeFound === undefined ? { c: "dim", t: "Not checked", s: "" } : claudeFound ? { c: "ok", t: "CLI found", s: "sign-in not checked" } : { c: "bad", t: "Claude CLI not found", s: "" };
+    const nv = nvKey === undefined ? { c: "dim", t: "Not checked", s: "" } : nvKey ? { c: "ok", t: "Key set", s: "not tested" } : { c: "dim", t: "No NVIDIA key", s: "" };
+    const ts = tasks(), busy = ts.some((t) => t.status === "Running" || t.status === "Waiting for approval");
+    const ring = errs ? "bad" : exited || needing().length ? "wait" : "ok", ph = phase();
+    const sess = ph === "none" ? `<div class="gdVal dim">No session started</div><button data-act="start" class="gdMini">Start session</button>`
+      : `<div class="gdVal"><span data-clock class="${ph === "low" || ph === "handoff" || ph === "over" ? "amber" : ""}">--:--:--</span>${ph === "low" || ph === "handoff" ? '<span class="gdPill wait">Low</span>' : ""}${ph === "over" ? '<span class="gdPill bad">Over</span>' : ""}</div>
+         <button data-act="reset" class="gdMini" title="Restart the 4-hour session clock">Restart clock</button>`;
+    const cell = (icon: string, label: string, c: string, t: string, s: string) => `<div class="gdStat">${svg(icon, 20)}<div><small>${label}</small><div class="gdVal"><i class="gdDot ${c}"></i>${esc(t)}</div>${s ? `<small class="sub">${esc(s)}</small>` : ""}</div></div>`;
+    return `<div class="gdBrand"><svg class="gdRing ${ring}" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="78 22" stroke-linecap="round"/><circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/><circle cx="20" cy="20" r="3" fill="currentColor"/></svg><b>GIDEON</b></div>
+      ${cell("heart", "System Health", health.c, health.t, health.s)}
+      <div class="gdStat">${svg("clock", 20)}<div><small>Time Remaining</small>${sess}</div></div>
+      ${cell("models", "Claude", claude.c, claude.t, claude.s)}${cell("models", "NVIDIA", nv.c, nv.t, nv.s)}
+      ${cell("agents", "GIDEON", busy ? "run" : "dim", busy ? "Active" : "Idle", "")}`;
+  }
+  function queue(full: boolean) {
+    const ts = tasks();
+    if (!ts.length) return card("Task Queue", "", empty("No tasks yet"));
+    const shown = full ? ts : ts.slice(0, 6);
+    return card("Task Queue", `${ts.length} task${ts.length === 1 ? "" : "s"}`, `<div class="gdTable"><div class="gdTr gdTh gdTasks"><span>Task</span><span>Status</span><span>Assigned agent</span><span>Updated</span><span></span></div>
+      ${shown.map((t) => `<button class="gdTr gdTasks gdRow" data-go="${esc(t.id)}" title="Open on the board"><span class="gdCell"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></span>${pill(t.status)}<span>${esc(t.agent)}</span><span class="mut">${esc(ago(t.at))}</span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`);
+  }
+  function models() {
+    const r = routes(), rows = Object.entries(r).map(([p, v]) => {
+      const avail = p === "Claude" ? (claudeFound === undefined ? "Not checked" : claudeFound ? "CLI found" : "Not found") : p === "NVIDIA" ? (nvKey === undefined ? "Not checked" : nvKey ? "Key set, not tested" : "No key") : "Not checked";
+      const cost = p === "NVIDIA" ? "free endpoint, limits not published" : p === "Claude" ? "your Claude plan" : "Cost unknown";
+      const use = v.tiers.length ? v.tiers.map((t) => `<span title="${esc(t.id)}">${esc(t.tier)} · ${esc(shortModel(t.id))}</span>`).join("") : "Not routed";
+      return `<div class="gdTr gdModels"><span class="gdCell"><b>${p}</b></span><span class="gdPill ${avail === "Not found" || avail === "No key" ? "bad" : avail.startsWith("Not checked") ? "dim" : "ok"}">${avail}</span><span class="mut gdUse">${use}</span><span class="mut">${cost}</span></div>`;
+    });
+    return card("Models", `${rows.length} providers`, `<div class="gdTable"><div class="gdTr gdTh gdModels"><span>Provider</span><span>Available</span><span>Current use</span><span>Cost</span></div>${rows.join("")}</div>`);
+  }
+  function workflows() {
+    const l = links();
+    if (!l.length) return card("Workflows", "", empty("No Langflow workflows configured. Add them in Settings, one per line as Name: url."));
+    return card("Workflows", `${l.length} configured`, `<div class="gdTable">${l.map((w, i) => `<button class="gdTr gdFlow gdRow" data-flow="${i}" title="${esc(w.url)}"><span class="gdCell"><b>${esc(w.name)}</b><small>Langflow</small></span><span class="gdPill dim">Not checked</span><span class="mut">${svg("ext", 14)}</span></button>`).join("")}</div>`);
+  }
+  function roster() {
+    const subs = allNodes().filter(({ n }) => n.kind === "subagent" && n.data?.status === "running").map(({ n }) => n.data);
+    const t = tasks().find((x) => x.sub === "Mission" && x.status !== "Completed" && x.status !== "Stopped");
+    const row = (name: string, desc: string, model: string, task: string, on: boolean) => `<div class="gdAgent${on ? " on" : ""}"><div class="top"><b>${esc(name)}</b><span class="gdPill ${on ? "run" : "dim"}">${on ? "Active" : "Idle"}</span></div><small class="gdDesc" title="${esc(desc)}">${esc(desc)}</small><small class="mut">Current task: ${esc(task || "Idle")}</small><small class="mut">Model: ${esc(model)}</small></div>`;
+    const list = Object.entries(ROSTER).map(([k, v]) => { const s = subs.find((x: any) => String(x.type).toLowerCase() === k.toLowerCase()); return row(k, v.description.slice(0, 90), v.model, s?.description?.slice(0, 80) ?? "", !!s); });
+    return card("Agent Roster", `${list.length + 1} agents`, `<div class="gdAgents">${row("GIDEON", "Orchestrator: plans and delegates", "claude-opus-5-5", t?.title.slice(0, 80) ?? "", !!t)}${list.join("")}</div>`);
+  }
+  function auditPanel(full: boolean) {
+    const rows = audit(), shown = rows.slice(0, full ? 150 : 8);
+    return card("Recent Audit Events", rows.length ? `${Math.min(rows.length, full ? 150 : 8)} recent` : "", rows.length ? `<div class="gdAudit">${shown.map((r) => `<div class="gdEv"><span class="gdDot ${r.tone}"></span><time>${hm(r.at)}</time><div><b>${esc(r.text)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</div></div>`).join("")}</div>${full ? "" : '<button class="gdLink" data-nav="activity">View all logs ' + svg("chev", 12) + "</button>"}` : empty("No events yet"));
+  }
+  function approval() {
+    const n = needing().filter((x) => !dismissed.has(x.id));
+    if (!n.length) return "";
+    const f = n[0];
+    return `<button class="gdX" data-act="dismiss" data-id="${esc(f.id)}" title="Dismiss">${svg("close", 14)}</button><h3>${svg("alert", 16)} Approval Required${n.length > 1 ? ` <span class="gdCount">+${n.length - 1} more</span>` : ""}</h3>
+      <p><b>${esc(f.who)}</b> ${esc(f.what)}</p><div class="gdBtns"><button data-go="${esc(f.id)}">Open</button></div>`;
+  }
+  function banner() {
+    const ph = phase(), e = elapsed();
+    if (ph !== "low" && ph !== "handoff" && ph !== "over") return "";
+    const mins = Math.max(0, Math.ceil((SESSION - e) / 60000));
+    const low = `<div class="gdBanLow">${svg("clock", 22)}<div><b>${ph === "over" ? "Session time is up" : "Session Time Low"}</b><small>${ph === "over" ? "The 4-hour session has ended." : `You have ${mins} minute${mins === 1 ? "" : "s"} remaining in this 4-hour session.`}</small></div></div>`;
+    if (ph === "low") return low;
+    const cur = tasks().find((t) => t.status === "Running" || t.status === "Waiting for approval");
+    return low + `<div class="gdBanHand"><div>${svg("doc", 20)}</div><div class="grow"><b>Handoff Summary</b><small>Current task: ${esc(cur ? `${cur.title} (${cur.status.toLowerCase()})` : "none running")}</small><small>Next step: read HANDOFF.md, then continue in a new session.</small></div><button data-act="handoff">View HANDOFF.md ${svg("ext", 13)}</button></div>`;
+  }
+  function knowledge() {
+    const vault = String(ctx.settings().vaultPath ?? "").trim();
+    if (!vault) return card("Knowledge", "", empty("Vault not configured. Set the Obsidian vault folder in Settings."));
+    if (notes === undefined || notesFor !== vault) return card("Knowledge", "", empty("Loading notes…"));
+    if (notes === "none") return card("Knowledge", "", empty(`No Gideon/ notes found in ${vault}.`));
+    return card("Knowledge", `${notes.length} note${notes.length === 1 ? "" : "s"}`, `<div class="gdTable">${notes.map((f, i) => `<button class="gdTr gdFlow gdRow" data-note="${i}"><span class="gdCell"><b>${esc(f.replace(/\.md$/i, ""))}</b><small>Gideon/${esc(f)}</small></span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`);
+  }
+  function sprint() {
+    const inp = snapshot(), cols = deriveBoard(inp), m = metrics(inp, cols), ph = phase();
+    const chip = (l: string, v: string, cls = "") => `<span class="gdSp ${cls}"><small>${l}</small><b>${esc(v)}</b></span>`;
+    const sess = ph === "none" ? "No session started" : `${fmtAge(elapsed())} of 04:00`;
+    return `<button class="gdSprint" data-nav="agile" title="Open the agile board"><span class="gdSpHead">${svg("agile", 16)}<b>Sprint</b><small>${esc(sess)}</small></span>
+      ${chip("WIP", String(m.wip))}${chip("Needs you", String(m.needs), m.needs ? "wait" : "")}${chip("Done this session", m.doneInSession === null ? "No session started" : String(m.doneInSession))}
+      ${chip("Review pass rate", m.reviewPass)}${chip("Tokens", m.tokens === null ? "Unknown" : m.tokens.toLocaleString("en-US"))}
+      <span class="gdSpCols">${cols.map((c) => `<i title="${c.title}">${c.title} <b>${c.cards.length}</b></i>`).join("")}</span></button>`;
+  }
+  function agileBar() {
+    const all = agileCols().flatMap((c) => c.cards), projs = [...new Set(all.map((c) => c.project).filter(Boolean))], ags = [...new Set(all.map((c) => c.agent).filter(Boolean))];
+    const sel = (name: string, label: string, opts: string[], v: string) => `<label class="gdFilter">${label}<select data-filter="${name}"><option value="">All</option>${opts.map((o) => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
+    return `<div class="gdBar">${sel("proj", "Project", projs, fProj)}${sel("agent", "Agent", ags, fAgent)}<span class="grow"></span><button class="gdBtn" data-act="addcard">+ Add card</button></div>`;
+  }
+  function cardHtml(c: Card) {
+    const chip = c.source;
+    const acts = c.backlogId
+      ? (c.col === "backlog" ? `<button data-act="runcard" data-id="${esc(c.backlogId)}">Run</button><button data-act="plancard" data-id="${esc(c.backlogId)}">Plan</button>` : "") +
+        `<button data-act="editcard" data-id="${esc(c.backlogId)}">Edit</button>` + (c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "") + `<button class="del" title="Delete" aria-label="Delete" data-act="delcard" data-id="${esc(c.backlogId)}">${svg("trash", 13)}</button>`
+      : c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "";
+    return `<article class="gdK${c.fail ? " bad" : ""}" ${c.draggable && c.backlogId ? `draggable="true" data-drag="${esc(c.backlogId)}"` : ""}>
+      <div class="gdKTop"><span class="gdChip">${chip}</span>${c.priority ? `<span class="gdChip pr">${esc(c.priority)}</span>` : ""}${c.fail ? '<span class="gdPill bad">Failed</span>' : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
+      <b class="gdKTitle">${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ""}
+      <small class="mut">${esc(c.agent || "Unknown")}${c.model ? " · " + esc(c.model) : ""}</small><small class="mut">${esc(c.project || "Any project")}</small>${acts ? `<div class="gdKActs">${acts}</div>` : ""}</article>`;
+  }
+  const colPanel = (id: string, head: boolean) => {
+    const col = agileCols().find((x) => x.id === id)!, cs = col.cards.filter(passes);
+    return head ? `<h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdEmpty">${id === "done" ? "Nothing finished yet" : "Nothing here"}</div>`;
+  };
+  const panel = (name: string) => name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : panel2(name);
+  const panel2 = (name: string) => (({ queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+
+  // ----- shell -----
+  const P = (name: string, cls = "") => `<section class="gdCard ${cls}" data-panel="${name}"></section>`;
+  function layout() {
+    if (page === "overview") return `<h1 class="gdH1">What should we work on?</h1>
+      <div class="gdCmd"><textarea id="gdText" rows="2" placeholder="Describe a task, goal, or ask a question…" spellcheck="false"></textarea>
+        <div class="gdCmdBar"><button data-act="mic" title="Speak (click again to stop)">${svg("mic", 18)}</button><button data-act="at" title="Direct work to an agent">${svg("at", 18)}</button>
+          <span class="gdHint">Use @ to direct work to an agent</span><span class="grow"></span><span class="gdOut" data-out></span>
+          <button data-act="plan" class="gdBtn">${svg("doc", 15)} Plan first</button><button data-act="run" class="gdBtn primary">${svg("play", 14)} Run task</button></div></div>
+      <div data-panel="sprint"></div>
+      <div class="gdGrid"><div class="gdMain">${P("queue")}<div class="gdTwo">${P("models")}${P("workflows")}</div></div>
+        <div class="gdSide"><div class="gdApproval" data-panel="approval"></div>${P("roster")}${P("audit")}</div></div>`;
+    if (page === "agile") return `<h1 class="gdH1">Agile</h1><div data-panel="agileBar"></div><div class="gdKan">${COLS.map((k) => `<section class="gdCol" data-col="${k.id}"><header class="gdColH" data-panel="colh:${k.id}"></header>${k.id === "backlog" ? '<div data-slot="form"></div>' : ""}<div class="gdCards" data-panel="col:${k.id}"></div></section>`).join("")}</div>`;
+    const one = { tasks: P("queueFull"), agents: P("roster"), models: P("models"), workflows: P("workflows"), knowledge: P("knowledge"), activity: P("auditFull") }[page];
+    return `<h1 class="gdH1">${NAV.find((n) => n[0] === page)![1]}</h1><div class="gdFull">${one}</div>`;
+  }
+  function shell() {
+    root.innerHTML = `<header class="gdTop" data-panel="topbar"></header>
+      <nav class="gdNav">${NAV.map(([id, label]) => `<button data-nav="${id}" class="${id === page ? "on" : ""}">${svg(id)}<span>${label}</span></button>`).join("")}</nav>
+      <main class="gdPage"><div class="gdBody">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer>`;
+    const t = root.querySelector<HTMLTextAreaElement>("#gdText");
+    if (t) { t.value = draft; t.oninput = () => (draft = t.value); t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(false); } }; }
+    refresh();
+  }
+  function refresh() {
+    if (root.hidden || dragging) return;
+    root.querySelectorAll<HTMLElement>("[data-panel]").forEach((e) => {
+      const html = panel(e.dataset.panel!);
+      patch(e, html);
+      if (e.dataset.panel === "approval") e.hidden = !html;
+      if (e.dataset.panel === "banner") { e.hidden = !html; e.classList.toggle("hand", phase() === "handoff"); }
+    });
+    tick();
+  }
+  function tick() {
+    if (root.hidden) return;
+    const c = root.querySelector<HTMLElement>("[data-clock]");
+    if (c) c.textContent = hms(SESSION - elapsed());
+    const o = root.querySelector<HTMLElement>("[data-out]");
+    if (o) { const s = ctx.status(); if (o.textContent !== s) o.textContent = s; }
+    if (phase() === "low" || phase() === "handoff") { /* banner re-render is string-diffed: only changes per minute */ patchBanner(); }
+  }
+  const patchBanner = () => { const e = root.querySelector<HTMLElement>('[data-panel="banner"]'); if (e) { const h = banner(); patch(e, h); e.hidden = !h; e.classList.toggle("hand", phase() === "handoff"); } };
+
+  async function run(planFirst: boolean) {
+    const t = root.querySelector<HTMLTextAreaElement>("#gdText"), text = (t?.value ?? draft).trim();
+    if (!text) return;
+    const out = root.querySelector<HTMLElement>("[data-out]");
+    if (out) out.textContent = "…";
+    const r = await ctx.submit(planFirst ? `Plan only, don't implement: ${text}` : text);
+    draft = ""; if (t) t.value = "";
+    if (out && r) out.textContent = r;
+  }
+  async function handoff() {
+    const b = board();
+    if (!b) return ctx.showText("HANDOFF.md", "No project is open, so there is no HANDOFF.md to read.");
+    const txt = await invoke<string>("read_text", { path: `${b.cwd}/HANDOFF.md` }).catch(() => "");
+    ctx.showText("HANDOFF.md", txt || `No HANDOFF.md found in ${b.cwd}.`);
+  }
+
+  const ASSIGN = ["auto", "light", "general", "strong", ...Object.keys(ROSTER)];
+  function renderForm() {
+    const slot = root.querySelector<HTMLElement>('[data-slot="form"]');
+    if (!slot) return;
+    if (formFor === null) { slot.innerHTML = ""; return; }
+    const k = formFor === "new" ? undefined : cardsStore().find((x) => x.id === formFor);
+    const opt = (v: string, l: string, cur?: string) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`;
+    slot.innerHTML = `<form class="gdForm" onsubmit="return false"><input name="title" placeholder="Card title" value="${esc(k?.title ?? "")}" maxlength="200" />
+      <textarea name="notes" rows="2" placeholder="Notes (sent with the task)">${esc(k?.notes ?? "")}</textarea>
+      <div class="gdFormRow"><select name="project" title="Project">${opt("", "Any project", k?.project)}${ctx.state().boards.map((b) => opt(b.id, `${projLabel(b.cwd)} · ${b.ws ?? "Workspace"}`, k?.project)).join("")}</select>
+        <select name="assignee" title="Assignee">${ASSIGN.map((a) => opt(a, a, k?.assignee ?? "auto")).join("")}</select>
+        <select name="priority" title="Priority">${["P1", "P2", "P3"].map((p) => opt(p, p, k?.priority ?? "P2")).join("")}</select></div>
+      <div class="gdBtns"><button class="gdBtn primary" data-act="savecard">${k ? "Save" : "Add"}</button><button data-act="cancelcard">Cancel</button></div></form>`;
+    slot.querySelector<HTMLInputElement>("input[name=title]")!.focus();
+  }
+  function saveForm() {
+    const f = root.querySelector<HTMLFormElement>(".gdForm");
+    if (!f) return;
+    const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
+    if (!v("title")) return void (f.elements.namedItem("title") as HTMLInputElement).focus();
+    const k = formFor && formFor !== "new" ? cardsStore().find((x) => x.id === formFor) : undefined;
+    const data = { title: v("title"), notes: v("notes"), project: v("project"), assignee: v("assignee") || "auto", priority: (v("priority") || "P2") as AgileCard["priority"] };
+    if (k) Object.assign(k, data); else cardsStore().push({ id: uid(), status: "backlog", createdAt: Date.now(), ...data });
+    formFor = null; ctx.save(); renderForm(); refresh();
+  }
+  async function runCard(id: string, planFirst: boolean) {
+    const k = cardsStore().find((x) => x.id === id);
+    if (!k) return;
+    const hint = k.assignee && k.assignee !== "auto" ? `Use ${k.assignee} for this: ` : "";
+    const text = `${hint}${k.title}${k.notes ? `\n${k.notes}` : ""}`;
+    const b = ctx.state().boards.find((x) => x.id === k.project) ?? board();
+    k.status = "sent"; k.sentAt = Date.now(); k.missionNode = b?.nodes.find((n) => n.kind === "mission")?.id;
+    ctx.save(); refresh();
+    if (b && b.id !== ctx.state().active) ctx.switchBoard(b.id);
+    await ctx.submit(planFirst ? `Plan only, don't implement: ${text}` : text);
+  }
+  root.addEventListener("change", (e) => {
+    const s = (e.target as HTMLElement).closest<HTMLSelectElement>("[data-filter]");
+    if (!s) return;
+    if (s.dataset.filter === "proj") fProj = s.value; else fAgent = s.value;
+    refresh();
+  });
+  root.addEventListener("dragstart", (e) => { const d = (e.target as HTMLElement).closest<HTMLElement>("[data-drag]"); if (d) { dragging = true; e.dataTransfer?.setData("text/plain", d.dataset.drag!); } });
+  root.addEventListener("dragend", () => { dragging = false; refresh(); });
+  root.addEventListener("dragover", (e) => { const c = (e.target as HTMLElement).closest<HTMLElement>("[data-col]")?.dataset.col; if (dragging && (c === "backlog" || c === "done")) e.preventDefault(); });
+  root.addEventListener("drop", (e) => {
+    const c = (e.target as HTMLElement).closest<HTMLElement>("[data-col]")?.dataset.col, id = e.dataTransfer?.getData("text/plain");
+    const k = cardsStore().find((x) => x.id === id);
+    dragging = false;
+    if (!k || (c !== "backlog" && c !== "done")) return refresh();
+    e.preventDefault();
+    k.status = c === "done" ? "done" : "backlog";
+    if (c === "backlog") { delete k.sentAt; delete k.missionNode; }
+    ctx.save(); refresh();
+  });
+  root.addEventListener("click", async (e) => {
+    const t = e.target as HTMLElement, q = (s: string) => t.closest<HTMLElement>(s);
+    const nav = q("[data-nav]")?.dataset.nav;
+    if (nav) { if (nav === "settings") return ctx.openSettings(); if (nav === "boards") return ctx.goBoards(); return show(nav as Page); }
+    const go = q("[data-go]")?.dataset.go;
+    if (go) return ctx.goTo(go);
+    const flow = q("[data-flow]")?.dataset.flow;
+    if (flow !== undefined) { const w = links()[+flow]; if (w && /^https?:\/\//.test(w.url)) invoke("run_cmd", { cwd: ".", program: "explorer.exe", args: [w.url], stdin: null }).catch(() => ctx.showText(w.name, w.url)); return; }
+    const note = q("[data-note]")?.dataset.note;
+    if (note !== undefined && Array.isArray(notes)) {
+      const f = notes[+note], vault = String(ctx.settings().vaultPath ?? "").trim();
+      return ctx.showText(f, await invoke<string>("read_text", { path: `${vault}/Gideon/${f}` }).catch(() => `Cannot read ${f}.`));
+    }
+    const act = q("[data-act]");
+    if (!act) return;
+    switch (act.dataset.act) {
+      case "run": return void run(false);
+      case "plan": return void run(true);
+      case "mic": return ctx.toggleVoice();
+      case "at": { const ta = root.querySelector<HTMLTextAreaElement>("#gdText"); if (ta) { ta.value = ta.value.startsWith("@") ? ta.value : "@" + ta.value; draft = ta.value; ta.focus(); ta.setSelectionRange(1, 1); } return; }
+      case "start": ui().sessionStart = Date.now(); ctx.save(); return refresh();
+      case "reset": ui().sessionStart = Date.now(); ctx.save(); return refresh();
+      case "handoff": return void handoff();
+      case "addcard": formFor = formFor === "new" ? null : "new"; return renderForm();
+      case "cancelcard": formFor = null; return renderForm();
+      case "savecard": return saveForm();
+      case "editcard": formFor = act.dataset.id!; return renderForm();
+      case "delcard": { const k = cardsStore().find((x) => x.id === act.dataset.id); if (k && await ask(`Delete the card "${k.title}"?`, { kind: "warning" })) { ctx.state().agile!.cards = cardsStore().filter((x) => x !== k); ctx.save(); refresh(); } return; }
+      case "runcard": return void runCard(act.dataset.id!, false);
+      case "plancard": return void runCard(act.dataset.id!, true);
+      case "dismiss": dismissed.add(act.dataset.id!); return refresh();
+    }
+  });
+
+  function show(p: Page = page) {
+    const was = page;
+    page = p;
+    root.hidden = false;
+    document.body.classList.add("ongideon");
+    if (!root.firstElementChild || was !== p) shell(); else refresh();
+    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - polled > 30000) poll(); }, 1000);
+    poll();
+  }
+  function hide() {
+    root.hidden = true;
+    document.body.classList.remove("ongideon");
+    clearInterval(timer); timer = 0;
+  }
+  return { show, hide, visible: () => !root.hidden };
+}

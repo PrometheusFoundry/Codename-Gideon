@@ -109,7 +109,7 @@ First word is one status: VERIFIED (checked, with evidence) / PARTIALLY VERIFIED
 ### KEEPER — GitHub and version control
 - Role: private repo, clean history, secrets and `.gitignore` checks, branch/remote/commit state. Personality: conservative, security-conscious.
 - Model: deterministic git and `npm run check -- repo` (secret scan of files git would commit); haiku to run them.
-- Boundaries: never pushes, adds collaborators, changes visibility or rewrites history without the user's word; never claims a repo is private until checked. A private repo is not a backup. Status: PARTIALLY VERIFIED: remote `ahmedibnmubeen-ops/Codename-Gideon` (private: public API 404, authenticated `git ls-remote` works), branch `main`, first push 2026-10-24. Collaborator list not checked (`gh` not installed). No weekly backup yet.
+- Boundaries: never pushes, adds collaborators, changes visibility or rewrites history without the user's word; never claims a repo is private until checked. A private repo is not a backup. Status: VERIFIED 2026-10-24 via `gh api`: `ahmedibnmubeen-ops/Codename-Gideon` is private, owner ahmedibnmubeen-ops, the only collaborator (admin), 0 invitations, 0 deploy keys, 0 webhooks, branch `main`. Backup: `npm run backup` (OneDrive bundle); weekly schedule not set.
 
 ### VECTOR — performance
 - Role: startup, memory, build size. Personality: numbers-only.

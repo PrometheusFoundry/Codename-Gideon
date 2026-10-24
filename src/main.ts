@@ -1546,7 +1546,7 @@ $("#testModels").onclick = async () => {
 };
 $("#ollamaPlanner").onclick = () => {
   const f = dlg.querySelector("form")!, set = (k: string, v: string) => { (f.elements.namedItem(k) as HTMLInputElement).value = v; };
-  set("plannerEngine", "http"); set("plannerUrl", "http://localhost:11434/v1"); set("plannerModel", "qwen3.5:2b"); set("plannerKey", "");
+  set("plannerEngine", "http"); set("plannerUrl", "http://localhost:11434/v1"); set("plannerModel", "qwen3.5:0.8b"); set("plannerKey", "");
 };
 
 // ---------- composer, planner and voice ----------

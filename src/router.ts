@@ -27,7 +27,8 @@ export async function ollama(model: string, prompt: string) {
 /** One prompt to an NVIDIA Build free endpoint. Reasoning text (reasoning_content) is dropped, never taken as the answer. */
 export async function nvidia(s: Settings, model: string, prompt: string, maxTokens = 4096) {
   if (!enabledNv(s).includes(model)) throw new Error(`NVIDIA model ${model} is not enabled (Settings → Model router).`);
-  const body = JSON.stringify({ model, messages: [{ role: "user", content: prompt }], max_tokens: maxTokens, temperature: 0.2, stream: false });
+  // Reasoning off: with it on, lightning/minimax/super-vl spent the whole budget thinking and returned nothing on a code review (2026-10-24).
+  const body = JSON.stringify({ model, messages: [{ role: "user", content: prompt }], max_tokens: maxTokens, temperature: 0.2, stream: false, chat_template_kwargs: { enable_thinking: false } });
   const raw = await invoke<string>("nvidia_post", { path: "chat/completions", body, timeoutSecs: 600 });
   return String(JSON.parse(raw).choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }

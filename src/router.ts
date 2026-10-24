@@ -19,7 +19,7 @@ export const nvidiaModels = () => nvEnabled;
 
 /** One prompt to a local Ollama model (no tools: everything it needs is in the prompt). */
 export async function ollama(model: string, prompt: string) {
-  const body = JSON.stringify({ model, stream: false, messages: [{ role: "user", content: prompt }], options: { num_ctx: 16384 } });
+  const body = JSON.stringify({ model, stream: false, think: false, messages: [{ role: "user", content: prompt }], options: { num_ctx: 16384 } });
   const raw = await invoke<string>("http_post_json", { url: "http://localhost:11434/api/chat", key: "", body, timeoutSecs: 900 });
   return String(JSON.parse(raw).message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }

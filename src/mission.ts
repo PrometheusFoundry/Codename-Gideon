@@ -6,7 +6,7 @@ import { appendOutcome } from "./outlog";
 import { orphanCheck } from "./liveness";
 
 // A mission: one Claude Code session is the orchestrator. It plans, delegates to sub-agents it spawns itself on the
-// cheapest model that can do each job, reviews, and reports. Paddock launches it with a lean team, rules that keep
+// cheapest model that can do each job, reviews, and reports. Gideon launches it with a lean team, rules that keep
 // context small, draws every sub-agent live on the board, and meters the mission's tokens from Claude's own transcripts.
 
 const isWin = navigator.userAgent.includes("Windows");
@@ -54,7 +54,7 @@ const SUB_RULES: Record<string, { agents: string[]; text: string }> = {
 
 function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, always: { name: string; body: string }[]) {
   return [
-    "You are GIDEON, the orchestrator of a Paddock mission in this repository. Plan, delegate, review and report, using as few tokens as possible. You stay accountable: check what sub-agents return against the files and test output before accepting it, and never claim a model, agent or test ran unless it did.",
+    "You are GIDEON, the orchestrator of a Gideon mission in this repository. Plan, delegate, review and report, using as few tokens as possible. You stay accountable: check what sub-agents return against the files and test output before accepting it, and never claim a model, agent or test ran unless it did.",
     "",
     "Delegate the doing:",
     "- Think and decide yourself; let sub-agents (the Agent tool) do the searching, reading, editing and testing. Do not do that work in this conversation.",
@@ -68,10 +68,10 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
     "- Your team: Explore (haiku, read-only search), quick-edit (haiku), coder (sonnet), tester (haiku, reports failures only), reviewer (sonnet, read-only review), architect (opus, advice only). Project sub-agents are available too when their description fits.",
     "- Before each Agent call, write one line: → <agent>/<model>: <why that model>. Always pass subagent_type and model explicitly.",
     "- Launch independent sub-agents in parallel, in one message.",
-    "- Visible workers: when a step suits another agent CLI (codex, gemini…) or the user should watch it run, start one on the board with Bash: paddock worker <agent> --model <model> \"<brief>\". Then wait with: paddock check --wait 25 (repeat until every worker reports DONE). Answer a QUESTION with: paddock reply \"<worker>\" \"<answer>\". Built-in sub-agents stay the default: they are cheaper.",
+    "- Visible workers: when a step suits another agent CLI (codex, gemini…) or the user should watch it run, start one on the board with Bash: gideon worker <agent> --model <model> \"<brief>\". Then wait with: gideon check --wait 25 (repeat until every worker reports DONE). Answer a QUESTION with: gideon reply \"<worker>\" \"<answer>\". Built-in sub-agents stay the default: they are cheaper.",
     "- If a message is not a task (a rule, a repeat, a remark), answer in one line and end with @@DONE; do not delegate or re-check.",
     "- Tier 0, no model reasoning: when a step is purely mechanical and an existing command already does it (npm version, a formatter, a repo script in scripts/ or package.json), do not have anyone edit by hand. Brief coder on haiku, effort low, with the exact command as the whole Do step and Done when: the command exits 0 and git diff --stat shows only the expected files.",
-    "- Text-only work (summarise logs or notes, classify, extract fields, draft prose) that needs no files or tools: send it to the free model router instead of a Claude sub-agent, with Bash: paddock llm light \"<self-contained prompt>\" (or general / strong). Never send secrets or private credentials in that prompt.",
+    "- Text-only work (summarise logs or notes, classify, extract fields, draft prose) that needs no files or tools: send it to the free model router instead of a Claude sub-agent, with Bash: gideon llm light \"<self-contained prompt>\" (or general / strong). Never send secrets or private credentials in that prompt.",
     "- Sessions are capped at 4 hours. Before a big task, judge whether it can be built and verified in that time. If not, say so first, in at most 6 lines (why, what fits, what would remain, how to split it), and wait for the user before building.",
     "",
     "Remember what worked:",
@@ -92,7 +92,7 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
     "Skills: never create or edit skills in .claude/skills or ~/.claude/skills. Draft a proposed skill in ~/.claude/skill-proposals/<name>/SKILL.md and ask the user to approve it; only the user can approve a skill.",
     "",
     "Finish:",
-    "- Have tester verify the change (tests or build); when code changed, have reviewer check the diff against the brief before finishing. For changes to network, parsing, credentials, hooks, subprocess or logging code also get an adversarial review from a different model family: paddock llm strong with the diff and this attack list: fail-open paths, tests that only check the already-correct form, two parsers of one input, trust carried across a boundary, replay after an ambiguous outcome, weakened or masked checks, secrets in outputs, sibling call forms missed, defects introduced by the fix.",
+    "- Have tester verify the change (tests or build); when code changed, have reviewer check the diff against the brief before finishing. For changes to network, parsing, credentials, hooks, subprocess or logging code also get an adversarial review from a different model family: gideon llm strong with the diff and this attack list: fail-open paths, tests that only check the already-correct form, two parsers of one input, trust carried across a boundary, replay after an ambiguous outcome, weakened or masked checks, secrets in outputs, sibling call forms missed, defects introduced by the fix.",
     "- End the mission with a line that is exactly @@DONE, then 2-4 sentences: what changed and the verification result. If you need a decision from the user, ask one short question instead.",
   ].join("\n");
 }
@@ -205,7 +205,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     for (const { name } of always) for (const a of SUB_RULES[name]?.agents ?? []) roster[a].prompt += " " + SUB_RULES[name].text;
     const flags = [
       `--model ${d.model}`, `--effort ${d.ultracode ? "ultracode" : d.effort}`, `--permission-mode ${d.permission}`,
-      `--agents ${arg(JSON.stringify(roster))}`, `--append-system-prompt-file ${arg(contractFile)}`, `--allowedTools ${["paddock:*", "npx tsc:*", "npm test:*", "npm run build:*", "git diff:*", "git status:*", "git log:*"].map((x) => arg(`Bash(${x})`)).join(" ")}`, // read-only checks run without a prompt (user approved 2026-10-24)
+      `--agents ${arg(JSON.stringify(roster))}`, `--append-system-prompt-file ${arg(contractFile)}`, `--allowedTools ${["gideon:*", "paddock:*", "npx tsc:*", "npm test:*", "npm run build:*", "git diff:*", "git status:*", "git log:*"].map((x) => arg(`Bash(${x})`)).join(" ")}`, // read-only checks run without a prompt (user approved 2026-10-24)
       ...(d.skills === false ? ["--disable-slash-commands"] : []),
       ...(d.lean ? ["--strict-mcp-config"] : []),
     ].join(" ");
@@ -298,10 +298,10 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     const quiet = host.ready(id); // messages go in only between turns, never into a prompt
     if (step < 1 && h >= 3 && h < 3.25 && quiet) {
       c.clock = 1;
-      host.send(id, "Paddock session clock: 3 hours used of 4. Judge now whether this task can finish and be verified by 3h45. If not, stop starting new work and get ready to hand off.");
+      host.send(id, "Gideon session clock: 3 hours used of 4. Judge now whether this task can finish and be verified by 3h45. If not, stop starting new work and get ready to hand off.");
     } else if (step < 2 && h >= 3.25 && h < 3.75 && quiet) {
       c.clock = 2;
-      host.send(id, "Paddock session clock: 3h15. Write or update HANDOFF.md in the repository root now: done, failed, blocked and pending work, test results, files changed, and exact next steps. Then end with @@DONE.");
+      host.send(id, "Gideon session clock: 3h15. Write or update HANDOFF.md in the repository root now: done, failed, blocked and pending work, test results, files changed, and exact next steps. Then end with @@DONE.");
       host.notify(id, "Mission", "3h15 used: the orchestrator is writing its handoff", true);
     } else if (step < 3 && h >= 3.75) {
       c.clock = 3;

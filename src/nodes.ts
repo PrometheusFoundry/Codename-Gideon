@@ -208,7 +208,7 @@ export function mountWeb(body: HTMLElement, n: Node, ctx: Ctx) {
   ext.onclick = () => d.url && invoke("run_cmd", { cwd: ".", program: "cmd.exe", args: ["/c", "start", "", d.url], stdin: null });
   bar.append(url, reload, ext, inspect);
   body.append(bar, frame);
-  // A document an agent placed (paddock html) renders in place; typing a URL turns the tile back into a preview.
+  // A document an agent placed (gideon html) renders in place; typing a URL turns the tile back into a preview.
   if (d.html && !d.url) { frame.srcdoc = d.html; url.placeholder = "document · type a URL to browse"; }
   else frame.src = d.url;
 }

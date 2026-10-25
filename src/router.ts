@@ -53,7 +53,7 @@ export async function askTier(s: Settings, tier: Tier | string, prompt: string, 
 /** Live check of the router: the NVIDIA catalog, then one tiny call per enabled model, with latency. */
 export async function testModels(s: Settings) {
   const rows: string[] = [];
-  if (!(await nvidiaReady())) rows.push("NVIDIA: NVIDIA_API_KEY is not set for Paddock (set it in your Windows user environment, then restart Paddock).");
+  if (!(await nvidiaReady())) rows.push("NVIDIA: NVIDIA_API_KEY is not set for Gideon (set it in your Windows user environment, then restart Gideon).");
   else {
     const listed = await invoke<string>("nvidia_post", { path: "models", body: null, timeoutSecs: 30 })
       .then((r) => new Set<string>((JSON.parse(r).data ?? []).map((m: { id: string }) => m.id))).catch((e) => String(e));

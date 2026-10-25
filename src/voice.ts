@@ -113,7 +113,7 @@ const ACTIONS = `{"type":"spawn","agent":"claude|codex|gemini|opencode|aider|cop
 {"type":"layout"}`;
 
 export async function plan(command: string, snapshot: object, s: Settings, cwd: string): Promise<Plan> {
-  const prompt = `You control Paddock, a desktop board of coding-agent terminals. Turn the user's spoken command into actions.
+  const prompt = `You control Gideon, a desktop board of coding-agent terminals. Turn the user's spoken command into actions.
 Board snapshot: ${JSON.stringify(snapshot)}
 User command: ${JSON.stringify(command)}
 Allowed actions (JSON objects):

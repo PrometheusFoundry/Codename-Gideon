@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Paddock</title>
+    <title>Gideon</title>
     <link rel="stylesheet" href="/src/styles.css" />
     <script type="module" src="/src/main.ts" defer></script>
   </head>
@@ -113,7 +113,7 @@
 
     <section id="home" hidden>
       <div class="homeIn">
-        <h1>Paddock</h1>
+        <h1>Gideon</h1>
         <p>Every coding agent you run, on one board, each in a real terminal.</p>
         <div class="row"><button class="primary" id="newProjectBtn">＋ New project</button><button id="openFirst">Open existing folder</button><button id="setupBtn">Configure AI agents</button></div>
         <div id="projects"></div>
@@ -144,10 +144,10 @@
             <textarea name="roles" rows="7"></textarea></label>
         </fieldset>
         <fieldset>
-          <legend>The paddock command</legend>
-          <small>Every console has a <code>paddock</code> command that drives this board: <code>paddock list</code>, <code>read</code>,
-            <code>send</code>, <code>notify</code>, <code>spawn</code>, <code>split</code>, <code>browse</code>… Run <code>paddock help</code> in a console.</small>
-          <div class="row"><button type="button" id="skillBtn">Install the Paddock skill for Claude Code</button></div>
+          <legend>The gideon command</legend>
+          <small>Every console has a <code>gideon</code> command that drives this board: <code>gideon list</code>, <code>read</code>,
+            <code>send</code>, <code>notify</code>, <code>spawn</code>, <code>split</code>, <code>browse</code>… Run <code>gideon help</code> in a console.</small>
+          <div class="row"><button type="button" id="skillBtn">Install the Gideon skill for Claude Code</button></div>
         </fieldset>
         <fieldset>
           <legend>Keyboard shortcuts</legend>
@@ -189,9 +189,9 @@
         </fieldset>
         <fieldset>
           <legend>Model router</legend>
-          <small>Agents call it with <code>paddock llm light|general|strong "prompt"</code>; the review pipeline offers the same models.
+          <small>Agents call it with <code>gideon llm light|general|strong "prompt"</code>; the review pipeline offers the same models.
             Use <code>nv:&lt;id&gt;</code> (NVIDIA Build free endpoint), <code>local:&lt;name&gt;</code> (Ollama) or a Claude model (sonnet, haiku…, uses your plan).
-            NVIDIA needs the <code>NVIDIA_API_KEY</code> environment variable set for your Windows user; Paddock reads it on start and never shows or logs it.</small>
+            NVIDIA needs the <code>NVIDIA_API_KEY</code> environment variable set for your Windows user; Gideon reads it on start and never shows or logs it.</small>
           <label>Light (summaries, classification, extraction) <input name="routeLight" /></label>
           <label>General (reasoning, simple code help) <input name="routeGeneral" /></label>
           <label>Strong (hard reasoning, coding review) <input name="routeStrong" /></label>
@@ -216,7 +216,7 @@
       <label>Location
         <div class="row"><input name="location" class="grow" /><button type="button" id="npBrowse">Browse…</button></div></label>
       <label class="check"><input type="checkbox" name="git" checked /> Start a git repository (git init + README)</label>
-      <small>Paddock creates the folder, opens it as a project and remembers the name. Orchestrated work in a git repo can run in isolated worktrees and be reviewed before merging.</small>
+      <small>Gideon creates the folder, opens it as a project and remembers the name. Orchestrated work in a git repo can run in isolated worktrees and be reviewed before merging.</small>
       <p id="npError" class="npError"></p>
       <div class="row end"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="create">Create project</button></div>
     </form></dialog>

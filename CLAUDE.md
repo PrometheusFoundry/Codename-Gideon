@@ -1,11 +1,13 @@
 > Status: APPROVED by the user on 2026-10-24 ("everything is allowed").
 
-# Paddock (a.k.a. Gideon) — project instructions
+# Gideon (formerly Paddock) — project instructions
 
-Global rules (the Foundation) live in `~/.claude/CLAUDE.md`; they apply here and are not copied. This file adds Paddock-specific rules only.
+Global rules (the Foundation) live in `~/.claude/CLAUDE.md`; they apply here and are not copied. This file adds Gideon-specific rules only.
 
 ## Purpose
-Paddock is a Windows desktop canvas of real terminals and AI agents per project, with an always-on Mission orchestrator (GIDEON) that delegates to sub-agents on the cheapest model that fits. See `README.md`, `HANDOFF.md`, `docs/gideon-fit.md`.
+Renamed from Paddock on 2026-10-25. The app identifier stays `com.paddock.app`, so app data is still in `%APPDATA%\com.paddock.app` and backups in `~/.paddock`; the console command is `gideon`, with `paddock` kept as an alias.
+
+Gideon is a Windows desktop canvas of real terminals and AI agents per project, with an always-on Mission orchestrator (GIDEON) that delegates to sub-agents on the cheapest model that fits. See `README.md`, `HANDOFF.md`, `docs/gideon-fit.md`.
 
 ## Stack
 Tauri 2 (Rust core, portable-pty/ConPTY), xterm.js, vanilla TypeScript + Vite. No React. Key files: `src/mission.ts` (ROSTER, contract), `src/router.ts` (model router), `src/types.ts` (DEFAULT_SETTINGS).
@@ -31,7 +33,7 @@ The orchestrator runs on `claude-opus-5-5`. Team, roster mapping, and NVIDIA/Oll
 
 ## Knowledge
 - Obsidian vault: `C:\Users\m.ahmed\Documents\Obsidian Vault`, notes under `Gideon/`. Direct file writes only (no plugin/API).
-- Graphify: skill is installed; no graph exists for Paddock yet (run `/graphify` here to create one; PROPOSED).
+- Graphify: skill is installed; no graph exists for Gideon yet (run `/graphify` here to create one; PROPOSED).
 
 ## Reporting
 Use the status words defined in `AGENTS.md`. Say NOT RUN rather than implying a check passed.

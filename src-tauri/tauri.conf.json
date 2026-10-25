@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Paddock",
-  "version": "0.9.12",
+  "productName": "Gideon",
+  "version": "0.9.13",
   "identifier": "com.paddock.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Paddock",
+        "title": "Gideon",
         "width": 1440,
         "height": 900,
         "minWidth": 800,

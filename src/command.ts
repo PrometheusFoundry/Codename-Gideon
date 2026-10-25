@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { esc, uid, type AgileCard, type Saved, type Settings } from "./types";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, parseOutcomes, fmtAge, shortModel, toolSummary, type Card, type ExecState, type Input, type OutcomeIn } from "./agile";
+import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, parseOutcomes, parseWork, fmtAge, shortModel, toolSummary, type Card, type ExecState, type Input, type OutcomeIn, type WorkIn } from "./agile";
 import { ROSTER } from "./mission";
 import { nvidiaReady } from "./router";
 
@@ -72,7 +72,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const root = document.getElementById("gideon")!;
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
   const dismissed = new Set<string>();
-  let outcomes: OutcomeIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false;
+  let outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false;
   const cardsStore = () => (ctx.state().agile ??= { cards: [] }).cards;
   const projLabel = (cwd: string) => ctx.state().projectNames?.[cwd] ?? (cwd.split(/[\\/]/).filter(Boolean).pop() || cwd);
   const boardLabel = (id: string) => { const b = ctx.state().boards.find((x) => x.id === id); return b ? projLabel(b.cwd) : ""; };
@@ -102,7 +102,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       }
     }
     const backlog = cardsStore().map((k) => ({ ...k, project: boardLabel(k.project) }));
-    return { now: Date.now(), sessionStart: ui().sessionStart, backlog, nodes, pipelines, outcomes };
+    return { now: Date.now(), sessionStart: ui().sessionStart, backlog, nodes, pipelines, outcomes, work };
   }
   const agileCols = () => deriveBoard(snapshot());
   const passes = (c: Card) => (!fProj || c.project === fProj) && (!fAgent || c.agent === fAgent) && (!fModel || (c.exec?.models ?? [c.model]).some((m) => shortModel(m) === fModel)) && (!fState || c.exec?.state === fState);
@@ -115,6 +115,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       rows.push(...parseOutcomes(txt ?? "", projLabel(b.cwd)));
     }
     outcomes = rows;
+    // Work running outside Gideon (Claude project threads) that the agents list in ~/.paddock/gideon-work.json.
+    const home = await invoke<string>("home_dir").catch(() => "");
+    work = home ? parseWork(await invoke<string>("read_text", { path: `${home}/.paddock/gideon-work.json` }).catch(() => "")) : [];
   }
   const ui = () => (ctx.state().ui ??= {});
   const board = () => { const s = ctx.state(); return s.boards.find((b) => b.id === s.active) ?? s.boards[0]; };
@@ -307,7 +310,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const acts = c.backlogId
       ? (c.col === "backlog" ? `<button data-act="runcard" data-id="${esc(c.backlogId)}">Run</button><button data-act="plancard" data-id="${esc(c.backlogId)}">Plan</button>` : "") +
         `<button data-act="editcard" data-id="${esc(c.backlogId)}">Edit</button>` + (c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "") + `<button class="del" title="Delete" aria-label="Delete" data-act="delcard" data-id="${esc(c.backlogId)}">${svg("trash", 13)}</button>`
-      : c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "";
+      : c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : c.url ? `<button data-url="${esc(c.url)}">Open thread</button>` : "";
     return `<article class="gdK${c.fail ? " bad" : ""}" ${c.draggable && c.backlogId ? `draggable="true" data-drag="${esc(c.backlogId)}"` : ""}><i class="gdBar2 src-${src}"></i>
       <div class="gdKTop"><span class="gdChip">${c.source}</span>${c.priority ? `<span class="gdChip pr">${esc(c.priority)}</span>` : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
       <b class="gdKTitle">${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ""}${agentRow}${multi}${exec}${prog}
@@ -328,11 +331,11 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const subs = e.subs.length ? `<h4>Sub-agents</h4>${e.subs.map((s) => `<div class="gdISub"><div class="top"><b>${esc(s.type)}</b>${modelBadge([], s.model)}${stateHtml(s.status === "done" ? "completed" : "running")}</div><small class="mut">${esc(s.description.slice(0, 140))}</small><small class="mut">${esc(toolSummary(s.tools))}${s.tokens ? ` · ${s.tokens.toLocaleString("en-US")} tokens` : ""}</small></div>`).join("")}` : "";
     const stages = e.stages.length ? `<h4>Pipeline stages</h4>${e.stages.map((s) => `<div class="gdIStage"><span class="gdDot ${s.state === "done" ? "ok" : s.state === "running" ? "run" : s.state === "failed" ? "bad" : ""}"></span><b>${esc(s.label)}</b>${modelBadge([], s.model)}<small class="mut">${s.state}${s.verdict ? ` · ${esc(s.verdict)}` : ""}</small></div>`).join("")}` : "";
     const outs = e.subs.filter((s) => s.result).map((s) => `<div class="gdIOut"><small class="mut">${esc(s.type)}</small><p>${esc(s.result!.replace(/\s+/g, " ").slice(0, 300))}</p></div>`).join("");
-    const ctl = [c.nodeId ? `<button data-go="${esc(c.nodeId)}">${e.kind === "pipeline" ? "Open pipeline" : "Open console"}</button>` : "", e.stoppable && c.nodeId ? `<button data-act="stopnode" data-id="${esc(c.nodeId)}">Stop</button>` : "",
+    const ctl = [c.url ? `<button data-url="${esc(c.url)}">Open thread</button>` : "", c.nodeId ? `<button data-go="${esc(c.nodeId)}">${e.kind === "pipeline" ? "Open pipeline" : "Open console"}</button>` : "", e.stoppable && c.nodeId ? `<button data-act="stopnode" data-id="${esc(c.nodeId)}">Stop</button>` : "",
       c.backlogId && c.col === "backlog" ? `<button data-act="runcard" data-id="${esc(c.backlogId)}">Run</button><button data-act="plancard" data-id="${esc(c.backlogId)}">Plan first</button>` : ""].join("");
     return `<header class="gdIHead"><span>${svg("hex", 16)}</span><b>${esc(e.agent)}</b><span class="grow"></span><button class="gdX2" data-act="closeinsp" title="Close" aria-label="Close">${svg("close", 14)}</button></header>
       <small class="mut">${esc(c.title)}</small>
-      <h4>Agent</h4>${row("Role", esc(e.kind === "mission" ? "Orchestrator" : e.kind === "pipeline" ? "Review pipeline" : e.kind === "worker" ? "Worker / sub-agent" : e.kind === "console" ? "Console agent" : "Assigned"))}${row("Status", stateHtml(e.state))}
+      <h4>Agent</h4>${row("Role", esc(e.kind === "mission" ? "Orchestrator" : e.kind === "pipeline" ? "Review pipeline" : e.kind === "worker" ? "Worker / sub-agent" : e.kind === "console" ? "Console agent" : e.kind === "external" ? "Claude project thread" : "Assigned"))}${row("Status", stateHtml(e.state))}
       ${row("Current model", esc(e.model || "Unknown"))}${row("Models used", esc(e.models.join(", ") || "Unknown"))}
       <h4>Execution</h4>${row("Started", hmClock(e.startedAt))}${row("Elapsed", execElapsed(e, Date.now()))}${row("Activity", esc(e.activity || "—"))}${e.progress ? row("Progress", esc(e.progress.label)) : ""}${e.tokens ? row("Tokens", e.tokens.toLocaleString("en-US")) : ""}
       ${subs}${stages}
@@ -469,6 +472,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (insp) { inspId = insp; return refresh(); }
     const go = q("[data-go]")?.dataset.go;
     if (go) return ctx.goTo(go);
+    const url = q("[data-url]")?.dataset.url;
+    if (url && /^https:\/\//.test(url)) return void invoke("run_cmd", { cwd: ".", program: "explorer.exe", args: [url], stdin: null }).catch(() => ctx.showText("Thread link", url));
     const flow = q("[data-flow]")?.dataset.flow;
     if (flow !== undefined) { const w = links()[+flow]; if (w && /^https?:\/\//.test(w.url)) invoke("run_cmd", { cwd: ".", program: "explorer.exe", args: [w.url], stdin: null }).catch(() => ctx.showText(w.name, w.url)); return; }
     const note = q("[data-note]")?.dataset.note;

@@ -285,6 +285,7 @@ pub fn claude_hook_settings(app: AppHandle, hooks: State<HookServer>, id: String
         "PreToolUse": cmd("working"),
         "Notification": cmd("needs"),
         "Stop": cmd("done"),
+        "SessionEnd": cmd("end"),
         // Sub-agents Claude spawns, so Paddock can draw them live under their orchestrator.
         "SubagentStart": cmd("sub-start"),
         "SubagentStop": cmd("sub-stop"),

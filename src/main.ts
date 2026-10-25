@@ -1,4 +1,4 @@
-import { Terminal } from "@xterm/xterm";
+import { Terminal, type IMarker } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { SerializeAddon } from "@xterm/addon-serialize";
@@ -32,7 +32,7 @@ import { SearchAddon } from "@xterm/addon-search";
 
 type Status = "stopped" | "idle" | "working" | "needs" | "exited";
 interface Live { term: Terminal; fit: FitAddon; ser: SerializeAddon; search: SearchAddon; el: HTMLElement; status: Status; last: number; running: boolean;
-  since: number; hooked: boolean; loopAt: number; decoder: TextDecoder }
+  since: number; hooked: boolean; loopAt: number; decoder: TextDecoder; mark?: IMarker /* where this app session's process output starts */ }
 interface Agent { id: string; name: string; command: string; resume?: string; configEnv?: string; autoFlag?: string }
 
 // Each agent is just the CLI the user already has on PATH. `resume` is that CLI's own native resume;
@@ -821,6 +821,7 @@ async function startConsole(b: Board, n: Node, resume: boolean) {
   fitNode(n.id);
   L.running = true; // before spawn: xterm must be allowed to answer the PTY's startup queries
   L.hooked = false;
+  L.mark?.dispose(); L.mark = L.term.registerMarker(0);
   try {
     await invoke("pty_spawn", { id: n.id, command: await commandFor(n, resume), cwd: n.cwd ?? b.root ?? b.cwd, env: n.env ?? {}, shell: n.data?.shell ?? settings().shell,
       cols: L.term.cols, rows: L.term.rows });
@@ -880,6 +881,7 @@ listen<string>("pty-exit", ({ payload: id }) => {
   const L = live.get(id);
   if (!L) return;
   L.running = false;
+  L.hooked = false;
   L.term.writeln("\r\n\x1b[90m[process exited]\x1b[0m");
   saveScrollback(id);
   setStatus(id, "exited");
@@ -897,6 +899,7 @@ listen<{ id: string; event: string; body: string }>("agent-hook", ({ payload: { 
   hookListeners.forEach((f) => f(id, event, parsed));
   if (event === "sub-start" || event === "sub-stop") return;
   if (event === "start" || event === "working") L.hooked = true;
+  if (event === "end") L.hooked = false; // claude quit; the shell it ran in may still be up
   if (event === "start") {
     try { n.sessionId = JSON.parse(body).session_id ?? n.sessionId; save(); } catch { /* keep the old id */ }
   }
@@ -922,9 +925,9 @@ setInterval(() => {
 }, 700);
 
 /** Visible terminal text, with soft-wrapped rows joined back into lines. */
-function termLines(t: Terminal, max = 600) {
+function termLines(t: Terminal, max = 600, from = 0) {
   const buf = t.buffer.active, out: string[] = [];
-  for (let i = Math.max(0, buf.length - max); i < buf.length; i++) {
+  for (let i = Math.max(from, buf.length - max); i < buf.length; i++) {
     const l = buf.getLine(i);
     if (!l) continue;
     const s = l.translateToString(true);
@@ -2540,7 +2543,8 @@ function showText(title: string, text: string, onSend?: { label: string; send(te
 
 // ---------- a mission's view of the board ----------
 function missionHost(b: Board, o: Node): MissionHost {
-  const readLines = (id: string, k: number) => { const L = live.get(id); return L ? termLines(L.term, Math.max(k, 60)).slice(-k) : []; };
+  // Only output since this app session started the console: restored scrollback is a picture, not a live prompt.
+  const readLines = (id: string, k: number) => { const L = live.get(id); return L?.mark ? termLines(L.term, Math.max(k, 60), L.mark.isDisposed ? 0 : L.mark.line).slice(-k) : []; };
   return {
     cwd: b.cwd,
     save,
@@ -2566,6 +2570,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     },
     exists: (id) => !!nodeOf(id),
     ready: (id) => { const L = live.get(id); return !!L && L.running && L.hooked && performance.now() - L.last > 1500; },
+    hooked: (id) => !!live.get(id)?.hooked,
     busy: (id) => live.get(id)?.status === "working",
     read: readLines,
     send: (id, text) => send(id, text),

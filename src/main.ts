@@ -26,7 +26,7 @@ import { openMap } from "./mapview";
 import { openCompose } from "./compose";
 import { quickOpen } from "./quickopen";
 import { mountCommand, type CommandApi } from "./command";
-import { Recorder, transcribe, speak, warmVoice, plan, type Plan } from "./voice";
+import { Recorder, transcribe, speak, warmVoice, plan, brainDump, type Plan } from "./voice";
 import { type Board, type Ctx, type Kind, type Link, type LinkType, type Node, type Profile, type Saved, type Settings, DEFAULT_SETTINGS, uid, esc } from "./types";
 import { SearchAddon } from "@xterm/addon-search";
 
@@ -671,6 +671,7 @@ function openQuick() {
     cmd("Orchestrator", "the Mission node", () => { const o = b.nodes.find((x) => x.kind === "mission"); if (o) centerOn(b, o, Math.max(b.view.z, 0.7)); }),
     cmd("Compose a group", "team of agents", () => $<HTMLButtonElement>('[data-chip="group"]').click()),
     cmd("Spawn an agent", "Ctrl+Shift+N", () => openSpawn(1)),
+    cmd("Brain dump", "Ctrl+Shift+K", () => toggleVoice("dump")),
     cmd("Create PowerShell terminal", "", () => addTerminal("powershell")),
     cmd("Create Command Prompt terminal", "", () => addTerminal("cmd")),
     cmd("Create WSL terminal", "", () => addTerminal("wsl")),
@@ -1562,7 +1563,7 @@ const cmdOut = {
     el.textContent = m;
     el.classList.toggle("on", !!m);
     clearTimeout(this.timer);
-    if (m && m !== "…" && !/^(Listening|Planning|Transcribing|Downloading)/.test(m)) this.timer = window.setTimeout(() => (this.textContent = ""), 9000);
+    if (m && m !== "…" && !/^(Listening|Planning|Transcribing|Downloading|Sorting)/.test(m)) this.timer = window.setTimeout(() => (this.textContent = ""), 9000);
   },
 };
 function openCmd() {
@@ -1716,7 +1717,7 @@ async function runPlanner(text: string, spoken: boolean) {
     return `Planner failed: ${String(e).slice(0, 300)}`;
   }
   const done = await executePlan(p);
-  if (spoken && settings().speak) speak(p.reply);
+  if (spoken && settings().speak) speak(p.reply, settings().ttsVoice);
   return [p.reply, done].filter(Boolean).join("  —  ");
 }
 
@@ -1781,12 +1782,15 @@ async function toggleVoice(target: "board" | string) {
     micBtn.classList.remove("rec");
     els.get(recTarget)?.classList.remove("dictating");
     const to = recTarget;
-    const status = (m: string) => { if (to === "board") cmdOut.textContent = m; micBtn.title = m; };
+    const status = (m: string) => { if (to === "board" || to === "dump") cmdOut.textContent = m; micBtn.title = m; };
     if (audio.length < 16000 * 0.3) return status("Too short. Click the mic, speak, then click again.");
     try {
       const text = await transcribe(audio, settings().voiceModel, status);
       if (!text) return status("Heard nothing.");
-      if (to === "board") {
+      const dump = text.match(/^\W*brain[\s-]?dump\W*(.*)$/is);
+      if (to === "dump" || (to === "board" && dump)) {
+        await runBrainDump(to === "dump" ? text : dump![1], status);
+      } else if (to === "board") {
         cmdIn.value = text;
         await submitComposer(text, true);
       } else {
@@ -1807,10 +1811,34 @@ async function toggleVoice(target: "board" | string) {
     return message(`The microphone is not available: ${e}`, { kind: "error" });
   }
   micBtn.classList.add("rec");
-  if (target === "board") cmdOut.textContent = spaceTalk ? "Listening… release Space when you're done." : "Listening… click the mic again when you're done.";
+  if (target === "dump") cmdOut.textContent = "Listening for your brain dump… press Ctrl+Shift+K or click the mic when you're done.";
+  else if (target === "board") cmdOut.textContent = spaceTalk ? "Listening… release Space when you're done." : "Listening… click the mic again when you're done.";
   else els.get(target)?.classList.add("dictating");
 }
 micBtn.onclick = (e) => { e.stopPropagation(); toggleVoice("board"); };
+
+/** Brain dump: a spoken ramble becomes a note (summary, tasks, ideas) on the board and in <vault>/Gideon/Brain dumps. */
+async function runBrainDump(said: string, status: (m: string) => void) {
+  if (!said.trim()) return status("Say something after \"brain dump\".");
+  const s = settings(), b = active();
+  status("Sorting your brain dump…");
+  const { md, tasks } = await brainDump(said, s.dumpCli, b?.cwd ?? ".");
+  const stamp = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "");
+  const text = `# Brain dump ${stamp}
+
+${md}
+
+## Transcript
+
+${said}
+`;
+  if (b) addNode({ kind: "note", title: "Brain dump", text: md });
+  const vault = String(s.vaultPath ?? "").trim();
+  const saved = vault ? await invoke("write_file", { path: `${vault}/Gideon/Brain dumps/${stamp}.md`, text }).then(() => true, () => false) : false;
+  const reply = `Got it. ${tasks} task${tasks === 1 ? "" : "s"}${saved ? ", saved to your vault" : ""}.`;
+  status(reply);
+  if (s.speak) speak(reply, s.ttsVoice);
+}
 
 // Hold Space on the board (not while typing anywhere) to talk to the board.
 let spaceTalk = false;
@@ -1854,7 +1882,7 @@ function notify(nodeId: string | undefined, title: string, body: string, alert =
   const looking = !!n && focused === n.id && document.hasFocus();
   notifs.unshift({ id: uid(), node: n?.id, title, body: text, at: Date.now(), read: looking });
   logEvent(`${title}: ${text}`, n?.id, /fail|error/i.test(title + text) ? "error" : "info");
-  if (settings().announce && settings().voice && /done|fail|waiting|needs|question/i.test(title + " " + text)) speak(`${title}. ${text.slice(0, 140)}`);
+  if (settings().announce && settings().voice && /done|fail|waiting|needs|question/i.test(title + " " + text)) speak(`${title}. ${text.slice(0, 140)}`, settings().ttsVoice);
   notifs.splice(100);
   if (n && !looking) {
     unread.set(n.id, (unread.get(n.id) ?? 0) + 1);
@@ -2052,6 +2080,7 @@ function renderSidebar() {
 const SHORTCUTS: Record<string, [string, string]> = {
   composer: ["Focus the composer", "Ctrl+Shift+Space"],
   dictate: ["Dictate into the focused console", "Ctrl+Shift+D"],
+  brainDump: ["Brain dump (talk, then press again)", "Ctrl+Shift+K"],
   newConsole: ["Spawn picker", "Ctrl+Shift+N"],
   newWorkspace: ["New workspace", "Ctrl+Shift+T"],
   nextNeeds: ["Next console that needs you", "Ctrl+Shift+J"],
@@ -2091,6 +2120,7 @@ function handleShortcut(e: KeyboardEvent) {
     else if (focused) toggleVoice(focused);
     else message("Click into a console first, then use the dictation shortcut.", { kind: "info" });
   }
+  if (action === "brainDump") toggleVoice(rec.active ? recTarget : "dump");
   if (action === "newConsole" && b) openSpawn(1);
   if (action === "newWorkspace" && b) newWorkspace(b.cwd);
   if (action === "nextNeeds") {

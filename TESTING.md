@@ -1,0 +1,56 @@
+# Testing
+
+This file lists how Gideon is checked today, what the automated tests cover, and what they do not cover. A check that did not run is reported as NOT RUN.
+
+## Commands
+
+| Command | What it does | Notes |
+|---|---|---|
+| `npm test` | Runs `node --test --experimental-strip-types tests/*.test.ts` | Node's built-in test runner. No extra dependencies. Needs Node 22.6 or later. |
+| `npx tsc --noEmit` | Type-checks the TypeScript sources | Exit 0 means no type errors. |
+| `npm run check` | Runs `scripts/check.mjs`: repo checks and vault checks | Repo checks: required docs, valid JSON, secret patterns in tracked files, nested repos. Vault checks: broken wikilinks, orphan notes, the Home link. The vault path defaults to a Windows path. Pass `--vault <dir>` to use another. |
+| `npm run build` | Runs `tsc`, then `vite build` | Frontend build. |
+| `npx tauri build` | Builds the Windows installer (NSIS) | Before installing, run the install safety steps in `CLAUDE.md` and check free commit memory. |
+
+## Last recorded run
+
+On 2026-10-25, in the repository working copy (with uncommitted changes). The working copy was still changing during the session, so the counts are for the time of each run:
+
+- `npm test`: 78 tests, 78 pass, 0 fail (the same command gave 75 earlier that day, before the working copy changed).
+- `npx tsc --noEmit`: exit 0.
+- `node scripts/check.mjs repo`: 0 fail, 0 warn (run before the latest changes).
+- `npm run check` vault checks: NOT RUN. The vault is not on that machine.
+- `vite build`: NOT RUN.
+- `cargo test`: NOT RUN. There are no Rust tests.
+- `npx tauri build` and the installer: NOT RUN.
+
+## What the test files cover
+
+- `tests/agile.test.ts`: maps consoles, pipeline stages and missions to board columns; metrics; the work ledger.
+- `tests/check.test.ts`: `scripts/check.mjs` on fixtures: wikilinks, orphans, the Home link, invalid JSON, fake keys, non-ASCII file names.
+- `tests/liveness.test.ts`: detects an orphaned orchestrator after an app restart, including the grace period and the trust-prompt rule.
+- `tests/outcomes.test.ts`: dispatch warnings; outcome row validation; secret redaction; log rotation; concurrent appends.
+- `tests/pipeline.test.ts`: the merge gate in `src/approval.ts`; approval row validation.
+- `tests/router.test.ts`: error classification; one fallback to a free model; no fallback on auth or bad-model errors; a Claude fallback is refused.
+- `tests/sessionclock.test.ts`: the 3h, 3h15, 3h30 and 3h45 steps; wall-clock timing; no step repeats.
+- `tests/taskstate.test.ts`: legal and illegal transitions; mappings from the older state enums; dependency cycle detection.
+
+## What is not covered
+
+- Rust code in `src-tauri/`. There are no Rust tests, and no script runs `cargo test`.
+- `src/main.ts` and the other DOM code. Much of the UI logic sits inside DOM mount functions that `node --test` cannot run.
+- `src/orchestrator.ts`: the Team run scheduler, retries, escalation and merging. `src/taskstate.ts` defines the state table, but no runtime code uses it yet, so only the table is tested.
+- Most of `src/mission.ts` and `src/pipeline.ts`. Only the session clock and the merge gate are tested.
+- End-to-end scenarios A to G in the master plan. The audit records one manual run each for B, C and F, and none for A, D, E and G.
+- Voice (`src/voice.ts`): speech input, speech output, and the planner's JSON parsing.
+- Live model calls to NVIDIA and Ollama. `docs/nvmatrix.mjs` and `docs/olmatrix.mjs` are recorded-run scripts, not tests.
+- Performance. There are no baselines and no regression checks.
+- Continuous integration. The repository has no CI workflow.
+
+## Adding a test
+
+1. Put the logic in a pure module under `src/`. The module must not import the DOM, `window` or `@tauri-apps/*`. Existing examples are `liveness.ts`, `outcomes.ts`, `sessionclock.ts`, `approval.ts` and `taskstate.ts`.
+2. Pass I/O in as arguments. `outcomes.ts` takes an `OutcomeIo` object, and `router.ts` takes `TierDeps`. Tests pass fakes.
+3. Write only erasable TypeScript: no `enum`, no namespaces, no constructor parameter properties. The runner strips types and does not compile them.
+4. Create `tests/<module>.test.ts`. Import `test` from `node:test` and `assert` from `node:assert/strict`, and import the module with its `.ts` extension. The `npm test` glob picks the file up without a config change.
+5. Run `npm test` and `npx tsc --noEmit`. Report the results, and report anything that did not run as NOT RUN.

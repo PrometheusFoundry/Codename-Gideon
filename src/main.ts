@@ -1818,27 +1818,46 @@ async function toggleVoice(target: "board" | string) {
 micBtn.onclick = (e) => { e.stopPropagation(); toggleVoice("board"); };
 
 /** Brain dump: a spoken ramble becomes a note (summary, tasks, ideas) on the board and in <vault>/Gideon/Brain dumps. */
+const dumpDir = () => { const v = String(settings().vaultPath ?? "").trim(); return v ? `${v}/Gideon/Brain dumps` : ""; };
+/** The dump file. If every model is down or capped the transcript is kept as "status: unsorted" and sorted later. */
+async function sortDump(said: string, stamp: string) {
+  const r = await brainDump(said, settings(), active()?.cwd ?? ".").catch(() => undefined);
+  const md = r?.md || "_Not sorted yet: no model was available. Gideon retries on its next start and after your next brain dump._";
+  return { r, md, text: `---\nstatus: ${r ? "sorted" : "unsorted"}\nmodel: ${r?.model ?? "none"}\n---\n# Brain dump ${stamp}\n\n${md}\n\n## Transcript\n\n${said}\n` };
+}
 async function runBrainDump(said: string, status: (m: string) => void) {
   if (!said.trim()) return status("Say something after \"brain dump\".");
-  const s = settings(), b = active();
+  const s = settings(), dir = dumpDir();
   status("Sorting your brain dump…");
-  const { md, tasks } = await brainDump(said, s.dumpCli, b?.cwd ?? ".");
   const stamp = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "");
-  const text = `# Brain dump ${stamp}
-
-${md}
-
-## Transcript
-
-${said}
-`;
-  if (b) addNode({ kind: "note", title: "Brain dump", text: md });
-  const vault = String(s.vaultPath ?? "").trim();
-  const saved = vault ? await invoke("write_file", { path: `${vault}/Gideon/Brain dumps/${stamp}.md`, text }).then(() => true, () => false) : false;
-  const reply = `Got it. ${tasks} task${tasks === 1 ? "" : "s"}${saved ? ", saved to your vault" : ""}.`;
+  const { r, md, text } = await sortDump(said, stamp);
+  if (active()) addNode({ kind: "note", title: "Brain dump", text: md });
+  const saved = dir ? await invoke("write_file", { path: `${dir}/${stamp}.md`, text }).then(() => true, () => false) : false;
+  const tasks = r?.tasks ?? 0;
+  const reply = r ? `Got it. ${tasks} task${tasks === 1 ? "" : "s"}${saved ? ", saved to your vault" : ""}.` : `Saved your brain dump${saved ? " to the vault" : ""}. I'll sort it when a model is free.`;
   status(reply);
   if (s.speak) speak(reply, s.ttsVoice);
+  if (r) retryDumps();
 }
+/** The queue: re-sort any dump still marked unsorted (a model was down or capped when it was recorded). */
+let retrying = false;
+async function retryDumps() {
+  const dir = dumpDir();
+  if (!dir || retrying) return;
+  retrying = true;
+  try {
+    for (const f of await invoke<string[]>("list_files", { root: dir, ext: "md" }).catch(() => [] as string[])) {
+      const old = await invoke<string>("read_text", { path: `${dir}/${f}` }).catch(() => "");
+      const said = old.startsWith("---\nstatus: unsorted") ? old.split("\n## Transcript\n\n")[1]?.trim() : "";
+      if (!said) continue;
+      const { r, text } = await sortDump(said, f.replace(/\.md$/, ""));
+      if (!r) break; // still no model: try again later
+      await invoke("write_file", { path: `${dir}/${f}`, text });
+      logEvent(`Sorted brain dump ${f} (${r.model})`);
+    }
+  } finally { retrying = false; }
+}
+setTimeout(retryDumps, 30_000); // after startup has loaded settings
 
 // Hold Space on the board (not while typing anywhere) to talk to the board.
 let spaceTalk = false;
@@ -1874,6 +1893,8 @@ async function desktopNotify(title: string, body: string) {
     if (notifyPermission) sendNotification({ title, body });
   } catch { /* notifications unavailable on this system */ }
 }
+
+window.addEventListener("gideon:model-call", (e) => notify(undefined, "Third-party model", `Calling ${(e as CustomEvent<string>).detail}`));
 
 /** A console (or the app) asks for attention: ring the node, count it unread, list it, and alert the desktop. */
 function notify(nodeId: string | undefined, title: string, body: string, alert = false) {

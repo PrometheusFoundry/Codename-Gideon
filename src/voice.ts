@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Settings } from "./types";
 import { runCli } from "./studios";
+import { askTier } from "./router";
 
 // ---------- on-device speech to text ----------
 // Whisper runs in the app (ONNX/WASM). The model downloads from Hugging Face on first use and is cached;
@@ -141,11 +142,13 @@ export const warmVoice = () => { loadTts().catch(() => {}); };
 
 // ---------- brain dump ----------
 /** Turns a spoken ramble into a Markdown note: summary, tasks as checkboxes, ideas, open questions. */
-export async function brainDump(said: string, cli: string, cwd: string) {
+export async function brainDump(said: string, s: Settings, cwd: string) {
   const prompt = `Below is a transcript of someone thinking out loud. Turn it into a tidy Markdown note.
 Sections, skipping any that would be empty: "## Summary" (2-3 sentences), "## Tasks" (one "- [ ] " line per concrete action, verb first),
 "## Ideas", "## Questions". Keep their wording and meaning; do not invent anything. Reply with only the Markdown.
 Transcript: ${JSON.stringify(said)}`;
-  const md = (await runCli(cwd, cli, prompt)).trim();
-  return { md, tasks: (md.match(/^- \[ \]/gm) ?? []).length };
+  const r = await askTier(s, s.dumpModel || "light", prompt, (m, p) => runCli(cwd, `claude -p --model ${m}`, p));
+  // Small models often drop the checkboxes: make every bullet under "## Tasks" one.
+  const md = r.text.trim().replace(/(^## Tasks\n)([\s\S]*?)(?=\n## |(?![\s\S]))/m, (_, h, body) => h + body.replace(/^[-*] (?!\[[ x]\])/gm, "- [ ] "));
+  return { md, model: r.model, tasks: (md.match(/^- \[ \]/gm) ?? []).length };
 }

@@ -1,0 +1,53 @@
+// Canonical task state model: one vocabulary for orchestrator workers, Mission, and the pipeline. Pure (no DOM/tauri).
+
+export const TASK_STATES = ["received", "analyzing", "planning", "awaiting_approval", "queued", "delegating", "running", "verifying", "completed", "failed", "cancelled", "paused"] as const;
+export type TaskState = (typeof TASK_STATES)[number];
+export const TERMINAL: readonly TaskState[] = ["completed", "failed", "cancelled"];
+export const isTerminal = (s: TaskState) => TERMINAL.includes(s);
+
+const T: Record<TaskState, TaskState[]> = {
+  received: ["analyzing", "cancelled", "failed"],
+  analyzing: ["planning", "running", "failed", "cancelled", "paused"],
+  planning: ["awaiting_approval", "queued", "failed", "cancelled", "paused"],
+  awaiting_approval: ["queued", "planning", "cancelled", "paused", "failed"],
+  queued: ["delegating", "running", "cancelled", "paused", "failed"],
+  delegating: ["running", "queued", "failed", "cancelled", "paused"],
+  running: ["verifying", "completed", "awaiting_approval", "failed", "cancelled", "paused"],
+  verifying: ["completed", "running", "failed", "cancelled", "paused"],
+  paused: ["analyzing", "planning", "awaiting_approval", "queued", "delegating", "running", "verifying", "cancelled", "failed"],
+  completed: [], failed: [], cancelled: [],
+};
+export const TRANSITIONS: Readonly<Record<TaskState, readonly TaskState[]>> = T;
+export const canTransition = (from: TaskState, to: TaskState) => T[from].includes(to);
+
+// ---------- mappings from the existing enums ----------
+export const WSTATES = ["waiting", "starting", "working", "needs-you", "blocked", "verifying", "verified", "failed", "merged", "discarded", "paused"] as const;
+export const MISSION_STATUSES = ["starting", "running", "needs-you", "done", "stopped", "ready"] as const;
+export const PIPELINE_STAGES = ["spec", "building", "reviewing", "fixing", "approving", "approved", "merged", "human", "failed", "stopped"] as const;
+
+/** orchestrator.ts WState. */
+export function fromWState(w: (typeof WSTATES)[number]): TaskState {
+  return ({ waiting: "queued", starting: "delegating", working: "running", "needs-you": "awaiting_approval", blocked: "paused", verifying: "verifying", verified: "completed", failed: "failed", merged: "completed", discarded: "cancelled", paused: "paused" } as const)[w];
+}
+/** mission.ts Card.status. */
+export function fromMissionStatus(m: (typeof MISSION_STATUSES)[number]): TaskState {
+  return ({ starting: "delegating", running: "running", "needs-you": "awaiting_approval", done: "completed", stopped: "cancelled", ready: "received" } as const)[m];
+}
+/** pipeline.ts Run.stage. */
+export function fromPipelineStage(p: (typeof PIPELINE_STAGES)[number]): TaskState {
+  return ({ spec: "planning", building: "running", reviewing: "verifying", fixing: "running", approving: "verifying", approved: "completed", merged: "completed", human: "awaiting_approval", failed: "failed", stopped: "cancelled" } as const)[p];
+}
+
+/** First dependency cycle in `deps` (id -> ids it depends on) as a closed path [a, b, a], or null. */
+export function findCycle(deps: Record<string, string[]>): string[] | null {
+  const state: Record<string, 1 | 2> = {}; const path: string[] = [];
+  const visit = (n: string): string[] | null => {
+    if (state[n] === 2) return null;
+    if (state[n] === 1) return [...path.slice(path.indexOf(n)), n];
+    state[n] = 1; path.push(n);
+    for (const d of deps[n] ?? []) { const c = visit(d); if (c) return c; }
+    path.pop(); state[n] = 2; return null;
+  };
+  for (const n of Object.keys(deps)) { const c = visit(n); if (c) return c; }
+  return null;
+}

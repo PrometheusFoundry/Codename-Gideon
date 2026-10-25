@@ -489,7 +489,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "mic": return ctx.toggleVoice();
       case "at": { const ta = root.querySelector<HTMLTextAreaElement>("#gdText"); if (ta) { ta.value = ta.value.startsWith("@") ? ta.value : "@" + ta.value; draft = ta.value; ta.focus(); ta.setSelectionRange(1, 1); } return; }
       case "start": ui().sessionStart = Date.now(); ctx.save(); return refresh();
-      case "reset": ui().sessionStart = Date.now(); ctx.save(); return refresh();
+      case "reset": return void (async () => {
+        if (!(await ask("Start a new 4-hour session? The clock restarts from zero.", { title: "Restart clock", kind: "warning", okLabel: "Restart clock" }))) return;
+        ui().sessionStart = Date.now(); ctx.save(); refresh();
+      })();
       case "handoff": return void handoff();
       case "view": view = act.dataset.v === "table" ? "table" : "kanban"; shell(); return renderForm();
       case "closeinsp": inspId = null; return refresh();

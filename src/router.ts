@@ -16,9 +16,12 @@ let nvEnabled: string[] = [];
 /** NVIDIA models offered in model pickers: only the enabled ones, and only when NVIDIA_API_KEY is set. */
 export async function loadNvidiaModels(s: Settings) { nvEnabled = (await nvidiaReady()) ? enabledNv(s) : []; return nvEnabled; }
 export const nvidiaModels = () => nvEnabled;
+/** Tell the app a third-party model is being called (main.ts shows it in the notification bell). */
+const announce = (model: string) => window.dispatchEvent(new CustomEvent("gideon:model-call", { detail: model }));
 
 /** One prompt to a local Ollama model (no tools: everything it needs is in the prompt). */
 export async function ollama(model: string, prompt: string) {
+  announce(`local:${model}`);
   const body = JSON.stringify({ model, stream: false, think: false, messages: [{ role: "user", content: prompt }], options: { num_ctx: 16384 } });
   const raw = await invoke<string>("http_post_json", { url: "http://localhost:11434/api/chat", key: "", body, timeoutSecs: 900 });
   return String(JSON.parse(raw).message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
@@ -27,6 +30,7 @@ export async function ollama(model: string, prompt: string) {
 /** One prompt to an NVIDIA Build free endpoint. Reasoning text (reasoning_content) is dropped, never taken as the answer. */
 export async function nvidia(s: Settings, model: string, prompt: string, maxTokens = 4096) {
   if (!enabledNv(s).includes(model)) throw new Error(`NVIDIA model ${model} is not enabled (Settings → Model router).`);
+  announce(`nv:${model}`);
   // Reasoning off: with it on, lightning/minimax/super-vl spent the whole budget thinking and returned nothing on a code review (2026-10-24).
   const body = JSON.stringify({ model, messages: [{ role: "user", content: prompt }], max_tokens: maxTokens, temperature: 0.2, stream: false, chat_template_kwargs: { enable_thinking: false } });
   const raw = await invoke<string>("nvidia_post", { path: "chat/completions", body, timeoutSecs: 600 });
@@ -38,15 +42,38 @@ export function askExternal(s: Settings, model: string, prompt: string) {
   return model.startsWith("nv:") ? nvidia(s, model.slice(3), prompt) : ollama(model.slice(6), prompt);
 }
 
-/** A tier's model, then the free fallback (Settings) if that fails. A Claude route runs `claude -p` and uses the plan. */
-export async function askTier(s: Settings, tier: Tier | string, prompt: string, claude: (model: string, prompt: string) => Promise<string>) {
+export type ErrClass = "auth" | "bad-model" | "rate-limit" | "transient" | "unknown";
+/** Bucket an error message: config errors (auth, bad-model) must never trigger a fallback. */
+export function classifyError(msg: string): ErrClass {
+  const m = String(msg);
+  const code = (n: string) => new RegExp(`(?:^|HTTP|status|NVIDIA|Ollama|error)\\s*:?\\s*${n}\\b`, "i").test(m); // a status code, not a bare number ("timed out after 403 ms")
+  if (/timed? ?out|timeout|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|fetch failed|network|unreachable/i.test(m)) return "transient";
+  if (code("40[13]") || /unauthori[sz]ed|forbidden|invalid[ _-]?(api[ _-]?)?key/i.test(m)) return "auth";
+  if (code("404") || /unknown model|model not found|model .*not found|not enabled/i.test(m)) return "bad-model";
+  if (code("429") || /rate[ _-]?limit|too many requests/i.test(m)) return "rate-limit";
+  if (code("5\\d\\d") || /connection/i.test(m)) return "transient";
+  return "unknown";
+}
+
+/** Optional transport override (tests); defaults to the real NVIDIA / Ollama calls. */
+export interface TierDeps { external?: (s: Settings, model: string, prompt: string) => Promise<string> }
+
+/** A tier's model, then the free fallback (Settings) once, only on transient/rate-limit/unknown errors. Auth and bad-model errors surface (a fallback would hide a config error). A Claude route runs `claude -p` and uses the plan; a Claude fallback is never used. */
+export async function askTier(s: Settings, tier: Tier | string, prompt: string, claude: (model: string, prompt: string) => Promise<string>, deps?: TierDeps) {
   const want = TIERS.includes(tier as Tier) ? routeFor(s, tier as Tier) : tier;
   if (!want) throw new Error(`No model set for ${tier} (Settings → Model router).`);
-  const run = (m: string) => (isExternal(m) ? askExternal(s, m, prompt) : claude(m, prompt));
+  const ext = deps?.external ?? askExternal;
+  const run = (m: string) => (isExternal(m) ? ext(s, m, prompt) : claude(m, prompt));
   try { return { model: want, text: await run(want) }; } catch (e) {
+    const err = String((e as Error)?.message ?? e).slice(0, 400);
+    const kind = classifyError(err);
     const fb = String(s.routeFallback ?? "").trim();
-    if (!fb || fb === want || !isExternal(fb)) throw e;
-    return { model: fb, text: await run(fb), note: `${want} failed (${String(e).slice(0, 120)}); used ${fb}` };
+    if (kind === "auth" || kind === "bad-model") throw new Error(`${want} failed (${kind}, config error, no fallback): ${err}`);
+    if (!fb || fb === want) throw e;
+    if (!isExternal(fb)) throw new Error(`${want} failed (${err}); fallback ${fb} refused: only free nv:/local: models may be a fallback, never a paid Claude model`);
+    try { return { model: fb, text: await run(fb), note: `${want} failed (${err}); used ${fb}` }; } catch (e2) {
+      throw new Error(`${want} failed (${err}); fallback ${fb} also failed (${String((e2 as Error)?.message ?? e2).slice(0, 400)})`);
+    }
   }
 }
 

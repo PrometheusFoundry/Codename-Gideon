@@ -14,6 +14,9 @@ Tauri 2 (Rust core, portable-pty/ConPTY), xterm.js, vanilla TypeScript + Vite. N
 
 ## Build and test
 - Type-check: `npx tsc --noEmit`
+- Tests: `npm test` (Node's built-in runner, no extra dependencies).
+- Repo and vault checks: `npm run check`.
+- What is tested and what is not: `TESTING.md`. Security model, permission tiers and known gaps: `SECURITY.md`.
 - Installer: `npx tauri build`. Check at least 3 GB free commit memory first (UNVERIFIED how best to read it; Task Manager > Performance > Memory).
 
 ## Install safety (in order)

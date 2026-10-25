@@ -19,7 +19,7 @@ Tauri 2 (Rust core, portable-pty/ConPTY), xterm.js, vanilla TypeScript + Vite. N
 ## Install safety (in order)
 1. Back up `%APPDATA%\com.paddock.app` to `%USERPROFILE%\.paddock`.
 2. From Git Bash: `MSYS_NO_PATHCONV=1 "<setup.exe>" /S /UPDATE`
-3. Verify `boards.json` still has 4 boards.
+3. Verify `boards.json` still has 5 boards (as of 2026-10-25).
 
 ## Rules
 - Never commit unless asked. Merges are local; never push.

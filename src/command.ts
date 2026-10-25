@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { esc, uid, type AgileCard, type Saved, type Settings } from "./types";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { COLS, deriveBoard, metrics, parseOutcomes, fmtAge, type Card, type Input, type OutcomeIn } from "./agile";
+import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, parseOutcomes, fmtAge, shortModel, toolSummary, type Card, type ExecState, type Input, type OutcomeIn } from "./agile";
 import { ROSTER } from "./mission";
 import { nvidiaReady } from "./router";
 
@@ -44,6 +44,9 @@ const I: Record<string, string> = {
   alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>', clock: '<circle cx="12" cy="13" r="8"/><path d="M12 8.5V13l3 2M9.5 2h5"/>',
   heart: '<path d="M12 20s-8-4.7-8-10.5A4.5 4.5 0 0112 7a4.5 4.5 0 018 2.5C20 15.3 12 20 12 20z"/>', ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  hex: '<path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/><circle cx="12" cy="12" r="2"/>', pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>', check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+  fail: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>', ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', hand: '<path d="M12 4v8M8 7v6M16 7v6M5 11v3a7 7 0 0014 0v-3"/>',
+  exit: '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>', chev: '<path d="M9 6l6 6-6 6"/>',
 };
 const svg = (n: string, s = 16) => `<svg class="gi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] ?? ""}</svg>`;
@@ -69,7 +72,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const root = document.getElementById("gideon")!;
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
   const dismissed = new Set<string>();
-  let outcomes: OutcomeIn[] = [], fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false;
+  let outcomes: OutcomeIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false;
   const cardsStore = () => (ctx.state().agile ??= { cards: [] }).cards;
   const projLabel = (cwd: string) => ctx.state().projectNames?.[cwd] ?? (cwd.split(/[\\/]/).filter(Boolean).pop() || cwd);
   const boardLabel = (id: string) => { const b = ctx.state().boards.find((x) => x.id === id); return b ? projLabel(b.cwd) : ""; };
@@ -80,16 +83,21 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       if (n.kind === "mission" && n.data?.current) {
         const c = n.data.current, s = c.status as string;
         nodes.push({ id: n.id, kind: "mission", title: String(c.task || c.summary || n.title).slice(0, 120), project, agent: "GIDEON", model: String(c.model ?? ""), at: Math.max(c.endedAt ?? 0, c.sentAt ?? 0, c.startedAt ?? 0),
+          queued: s === "starting" || !!c.pending, startedAt: c.startedAt, endedAt: c.endedAt, subs: (c.subs ?? []).map((x: any) => ({ type: String(x.type ?? "agent"), model: String(x.model ?? ""), description: String(x.description ?? ""), status: x.status === "done" ? "done" : "running", startedAt: x.startedAt ?? 0, endedAt: x.endedAt, tools: x.tools ?? {}, result: x.result, tokens: x.tokens })),
           status: s === "needs-you" ? "needs" : s === "starting" || s === "running" ? "working" : s === "stopped" ? "exited" : "idle" });
       } else if (n.kind === "subagent" && n.data) {
         const s = n.data;
-        nodes.push({ id: n.id, kind: "worker", title: String(s.description || "(no brief)").slice(0, 120), project, agent: String(s.type ?? "agent"), model: String(s.model ?? ""), at: s.endedAt ?? s.startedAt ?? 0, status: s.status === "done" ? "idle" : "working", workerState: s.status === "done" ? "done" : undefined });
+        nodes.push({ id: n.id, kind: "worker", title: String(s.description || "(no brief)").slice(0, 120), project, agent: String(s.type ?? "agent"), model: String(s.model ?? ""), at: s.endedAt ?? s.startedAt ?? 0, status: s.status === "done" ? "idle" : "working", workerState: s.status === "done" ? "done" : undefined,
+          startedAt: s.startedAt, endedAt: s.endedAt, tools: s.tools ?? {}, result: s.result, tokens: s.tokens, description: s.description });
       } else if (n.kind === "pipeline" && n.data?.run) {
         const r = n.data.run, last = Array.isArray(r.log) && r.log.length ? r.log[r.log.length - 1].at : r.sentAt ?? 0;
-        pipelines.push({ id: n.id, title: String(n.data.request || n.title).slice(0, 120), project, stage: String(r.stage), at: last, model: n.data.models?.builder });
+        const lastRound = Array.isArray(r.rounds) && r.rounds.length ? r.rounds[r.rounds.length - 1] : {}, verdicts: Record<string, string> = {};
+        for (const [k, v] of Object.entries(lastRound as Record<string, any>)) if (v?.verdict) verdicts[k] = String(v.verdict);
+        pipelines.push({ id: n.id, title: String(n.data.request || n.title).slice(0, 120), project, stage: String(r.stage), at: last, model: n.data.models?.builder, models: n.data.models, log: Array.isArray(r.log) ? r.log : [],
+          verdicts, approver: r.approver?.verdict, startedAt: Array.isArray(r.log) && r.log.length ? r.log[0].at : undefined });
       } else if (n.kind === "console" && L && (L.running || L.status === "exited")) {
         const w = n.data?.worker, status = L.status === "working" ? "working" : L.status === "needs" ? "needs" : L.status === "exited" ? "exited" : "idle";
-        nodes.push({ id: n.id, kind: w ? "worker" : "console", title: n.title, project, agent: ctx.agentName(n.agent), model: "", status, workerState: w?.state,
+        nodes.push({ id: n.id, kind: w ? "worker" : "console", title: n.title, project, agent: ctx.agentName(n.agent), model: "", status, workerState: w?.state, stoppable: L.running,
           at: L.last > 0 ? Date.now() - (performance.now() - L.last) : 0 });
       }
     }
@@ -97,7 +105,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return { now: Date.now(), sessionStart: ui().sessionStart, backlog, nodes, pipelines, outcomes };
   }
   const agileCols = () => deriveBoard(snapshot());
-  const passes = (c: Card) => (!fProj || c.project === fProj) && (!fAgent || c.agent === fAgent);
+  const passes = (c: Card) => (!fProj || c.project === fProj) && (!fAgent || c.agent === fAgent) && (!fModel || (c.exec?.models ?? [c.model]).some((m) => shortModel(m) === fModel)) && (!fState || c.exec?.state === fState);
   async function loadOutcomes() {
     const rows: OutcomeIn[] = [], seen = new Set<string>();
     for (const b of ctx.state().boards) {
@@ -167,7 +175,6 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     by.NVIDIA ??= { tiers: [] };
     return by;
   };
-  const shortModel = (id: string) => id.replace(/^[^/:]+\//, "").replace(/-\d+b-a\d+b$/i, "");
   const links = () => String(ctx.settings().langflowLinks ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
     const m = l.match(/^(.*?):\s*(https?:\/\/\S+)$/) ?? l.match(/^()(https?:\/\/\S+)$/);
     if (!m) return null;
@@ -275,27 +282,68 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       ${chip("Review pass rate", m.reviewPass)}${chip("Tokens", m.tokens === null ? "Unknown" : m.tokens.toLocaleString("en-US"))}
       <span class="gdSpCols">${cols.map((c) => `<i title="${c.title}">${c.title} <b>${c.cards.length}</b></i>`).join("")}</span></button>`;
   }
+  const filtered = () => agileCols().flatMap((c) => c.cards);
   function agileBar() {
-    const all = agileCols().flatMap((c) => c.cards), projs = [...new Set(all.map((c) => c.project).filter(Boolean))], ags = [...new Set(all.map((c) => c.agent).filter(Boolean))];
-    const sel = (name: string, label: string, opts: string[], v: string) => `<label class="gdFilter">${label}<select data-filter="${name}"><option value="">All</option>${opts.map((o) => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
-    return `<div class="gdBar">${sel("proj", "Project", projs, fProj)}${sel("agent", "Agent", ags, fAgent)}<span class="grow"></span><button class="gdBtn" data-act="addcard">+ Add card</button></div>`;
+    const all = filtered(), projs = [...new Set(all.map((c) => c.project).filter(Boolean))], ags = [...new Set(all.map((c) => c.exec?.agent ?? c.agent).filter(Boolean))];
+    const mods = [...new Set(all.flatMap((c) => c.exec?.models ?? (c.model ? [c.model] : [])).map(shortModel).filter(Boolean))];
+    const sel = (name: string, label: string, opts: string[], v: string, lab?: (o: string) => string) => `<label class="gdFilter">${label}<select data-filter="${name}"><option value="">All</option>${opts.map((o) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(lab ? lab(o) : o)}</option>`).join("")}</select></label>`;
+    return `<div class="gdBar"><div class="gdTabs"><button data-act="view" data-v="kanban" class="${view === "kanban" ? "on" : ""}">${svg("agile", 14)} Kanban</button><button data-act="view" data-v="table" class="${view === "table" ? "on" : ""}">${svg("activity", 14)} Table</button></div>
+      <button class="gdSummary" data-act="view" data-v="${view === "table" ? "kanban" : "table"}" title="Toggle the table view">${svg("hex", 14)} ${esc(agentSummary(all))}</button><span class="grow"></span>
+      ${sel("proj", "Project", projs, fProj)}${sel("agent", "Agent", ags, fAgent)}${sel("model", "Model", mods, fModel)}${sel("state", "State", ["running", "queued", "waiting", "completed", "failed", "cancelled", "exited"], fState, (o) => EXEC_LABEL[o as ExecState])}
+      <button class="gdBtn" data-act="addcard">+ Add card</button></div>`;
   }
+  const STATE_ICON: Record<ExecState, string> = { running: "pulse", queued: "clock", waiting: "hand", completed: "check", failed: "fail", cancelled: "ban", exited: "exit" };
+  const stateHtml = (s: ExecState) => `<span class="gdSt ${s}">${svg(STATE_ICON[s], 13)}<span>${EXEC_LABEL[s]}</span></span>`;
+  const modelBadge = (models: string[], one: string) => { const m = one || models[0] || "", n = Math.max(0, models.length - 1); return m ? `<code class="gdModel" title="${esc(models.join(", ") || m)}">${esc(shortModel(m))}${n ? ` +${n}` : ""}</code>` : '<code class="gdModel dim">model unknown</code>'; };
   function cardHtml(c: Card) {
-    const chip = c.source;
+    const e = c.exec, src = c.source.toLowerCase();
+    const agentRow = e ? `<button class="gdAgentRow" data-inspect="${esc(c.id)}" title="Open details">${svg("hex", 14)}<b>${esc(e.agent || "Unknown")}</b>${modelBadge(e.models, e.model)}</button>`
+      : c.owner ? `<div class="gdOwner">Owner: ${esc(c.owner)}${c.agent && c.agent !== "auto" ? `<small class="mut"> · assignee ${esc(c.agent)}</small>` : ""}</div>`
+      : c.source === "Backlog" && !c.sent ? `<div class="gdOwner mut">Not assigned yet</div>`
+      : `<div class="gdAgentRow static">${svg("hex", 14)}<b>${esc(c.agent || "Unknown")}</b>${modelBadge(c.model ? [c.model] : [], c.model)}</div>`;
+    const multi = e && e.agents.length > 1 ? `<small class="mut" title="${esc(e.agents.join(", "))}">Agents: ${esc(e.agents.join(" + "))}</small><small class="mut">${e.running} running · ${e.done} done</small>` : "";
+    const exec = e ? `<button class="gdExec ${e.state}" data-inspect="${esc(c.id)}" title="Open details">${stateHtml(e.state)}${e.activity ? `<span class="act">${esc(e.activity)}</span>` : ""}<time>${execElapsed(e, Date.now())}</time></button>` : "";
+    const prog = e?.progress ? `<div class="gdProg" role="progressbar" aria-valuenow="${e.progress.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${e.progress.pct}%"></i></div><small class="mut">${esc(e.progress.label)}</small>` : "";
     const acts = c.backlogId
       ? (c.col === "backlog" ? `<button data-act="runcard" data-id="${esc(c.backlogId)}">Run</button><button data-act="plancard" data-id="${esc(c.backlogId)}">Plan</button>` : "") +
         `<button data-act="editcard" data-id="${esc(c.backlogId)}">Edit</button>` + (c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "") + `<button class="del" title="Delete" aria-label="Delete" data-act="delcard" data-id="${esc(c.backlogId)}">${svg("trash", 13)}</button>`
       : c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "";
-    return `<article class="gdK${c.fail ? " bad" : ""}" ${c.draggable && c.backlogId ? `draggable="true" data-drag="${esc(c.backlogId)}"` : ""}>
-      <div class="gdKTop"><span class="gdChip">${chip}</span>${c.priority ? `<span class="gdChip pr">${esc(c.priority)}</span>` : ""}${c.fail ? '<span class="gdPill bad">Failed</span>' : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
-      <b class="gdKTitle">${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ""}
-      <small class="mut">${esc(c.agent || "Unknown")}${c.model ? " · " + esc(c.model) : ""}</small><small class="mut">${esc(c.project || "Any project")}</small>${acts ? `<div class="gdKActs">${acts}</div>` : ""}</article>`;
+    return `<article class="gdK${c.fail ? " bad" : ""}" ${c.draggable && c.backlogId ? `draggable="true" data-drag="${esc(c.backlogId)}"` : ""}><i class="gdBar2 src-${src}"></i>
+      <div class="gdKTop"><span class="gdChip">${c.source}</span>${c.priority ? `<span class="gdChip pr">${esc(c.priority)}</span>` : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
+      <b class="gdKTitle">${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ""}${agentRow}${multi}${exec}${prog}
+      <small class="mut">${esc(c.project || "Any project")}</small>${acts ? `<div class="gdKActs">${acts}</div>` : ""}</article>`;
+  }
+  function tablePanel() {
+    const rows = filtered().filter((c) => c.exec && passes(c)).sort((a, b) => b.at - a.at);
+    if (!rows.length) return empty("No agent executions yet");
+    return `<div class="gdTable gdAgTable"><div class="gdTr gdTh gdAg"><span>Task</span><span>Agent</span><span>Model</span><span>State</span><span>Activity</span><span>Elapsed</span><span>Project</span></div>
+      ${rows.map((c) => { const e = c.exec!; return `<button class="gdTr gdAg gdRow" data-inspect="${esc(c.id)}"><span class="gdCell"><b>${esc(c.title)}</b><small>${c.source}</small></span><span>${svg("hex", 13)} ${esc(e.agent)}</span><span>${modelBadge(e.models, e.model)}</span>${stateHtml(e.state)}<span class="mut">${esc(e.activity || "—")}</span><span class="mut mono">${execElapsed(e, Date.now())}</span><span class="mut">${esc(c.project || "Any project")}</span></button>`; }).join("")}</div>`;
+  }
+  const hmClock = (t?: number) => { if (!t) return "Unknown"; const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  function inspector() {
+    const c = inspId ? filtered().find((x) => x.id === inspId) : undefined;
+    if (!c || !c.exec) return "";
+    const e = c.exec, row = (k: string, v: string) => `<div class="gdIRow"><small>${k}</small><span>${v}</span></div>`;
+    const evs = c.nodeId ? ctx.events().filter((x) => x.node === c.nodeId).slice(0, 20) : [];
+    const subs = e.subs.length ? `<h4>Sub-agents</h4>${e.subs.map((s) => `<div class="gdISub"><div class="top"><b>${esc(s.type)}</b>${modelBadge([], s.model)}${stateHtml(s.status === "done" ? "completed" : "running")}</div><small class="mut">${esc(s.description.slice(0, 140))}</small><small class="mut">${esc(toolSummary(s.tools))}${s.tokens ? ` · ${s.tokens.toLocaleString("en-US")} tokens` : ""}</small></div>`).join("")}` : "";
+    const stages = e.stages.length ? `<h4>Pipeline stages</h4>${e.stages.map((s) => `<div class="gdIStage"><span class="gdDot ${s.state === "done" ? "ok" : s.state === "running" ? "run" : s.state === "failed" ? "bad" : ""}"></span><b>${esc(s.label)}</b>${modelBadge([], s.model)}<small class="mut">${s.state}${s.verdict ? ` · ${esc(s.verdict)}` : ""}</small></div>`).join("")}` : "";
+    const outs = e.subs.filter((s) => s.result).map((s) => `<div class="gdIOut"><small class="mut">${esc(s.type)}</small><p>${esc(s.result!.replace(/\s+/g, " ").slice(0, 300))}</p></div>`).join("");
+    const ctl = [c.nodeId ? `<button data-go="${esc(c.nodeId)}">${e.kind === "pipeline" ? "Open pipeline" : "Open console"}</button>` : "", e.stoppable && c.nodeId ? `<button data-act="stopnode" data-id="${esc(c.nodeId)}">Stop</button>` : "",
+      c.backlogId && c.col === "backlog" ? `<button data-act="runcard" data-id="${esc(c.backlogId)}">Run</button><button data-act="plancard" data-id="${esc(c.backlogId)}">Plan first</button>` : ""].join("");
+    return `<header class="gdIHead"><span>${svg("hex", 16)}</span><b>${esc(e.agent)}</b><span class="grow"></span><button class="gdX2" data-act="closeinsp" title="Close" aria-label="Close">${svg("close", 14)}</button></header>
+      <small class="mut">${esc(c.title)}</small>
+      <h4>Agent</h4>${row("Role", esc(e.kind === "mission" ? "Orchestrator" : e.kind === "pipeline" ? "Review pipeline" : e.kind === "worker" ? "Worker / sub-agent" : e.kind === "console" ? "Console agent" : "Assigned"))}${row("Status", stateHtml(e.state))}
+      ${row("Current model", esc(e.model || "Unknown"))}${row("Models used", esc(e.models.join(", ") || "Unknown"))}
+      <h4>Execution</h4>${row("Started", hmClock(e.startedAt))}${row("Elapsed", execElapsed(e, Date.now()))}${row("Activity", esc(e.activity || "—"))}${e.progress ? row("Progress", esc(e.progress.label)) : ""}${e.tokens ? row("Tokens", e.tokens.toLocaleString("en-US")) : ""}
+      ${subs}${stages}
+      <h4>Events</h4>${evs.length ? evs.map((x) => `<div class="gdIEv"><time>${hmClock(x.at)}</time><span>${esc(x.text)}</span></div>`).join("") : '<div class="gdEmpty">No events for this item</div>'}
+      ${outs ? `<h4>Outputs</h4>${outs}` : ""}${ctl ? `<div class="gdBtns gdICtl">${ctl}</div>` : ""}`;
   }
   const colPanel = (id: string, head: boolean) => {
     const col = agileCols().find((x) => x.id === id)!, cs = col.cards.filter(passes);
     return head ? `<h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdEmpty">${id === "done" ? "Nothing finished yet" : "Nothing here"}</div>`;
   };
-  const panel = (name: string) => name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : panel2(name);
+  const panel = (name: string) => name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "insp" ? inspector() : panel2(name);
   const panel2 = (name: string) => (({ queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
   // ----- shell -----
@@ -309,14 +357,14 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       <div data-panel="sprint"></div>
       <div class="gdGrid"><div class="gdMain">${P("queue")}<div class="gdTwo">${P("models")}${P("workflows")}</div></div>
         <div class="gdSide"><div class="gdApproval" data-panel="approval"></div>${P("roster")}${P("audit")}</div></div>`;
-    if (page === "agile") return `<h1 class="gdH1">Agile</h1><div data-panel="agileBar"></div><div class="gdKan">${COLS.map((k) => `<section class="gdCol" data-col="${k.id}"><header class="gdColH" data-panel="colh:${k.id}"></header>${k.id === "backlog" ? '<div data-slot="form"></div>' : ""}<div class="gdCards" data-panel="col:${k.id}"></div></section>`).join("")}</div>`;
+    if (page === "agile") return `<h1 class="gdH1">Agile</h1><div data-panel="agileBar"></div>${view === "table" ? '<section class="gdCard" data-panel="agileTable"></section>' : `<div class="gdKan">${COLS.map((k) => `<section class="gdCol" data-col="${k.id}"><header class="gdColH" data-panel="colh:${k.id}"></header>${k.id === "backlog" ? '<div data-slot="form"></div>' : ""}<div class="gdCards" data-panel="col:${k.id}"></div></section>`).join("")}</div>`}`;
     const one = { tasks: P("queueFull"), agents: P("roster"), models: P("models"), workflows: P("workflows"), knowledge: P("knowledge"), activity: P("auditFull") }[page];
     return `<h1 class="gdH1">${NAV.find((n) => n[0] === page)![1]}</h1><div class="gdFull">${one}</div>`;
   }
   function shell() {
     root.innerHTML = `<header class="gdTop" data-panel="topbar"></header>
       <nav class="gdNav">${NAV.map(([id, label]) => `<button data-nav="${id}" class="${id === page ? "on" : ""}">${svg(id)}<span>${label}</span></button>`).join("")}</nav>
-      <main class="gdPage"><div class="gdBody">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer>`;
+      <main class="gdPage"><div class="gdBody">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer><aside class="gdInsp" data-panel="insp" hidden></aside>`;
     const t = root.querySelector<HTMLTextAreaElement>("#gdText");
     if (t) { t.value = draft; t.oninput = () => (draft = t.value); t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(false); } }; }
     refresh();
@@ -327,6 +375,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       const html = panel(e.dataset.panel!);
       patch(e, html);
       if (e.dataset.panel === "approval") e.hidden = !html;
+      if (e.dataset.panel === "insp") { e.hidden = !html; root.classList.toggle("insp", !!html); }
       if (e.dataset.panel === "banner") { e.hidden = !html; e.classList.toggle("hand", phase() === "handoff"); }
     });
     tick();
@@ -396,7 +445,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   root.addEventListener("change", (e) => {
     const s = (e.target as HTMLElement).closest<HTMLSelectElement>("[data-filter]");
     if (!s) return;
-    if (s.dataset.filter === "proj") fProj = s.value; else fAgent = s.value;
+    { const f = s.dataset.filter; if (f === "proj") fProj = s.value; else if (f === "agent") fAgent = s.value; else if (f === "model") fModel = s.value; else fState = s.value; }
     refresh();
   });
   root.addEventListener("dragstart", (e) => { const d = (e.target as HTMLElement).closest<HTMLElement>("[data-drag]"); if (d) { dragging = true; e.dataTransfer?.setData("text/plain", d.dataset.drag!); } });
@@ -416,6 +465,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const t = e.target as HTMLElement, q = (s: string) => t.closest<HTMLElement>(s);
     const nav = q("[data-nav]")?.dataset.nav;
     if (nav) { if (nav === "settings") return ctx.openSettings(); if (nav === "boards") return ctx.goBoards(); return show(nav as Page); }
+    const insp = q("[data-inspect]")?.dataset.inspect;
+    if (insp) { inspId = insp; return refresh(); }
     const go = q("[data-go]")?.dataset.go;
     if (go) return ctx.goTo(go);
     const flow = q("[data-flow]")?.dataset.flow;
@@ -435,6 +486,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "start": ui().sessionStart = Date.now(); ctx.save(); return refresh();
       case "reset": ui().sessionStart = Date.now(); ctx.save(); return refresh();
       case "handoff": return void handoff();
+      case "view": view = act.dataset.v === "table" ? "table" : "kanban"; shell(); return renderForm();
+      case "closeinsp": inspId = null; return refresh();
+      case "stopnode": { const id = act.dataset.id!; if (await ask("Stop this agent's console?", { kind: "warning" })) invoke("pty_kill", { id }).catch(() => {}); return; }
       case "addcard": formFor = formFor === "new" ? null : "new"; return renderForm();
       case "cancelcard": formFor = null; return renderForm();
       case "savecard": return saveForm();

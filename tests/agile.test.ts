@@ -1,7 +1,7 @@
 // Tests for src/agile.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deriveBoard, metrics, parseOutcomes, fmtAge, type Input } from "../src/agile.ts";
+import { deriveBoard, metrics, parseOutcomes, fmtAge, shortModel, toolSummary, pipeProgress, agentSummary, elapsed, type Input } from "../src/agile.ts";
 
 const base = (o: Partial<Input> = {}): Input => ({ now: 10_000_000, backlog: [], nodes: [], pipelines: [], outcomes: [], ...o });
 const col = (i: Input, id: string) => deriveBoard(i).find((c) => c.id === id)!.cards;
@@ -11,7 +11,7 @@ test("node statuses map to columns; idle consoles are not cards, exited are red 
   const i = base({ nodes: [node({ id: "a", status: "working" }), node({ id: "b", status: "needs" }), node({ id: "c", status: "idle" }), node({ id: "d", status: "exited" })] });
   assert.deepEqual(col(i, "progress").map((c) => c.nodeId), ["a"]);
   assert.deepEqual(col(i, "needs").map((c) => c.nodeId), ["b"]);
-  const done = col(i, "done"); assert.equal(done.length, 1); assert.equal(done[0].fail, true);
+  const done = col(i, "done"); assert.equal(done.length, 1); assert.ok(!done[0].fail); assert.equal(done[0].exec!.state, "exited");
 });
 
 test("worker state done/asked wins over status", () => {
@@ -59,3 +59,48 @@ test("metrics: pass rate, tokens, session count, unknowns", () => {
 });
 
 test("fmtAge is HH:MM", () => { assert.equal(fmtAge(0), "00:00"); assert.equal(fmtAge(125 * 60000), "02:05"); assert.equal(fmtAge(-1), "--:--"); });
+
+const allCards = (i: Input) => deriveBoard(i).flatMap((c) => c.cards);
+const sub = (o: object) => ({ type: "coder", model: "sonnet", description: "Edit files", status: "running", startedAt: 1000, tools: { Bash: 5, Edit: 4, Read: 3 }, ...o }) as any;
+
+test("execution state mapping for nodes", () => {
+  const i = base({ nodes: [node({ id: "a", kind: "mission", status: "working", queued: true }), node({ id: "b", kind: "mission", status: "needs" }), node({ id: "c", kind: "mission", status: "exited" }), node({ id: "d", status: "exited" }), node({ id: "e", kind: "worker", status: "working" })] });
+  const st = Object.fromEntries(allCards(i).map((c) => [c.nodeId, c.exec!.state]));
+  assert.deepEqual(st, { a: "queued", b: "waiting", c: "cancelled", d: "exited", e: "running" });
+});
+
+test("pipeline stage to state, progress only for known stages", () => {
+  const st = (stage: string) => allCards(base({ pipelines: [{ id: "p", title: "t", project: "p", stage, at: 5 }] }))[0].exec!;
+  assert.equal(st("building").state, "running"); assert.equal(st("human").state, "waiting"); assert.equal(st("approved").state, "waiting");
+  assert.equal(st("merged").state, "completed"); assert.equal(st("failed").state, "failed"); assert.equal(st("stopped").state, "cancelled");
+  assert.equal(st("reviewing").progress!.pct, 40); assert.equal(st("failed").progress, undefined); assert.equal(pipeProgress("merged")!.pct, 100);
+});
+
+test("activity text comes only from real data", () => {
+  const m = (o: object) => allCards(base({ nodes: [node({ kind: "mission", ...o })] }))[0].exec!.activity;
+  assert.equal(m({ status: "needs" }), "Permission prompt waiting");
+  assert.equal(m({ status: "working", subs: [sub({})] }), "Edit files");
+  assert.equal(m({ status: "working", subs: [] }), "Orchestrating");
+  const w = allCards(base({ nodes: [node({ kind: "worker", status: "working", tools: { Bash: 5, Edit: 4 } })] }))[0].exec!;
+  assert.equal(w.activity, "9 tool calls · Bash 5, Edit 4"); assert.equal(toolSummary({}), "No tool calls yet");
+  const p = allCards(base({ pipelines: [{ id: "p", title: "t", project: "p", stage: "building", at: 1, log: [{ at: 1, text: "x".repeat(200) }] }] }))[0].exec!;
+  assert.ok(p.activity.length <= 80 && p.activity.endsWith("…"));
+});
+
+test("multi-agent summary, models and elapsed", () => {
+  const i = base({ now: 10_000, nodes: [node({ kind: "mission", status: "working", model: "claude-opus-5-5", startedAt: 1000, subs: [sub({ type: "Explore", model: "haiku" }), sub({ type: "coder", status: "done" }), sub({ type: "coder" })] })] });
+  const e = allCards(i)[0].exec!;
+  assert.deepEqual(e.agents, ["Explore", "coder"]); assert.equal(e.running, 2); assert.equal(e.done, 1); assert.equal(e.models.length, 3);
+  assert.equal(elapsed({ ...e, startedAt: 1 }, 125 * 60000 + 1), "02:05"); assert.equal(elapsed({ ...e, startedAt: undefined }, 1), "--:--");
+  assert.equal(agentSummary(allCards(i)), "Agents: 1 running · 0 waiting · 0 failed");
+});
+
+test("backlog card has owner You and no exec; sent card is queued without a mission", () => {
+  const b = (status: "backlog" | "sent") => ({ id: "k", title: "T", notes: "", project: "", assignee: "auto", priority: "P2", status, createdAt: 1, sentAt: 5 });
+  const c0 = allCards(base({ backlog: [b("backlog")] }))[0]; assert.equal(c0.owner, "You"); assert.equal(c0.exec, undefined);
+  assert.equal(allCards(base({ backlog: [b("sent")] }))[0].exec!.state, "queued");
+});
+
+test("shortModel strips vendor, claude- and MoE size", () => {
+  assert.equal(shortModel("nv:nvidia/nemotron-3.5-super-vl-120b-a12b"), "nemotron-3.5-super-vl"); assert.equal(shortModel("claude-opus-5-5"), "opus-5-5"); assert.equal(shortModel("openai/gpt-oss-20b"), "gpt-oss-20b");
+});

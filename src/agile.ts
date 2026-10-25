@@ -5,7 +5,7 @@ export const COLS: { id: Col; title: string }[] = [
   { id: "backlog", title: "Backlog" }, { id: "progress", title: "In progress" }, { id: "needs", title: "Needs you" },
   { id: "review", title: "In review" }, { id: "done", title: "Done" },
 ];
-export type Source = "Backlog" | "Mission" | "Worker" | "Pipeline" | "Log";
+export type Source = "Backlog" | "Mission" | "Worker" | "Pipeline" | "Log" | "Claude";
 
 export interface BacklogIn { id: string; title: string; notes: string; project: string; assignee: string; priority: string; status: "backlog" | "sent" | "done"; createdAt: number; sentAt?: number; missionNode?: string }
 export interface SubIn { type: string; model: string; description: string; status: "running" | "done"; startedAt: number; endedAt?: number; tools: Record<string, number>; result?: string; tokens?: number }
@@ -14,12 +14,13 @@ export interface NodeIn { id: string; kind: "mission" | "console" | "worker"; ti
 export interface PipeIn { id: string; title: string; project: string; stage: string; at: number; model?: string; models?: Record<string, string>; log?: { at: number; text: string }[];
   verdicts?: Record<string, string>; approver?: string; startedAt?: number }
 export interface OutcomeIn { at: number; kind: string; role: string; model: string; verdict: string; tokens?: number; mission?: string; note?: string; project: string }
-export interface Input { now: number; sessionStart?: number; backlog: BacklogIn[]; nodes: NodeIn[]; pipelines: PipeIn[]; outcomes: OutcomeIn[] }
+export interface WorkIn { id: string; title: string; project: string; status: string; agent: string; model: string; url?: string; note?: string; startedAt?: number; at: number }
+export interface Input { now: number; sessionStart?: number; backlog: BacklogIn[]; nodes: NodeIn[]; pipelines: PipeIn[]; outcomes: OutcomeIn[]; work?: WorkIn[] }
 
 export interface Card {
   id: string; col: Col; source: Source; title: string; agent: string; model: string; project: string; at: number;
   fail?: boolean; nodeId?: string; backlogId?: string; priority?: string; notes?: string; draggable: boolean; detail?: string;
-  exec?: Exec; owner?: string; sent?: boolean;
+  exec?: Exec; owner?: string; sent?: boolean; url?: string;
 }
 
 const PIPE_COL: Record<string, Col> = { spec: "progress", building: "progress", fixing: "progress", reviewing: "review", approving: "review", human: "needs", approved: "needs", merged: "done", failed: "done", stopped: "done" };
@@ -45,13 +46,46 @@ export function parseOutcomes(text: string, project: string): OutcomeIn[] {
   return out;
 }
 
+// ----- external work ledger (~/.paddock/gideon-work.json) -----
+// Work that runs outside Gideon (Claude project threads, cloud sessions) is listed in a small JSON file the agents write:
+// { "items": [{ "id", "title", "project", "status", "agent", "model", "url", "note", "startedAt", "updatedAt" }] }.
+const WORK_COL: Record<string, Col> = { queued: "backlog", backlog: "backlog", todo: "backlog", working: "progress", running: "progress", "in-progress": "progress",
+  needs: "needs", "needs-you": "needs", blocked: "needs", waiting: "needs", review: "review", "in-review": "review", done: "done", failed: "done", cancelled: "done", dropped: "done" };
+const WORK_STATE: Record<Col, ExecState> = { backlog: "queued", progress: "running", needs: "waiting", review: "waiting", done: "completed" };
+/** Live work rows older than this are shown as stale; finished rows older than DONE_TTL are hidden. */
+export const WORK_STALE = 6 * 3600000, WORK_DONE_TTL = 3 * 86400000;
+/** Parse the work ledger. Tolerates junk: bad rows are skipped, unknown statuses are dropped; never throws. */
+export function parseWork(text: string): WorkIn[] {
+  let j: any;
+  try { j = JSON.parse(String(text ?? "")); } catch { return []; }
+  const rows = Array.isArray(j) ? j : Array.isArray(j?.items) ? j.items : [];
+  const s = (v: unknown) => (typeof v === "string" ? v.trim() : ""), t = (v: unknown) => { const n = typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN; return Number.isFinite(n) ? n : undefined; };
+  const out: WorkIn[] = [];
+  for (const r of rows) {
+    if (!r || typeof r !== "object") continue;
+    const id = s(r.id), title = s(r.title), status = s(r.status).toLowerCase(), at = t(r.updatedAt) ?? t(r.startedAt);
+    if (!id || !title || !WORK_COL[status] || at === undefined) continue;
+    const url = s(r.url);
+    out.push({ id, title: trunc(title, 140), project: s(r.project), status, agent: s(r.agent) || "Claude", model: s(r.model), url: /^https:\/\//.test(url) ? url : undefined, note: s(r.note) ? trunc(s(r.note), 160) : undefined, startedAt: t(r.startedAt), at });
+  }
+  return out;
+}
+function workCard(w: WorkIn, now: number): Card | undefined {
+  const col = WORK_COL[w.status], fail = /fail/.test(w.status), stale = col !== "done" && now - w.at > WORK_STALE;
+  if (col === "done" && now - w.at > WORK_DONE_TTL) return undefined;
+  const state: ExecState = fail ? "failed" : /cancel|drop/.test(w.status) ? "cancelled" : WORK_STATE[col];
+  const activity = stale ? `No update for ${fmtAge(now - w.at)}` : w.note ?? (col === "needs" ? "Waiting for you" : col === "review" ? "Ready for your review" : "");
+  return { id: "w:" + w.id, col, source: "Claude", title: w.title, agent: w.agent, model: w.model, project: w.project, at: w.at, fail, draggable: false, url: w.url, detail: stale ? "Stale" : undefined,
+    exec: { kind: "external", agent: w.agent, model: w.model, models: w.model ? [w.model] : [], state, activity, startedAt: w.startedAt, endedAt: col === "done" ? w.at : undefined, agents: [], running: 0, done: 0, subs: [], stages: [], stoppable: false } };
+}
+
 // ----- agent execution state (separate from the task column) -----
 export type ExecState = "running" | "queued" | "waiting" | "completed" | "failed" | "cancelled" | "exited";
 export const EXEC_LABEL: Record<ExecState, string> = { running: "Running", queued: "Queued", waiting: "Waiting for input", completed: "Completed", failed: "Failed", cancelled: "Cancelled", exited: "Exited" };
 export interface Stage { key: string; label: string; model: string; state: "done" | "running" | "waiting" | "pending" | "failed"; verdict?: string }
 export interface Exec {
   agent: string; model: string; models: string[]; state: ExecState; activity: string; startedAt?: number; endedAt?: number; agents: string[]; running: number; done: number;
-  progress?: { pct: number; label: string }; subs: SubIn[]; stages: Stage[]; stoppable: boolean; tokens?: number; kind: "mission" | "worker" | "console" | "pipeline" | "sent";
+  progress?: { pct: number; label: string }; subs: SubIn[]; stages: Stage[]; stoppable: boolean; tokens?: number; kind: "mission" | "worker" | "console" | "pipeline" | "sent" | "external";
 }
 
 /** Short display name for a model id: no vendor prefix, no claude- prefix, no MoE size suffix. */
@@ -148,6 +182,7 @@ export function deriveBoard(inp: Input): { id: Col; title: string; cards: Card[]
     if (!col) continue;
     cards.push({ id: "p:" + p.id, col, source: "Pipeline", title: p.title, agent: "Pipeline", model: p.model ?? "", project: p.project, at: p.at, fail: p.stage === "failed" || p.stage === "stopped", nodeId: p.id, detail: PIPE_LABEL[p.stage], draggable: false, exec: execForPipe(p) });
   }
+  for (const w of inp.work ?? []) { const c = workCard(w, inp.now); if (c) cards.push(c); }
   const logs = [...inp.outcomes].sort((a, b) => b.at - a.at).slice(0, 40);
   logs.forEach((o, i) => cards.push({ id: `l:${i}:${o.at}`, col: "done", source: "Log", title: o.note || [o.kind, o.role].filter(Boolean).join(" · ") || "Outcome", agent: o.role || o.kind, model: o.model, project: o.project, at: o.at,
     fail: isFail(o.verdict), detail: o.verdict || undefined, draggable: false }));

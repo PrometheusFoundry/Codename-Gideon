@@ -6,7 +6,14 @@
 > Supersedes: the 2026-10-23 handoff (written at 0.9.3).
 > Vault summary: C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md
 
-## Latest: safety floor part 1 (2026-10-25, audit thread)
+## Latest: Master Orchestration v2.0 roster (2026-10-25, v2.0 thread)
+- Done: 17-agent roster, option B (Mubeen: "b"). `AGENTS.md` rewritten for SAFO, DISPATCH, TRANSCRIBER; INTEGRATOR, RELEASE, EVOLVE added; SCOUT, MNEMOSYNE, KEEPER folded into ORACLE, SCRIBE, RELEASE. New "Rules for every agent" section (brief fields, report to GIDEON, self-assessment).
+- Outside the repo: `~/.claude/agents/` dispatch.md rewritten; safo, transcriber, integrator, release, evolve added; oracle and scribe extended. Vault: `Agent Registry.md`, `Decisions.md`, new `Methodologies.md`, `Templates/Task note.md`, `Templates/Self-assessment.md`.
+- Verified: `npx tsc --noEmit` exit 0; `npm test` 92/92 pass; `npm run check` 1 fail, a broken `[[Patterns]]` link in vault `Decisions.md` that was already there (Patterns.md is written by the first run log).
+- Not done, needs approval: v2.0 task states (BACKLOG, TRIAGED, REVIEW, BLOCKED, DEFERRED) in `src/taskstate.ts` and the board; automatic vault task notes per task; retrieval into prompts. New agents are Claude agent files only, not in `ROSTER`.
+- Detail: `docs/master-orchestration-v2.md`.
+
+## Earlier: safety floor part 1 (2026-10-25, audit thread)
 
 - **Audit:** every master-plan workstream checked against the code. Backlog and decisions: project files `audit/gideon-master-audit-2026-10-25.md`. User decisions: Langflow and PipeVoice stay out; 2D state orb before any 3D avatar; the 4h cap is wall clock; pipeline auto-merge stays on, and the approver hands to the user when unsure.
 - **Session cap** (`src/sessionclock.ts`, `src/mission.ts`): wall clock from the session start (`sessionAt`), checked in every active state. Assess at 3h, handoff at 3h15 (quiet console only), warning at 3h30 if the handoff never went in, stop at 3h45 (ESC, `capped`). A capped session refuses sends; "New session (confirm)" asks the user and logs the restart in history. Old saved missions are migrated on mount. Still open: no PTY kill (MissionHost has none); pipeline and worker consoles have no cap.

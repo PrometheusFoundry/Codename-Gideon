@@ -1,6 +1,6 @@
 # Rename plan: Paddock → Gideon
 
-Status: PROPOSED, AWAITING USER APPROVAL. Nothing has been changed yet.
+Status: DONE 2026-10-25. Approved by the user; committed as 7365382, Gideon 0.9.13 installed, 5 boards verified, old Paddock removed by hand (not its uninstaller, which deletes the shared data folder). Backup: `~/.paddock/appdata-20261024-2111-before-paddock-removal`.
 
 ## What changes (user-visible)
 

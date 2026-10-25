@@ -99,14 +99,14 @@ fn pty_spawn(
     }
     cmd.env("TERM", "xterm-256color");
     cmd.env("PADDOCK_CONSOLE_ID", &id);
-    // If Paddock itself was started from inside Claude Code, these would mark every agent here as a nested
+    // If Gideon itself was started from inside Claude Code, these would mark every agent here as a nested
     // child session (no transcripts: no resume, no usage stats).
     for (k, _) in std::env::vars() {
         if k == "CLAUDECODE" || k.starts_with("CLAUDE_CODE_") {
             cmd.env_remove(k);
         }
     }
-    // The `paddock` command and its API, so agents in a console can drive the board.
+    // The `gideon` command and its API, so agents in a console can drive the board.
     cmd.env("PADDOCK_API", hooks.api_url());
     if let Some(bin) = extras::cli_dir(&app) {
         // Keep the variable's existing spelling ("Path" on Windows) so no second copy is created.

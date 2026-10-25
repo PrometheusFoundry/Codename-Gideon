@@ -11,7 +11,7 @@ type Pending = Arc<Mutex<HashMap<u64, mpsc::Sender<String>>>>;
 
 /// Local, token-protected endpoint on 127.0.0.1:
 /// - /<token>/<console id>/<event>: the agent CLIs' own hooks (body = hook JSON);
-/// - /<token>/api: the control API used by the `paddock` command (body = {cmd, args, caller}).
+/// - /<token>/api: the control API used by the `gideon` command (body = {cmd, args, caller}).
 pub struct HookServer {
     port: u16,
     token: String,
@@ -70,7 +70,7 @@ fn serve(s: TcpStream, token: &str, app: &AppHandle, pending: &Pending) -> Optio
             let _ = app.emit("api-call", ApiCall { rid, body: String::from_utf8_lossy(&body).into() });
             let reply = rx
                 .recv_timeout(std::time::Duration::from_secs(300))
-                .unwrap_or_else(|_| r#"{"ok":false,"error":"Paddock did not answer in time"}"#.into());
+                .unwrap_or_else(|_| r#"{"ok":false,"error":"Gideon did not answer in time"}"#.into());
             pending.lock().unwrap().remove(&rid);
             let head = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -111,13 +111,13 @@ pub fn home_dir() -> String {
     std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default()
 }
 
-/// The `paddock` command: small scripts in <app data>/bin that post to the control API.
-/// Consoles get that folder on PATH and PADDOCK_API set; outside Paddock the scripts read api.json.
-const CLI_PS1: &str = r#"# Paddock CLI: talks to the running Paddock app over its local, token-protected API.
+/// The `gideon` command: small scripts in <app data>/bin that post to the control API.
+/// Consoles get that folder on PATH and PADDOCK_API set; outside Gideon the scripts read api.json.
+const CLI_PS1: &str = r#"# Gideon CLI: talks to the running Gideon app over its local, token-protected API.
 $api = $env:PADDOCK_API
 if (-not $api) {
   $cfg = Join-Path $PSScriptRoot '..\api.json'
-  if (-not (Test-Path $cfg)) { [Console]::Error.WriteLine('Paddock is not running.'); exit 2 }
+  if (-not (Test-Path $cfg)) { [Console]::Error.WriteLine('Gideon is not running.'); exit 2 }
   $api = (Get-Content $cfg -Raw | ConvertFrom-Json).url
 }
 $a = @($args)
@@ -125,18 +125,18 @@ if ($a.Count -eq 0) { $a = @('help') }
 $body = @{ cmd = [string]$a[0]; args = @($a | Select-Object -Skip 1 | ForEach-Object { [string]$_ }); caller = "$env:PADDOCK_CONSOLE_ID" } | ConvertTo-Json -Compress
 try {
   $r = Invoke-RestMethod -Method Post -Uri $api -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 310
-} catch { [Console]::Error.WriteLine("Paddock is not reachable: $_"); exit 2 }
+} catch { [Console]::Error.WriteLine("Gideon is not reachable: $_"); exit 2 }
 if ($r.ok) { if ($r.text) { $r.text } } else { [Console]::Error.WriteLine($r.error); exit 1 }
 "#;
-const CLI_CMD: &str = "@powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0paddock.ps1\" %*\r\n";
+const CLI_CMD: &str = "@powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dpn0.ps1\" %*\r\n";
 const CLI_SH: &str = r#"#!/bin/sh
-# Paddock CLI: talks to the running Paddock app over its local, token-protected API.
+# Gideon CLI: talks to the running Gideon app over its local, token-protected API.
 api="${PADDOCK_API:-$(sed -n 's/.*"url" *: *"\([^"]*\)".*/\1/p' "$(dirname "$0")/../api.json" 2>/dev/null)}"
-[ -n "$api" ] || { echo "Paddock is not running." >&2; exit 2; }
+[ -n "$api" ] || { echo "Gideon is not running." >&2; exit 2; }
 esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 cmd="${1:-help}"; [ $# -gt 0 ] && shift
 args=""; for a in "$@"; do args="$args${args:+,}\"$(esc "$a")\""; done
-resp=$(curl -s -m 310 -X POST -H 'Content-Type: application/json' --data-binary "{\"cmd\":\"$(esc "$cmd")\",\"args\":[$args],\"caller\":\"$PADDOCK_CONSOLE_ID\"}" "$api") || { echo "Paddock is not reachable." >&2; exit 2; }
+resp=$(curl -s -m 310 -X POST -H 'Content-Type: application/json' --data-binary "{\"cmd\":\"$(esc "$cmd")\",\"args\":[$args],\"caller\":\"$PADDOCK_CONSOLE_ID\"}" "$api") || { echo "Gideon is not reachable." >&2; exit 2; }
 # Windows' python3 is often only a Store stub, so Node (always present for agent CLIs) prints the answer when it can.
 if command -v node >/dev/null 2>&1; then
   printf '%s' "$resp" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(r.ok){if(r.text)console.log(r.text)}else{console.error(r.error);process.exit(1)}})'
@@ -150,13 +150,16 @@ fn write_cli(app: &AppHandle, url: &str) {
     let bin = dir.join("bin");
     let _ = std::fs::create_dir_all(&bin);
     let _ = std::fs::write(dir.join("api.json"), serde_json::json!({ "url": url }).to_string());
-    let _ = std::fs::write(bin.join("paddock.ps1"), CLI_PS1);
-    let _ = std::fs::write(bin.join("paddock.cmd"), CLI_CMD);
-    let _ = std::fs::write(bin.join("paddock"), CLI_SH);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(bin.join("paddock"), std::fs::Permissions::from_mode(0o755));
+    // `paddock` stays as an alias for the old name, so running agents and saved prompts keep working.
+    for name in ["gideon", "paddock"] {
+        let _ = std::fs::write(bin.join(format!("{name}.ps1")), CLI_PS1);
+        let _ = std::fs::write(bin.join(format!("{name}.cmd")), CLI_CMD);
+        let _ = std::fs::write(bin.join(name), CLI_SH);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o755));
+        }
     }
 }
 
@@ -286,7 +289,7 @@ pub fn claude_hook_settings(app: AppHandle, hooks: State<HookServer>, id: String
         "Notification": cmd("needs"),
         "Stop": cmd("done"),
         "SessionEnd": cmd("end"),
-        // Sub-agents Claude spawns, so Paddock can draw them live under their orchestrator.
+        // Sub-agents Claude spawns, so Gideon can draw them live under their orchestrator.
         "SubagentStart": cmd("sub-start"),
         "SubagentStop": cmd("sub-stop"),
     }});
@@ -301,7 +304,7 @@ pub fn hook_url(hooks: State<HookServer>, id: String, event: String) -> String {
     format!("http://127.0.0.1:{}/{}/{id}/{event}", hooks.port, hooks.token)
 }
 
-/// Commands we start are top-level sessions, even if Paddock was launched from inside Claude Code.
+/// Commands we start are top-level sessions, even if Gideon was launched from inside Claude Code.
 fn strip_claude_session_env(c: &mut std::process::Command) {
     for (k, _) in std::env::vars() {
         if k == "CLAUDECODE" || k.starts_with("CLAUDE_CODE_") {
@@ -541,7 +544,7 @@ pub async fn nvidia_post(app: AppHandle, path: String, body: Option<String>, tim
     if path != "models" && path != "chat/completions" {
         return Err("Only models and chat/completions are allowed.".into());
     }
-    let key = nvidia_api_key().ok_or("NVIDIA_API_KEY is not set for Paddock.")?;
+    let key = nvidia_api_key().ok_or("NVIDIA_API_KEY is not set for Gideon.")?;
     let log = app_subdir(&app, "").ok().map(|d| d.join("llm-usage.jsonl"));
     tauri::async_runtime::spawn_blocking(move || {
         let url = format!("https://integrate.api.nvidia.com/v1/{path}");

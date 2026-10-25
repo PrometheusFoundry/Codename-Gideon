@@ -483,7 +483,7 @@ export async function toExcalidraw(svg: string) {
   const fileId = uid() + uid();
   const now = Date.now();
   return {
-    type: "excalidraw", version: 2, source: "paddock",
+    type: "excalidraw", version: 2, source: "gideon",
     elements: [{ id: uid(), type: "image", x: 0, y: 0, width: w, height: h, angle: 0, strokeColor: "transparent",
       backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 1, strokeStyle: "solid", roughness: 0, opacity: 100,
       groupIds: [], frameId: null, roundness: null, seed: now % 100000, version: 1, versionNonce: now % 99991, isDeleted: false,

@@ -1,16 +1,16 @@
-# Codename-Gideon (Paddock)
+# Codename-Gideon
 
 Gideon is a modular, intelligent, multi-agent AI command center powered by Claude Code. It coordinates specialist agents, optimizes model selection and costs, verifies results, and integrates a visual dashboard, 3D humanoid, voice interaction, Langflow workflows, and Obsidian knowledge management with secure, traceable execution.
 
-Paddock is the app it runs in: a desktop board for creating and orchestrating coding agents per project, in the TKNL OS look. Every console is a real terminal (PTY) running a CLI you already have on your PATH, under your own logins. No API keys, and your code and voice stay on your machine.
+Gideon (formerly Paddock) is also the app it runs in: a desktop board for creating and orchestrating coding agents per project, in the TKNL OS look. Every console is a real terminal (PTY) running a CLI you already have on your PATH, under your own logins. No API keys, and your code and voice stay on your machine.
 
-## Orchestrator (the point of Paddock)
-Give a project a task and Paddock runs it as a team:
+## Orchestrator (the point of Gideon)
+Give a project a task and Gideon runs it as a team:
 1. **Plan**: the orchestrator (Claude Opus or Sonnet, run headless on your own plan) reads the repo and returns a plan of workers. Each worker has a kind (bugfix, feature, refactor, test, docs…), an agent and the **model chosen for the job, with the reason** (Haiku for mechanical work, Sonnet for normal coding, Opus for the hard parts), an optional project **subagent**, the **tools** it may use, **MCP servers**, dependencies and a **verify** command. You can edit models and task text before running.
 2. **Run**: every worker gets its own **git worktree and branch** and a Claude Code console (`--model`, `--agent`, `--allowedTools`, `--mcp-config`, a contract appended to its system prompt). Workers with dependencies start from their dependencies' branches. Workers are laid out under the orchestrator with edges coloured by state.
 3. **Supervise**: the orchestrator reads each worker's `@@DONE` / `@@BLOCKED` report, commits leftovers, runs the verify command, sends failures back, then **escalates the model** (Haiku → Sonnet → Opus) before handing over to you. Workers waiting on you ring and show in the bell.
 4. **Review**: per worker: diff, **merge** (only when you click), discard, reassign to another model. "Merge all verified" merges in plan order.
-Claude Code asks you to trust every new folder; at the first run in a project Paddock asks whether to answer that for its worker worktrees.
+Claude Code asks you to trust every new folder; at the first run in a project Gideon asks whether to answer that for its worker worktrees.
 
 ## Mission (always-on orchestrator)
 Every project has a Mission node whose orchestrator (Claude Code on Sonnet) starts by itself when you open the project. Send it a task from the node (Ctrl+Enter) or type in its console. It delegates to sub-agents on the cheapest model that fits (Haiku, Sonnet, Opus, Fable), names the skill each step should load, and rings you when it's done.
@@ -56,7 +56,7 @@ The project's Claude Code setup laid out as orchestrator → subagents / command
   Settings can install a Claude Code skill that teaches agents to use it.
 
 ## Orchestration
-- **Teams and roles** (`#`), **handoff** (`⇢`: the agent writes a brief, Paddock delivers it to the next one), **loops** (`⟳`: when idle, on a schedule, or when the output matches a regex; stop on a goal string or a max run count). Loops never restart by themselves after a relaunch.
+- **Teams and roles** (`#`), **handoff** (`⇢`: the agent writes a brief, Gideon delivers it to the next one), **loops** (`⟳`: when idle, on a schedule, or when the output matches a regex; stop on a goal string or a max run count). Loops never restart by themselves after a relaunch.
 - **Command bar** (`Ctrl+Shift+Space`): `spawn 2 claude`, `tell team api: run the tests`, `next`, `status`, `resume all`, `stop codex`, `tidy`, `kanban`… Anything else goes to the planner.
 - **Planner** (Settings): your own CLI headless (`claude -p`, uses your plan) or any OpenAI-compatible endpoint. It gets your command and a board snapshot and returns actions; stopping a console is always confirmed.
 

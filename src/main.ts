@@ -1046,7 +1046,7 @@ function stopLoop(n: Node, why: string) {
   n.loop!.on = false;
   renderHeader(n);
   save();
-  live.get(n.id)?.term.writeln(`\r\n\x1b[36m[paddock] loop stopped: ${why}\x1b[0m`);
+  live.get(n.id)?.term.writeln(`\r\n\x1b[36m[gideon] loop stopped: ${why}\x1b[0m`);
 }
 
 setInterval(() => {
@@ -1094,7 +1094,7 @@ function checkHandoff(fromId: string, h: { to: string; note: string; ends: numbe
   const L = live.get(fromId);
   if (!L || Date.now() - h.at > 10 * 60000) {
     handoffs.delete(fromId);
-    L?.term.writeln(`\r\n\x1b[33m[paddock] handoff timed out\x1b[0m`);
+    L?.term.writeln(`\r\n\x1b[33m[gideon] handoff timed out\x1b[0m`);
     const rec = boardOf(fromId)?.handoffLog?.find((x) => x.from === fromId && x.to === h.to && x.status === "requested");
     if (rec) { rec.status = "timed out"; save(); }
     logEvent(`Handoff timed out: ${nodeOf(fromId)?.title}`, fromId, "warn");
@@ -1112,7 +1112,7 @@ function checkHandoff(fromId: string, h: { to: string; note: string; ends: numbe
   const rec = boardOf(fromId).handoffLog?.find((x) => x.from === fromId && x.to === h.to && x.status === "requested");
   if (rec) { rec.status = "delivered"; rec.brief = brief.slice(0, 2000); save(); }
   logEvent(`Handoff delivered: ${from.title} → ${nodeOf(h.to)?.title}`, h.to);
-  L.term.writeln(`\r\n\x1b[36m[paddock] handoff delivered to ${nodeOf(h.to)?.title}\x1b[0m`);
+  L.term.writeln(`\r\n\x1b[36m[gideon] handoff delivered to ${nodeOf(h.to)?.title}\x1b[0m`);
 }
 
 // ---------- mission bar + mission map ----------
@@ -1986,7 +1986,7 @@ async function restoreScrollback(id: string, term: Terminal) {
 setInterval(() => live.forEach((L, id) => L.running && saveScrollback(id)), 30000);
 getCurrentWindow().onCloseRequested(async (e) => {
   const running = [...live.values()].filter((L) => L.running).length;
-  if (running && !(await ask(`Quit Paddock and stop ${running} running console(s)? They will offer to resume next time.`, { kind: "warning" }))) {
+  if (running && !(await ask(`Quit Gideon and stop ${running} running console(s)? They will offer to resume next time.`, { kind: "warning" }))) {
     e.preventDefault();
     return;
   }
@@ -2131,8 +2131,8 @@ function renderShortcutSettings() {
 const collectShortcuts = () => Object.fromEntries([...document.querySelectorAll<HTMLInputElement>("#shortcutList input")]
   .filter((i) => i.value !== SHORTCUTS[i.dataset.action!][1]).map((i) => [i.dataset.action!, i.value]));
 
-// ---------- the `paddock` command: a local API agents and scripts can drive ----------
-const API_HELP = `paddock <command>   (drives the Paddock board you're running in)
+// ---------- the `gideon` command: a local API agents and scripts can drive ----------
+const API_HELP = `gideon <command>   (drives the Gideon board you're running in)
   list                          consoles here: name, agent, state, team, ports
   status                        one line per console
   read <console> [--lines N]    the last N lines of a console's screen (default 40)
@@ -2161,7 +2161,7 @@ interface WorkerMsg { from: string; kind: "done" | "ask"; text: string; at: numb
 const inbox = new Map<string, WorkerMsg[]>();            // orchestrator console id -> unread messages
 const waiters = new Map<string, () => void>();          // orchestrator console id -> a pending `check --wait`
 const MODEL_FLAG: Record<string, string> = { claude: "--model", codex: "-m", gemini: "-m", opencode: "-m", qwen: "-m" };
-const WORKER_CONTRACT = (by: string) => `\n\n(You are a worker started by "${by}" on the Paddock board. When the brief is finished, run: paddock done "<2-4 line summary: files changed, verification result>". If you need a decision, run: paddock ask "<one question>" and wait for the answer.)`;
+const WORKER_CONTRACT = (by: string) => `\n\n(You are a worker started by "${by}" on the Gideon board. When the brief is finished, run: gideon done "<2-4 line summary: files changed, verification result>". If you need a decision, run: gideon ask "<one question>" and wait for the answer.)`;
 
 function postToInbox(by: string, msg: WorkerMsg) {
   inbox.set(by, [...(inbox.get(by) ?? []), msg]);
@@ -2169,7 +2169,7 @@ function postToInbox(by: string, msg: WorkerMsg) {
   if (w) return w();
   // Nobody is waiting: wake the orchestrator if its turn has ended, so it picks the message up.
   const st = live.get(by)?.status;
-  if (st === "idle" || st === "needs") send(by, `[paddock] ${msg.from} ${msg.kind === "done" ? "finished" : "has a question"}. Run: paddock check`);
+  if (st === "idle" || st === "needs") send(by, `[gideon] ${msg.from} ${msg.kind === "done" ? "finished" : "has a question"}. Run: gideon check`);
 }
 
 function startWorker(b: Board, by: Node, a: Agent, brief: string, model?: string, title?: string) {
@@ -2208,7 +2208,7 @@ function parseArgs(args: string[]) {
   return { pos, flags };
 }
 function findConsole(name: string | undefined, caller?: Node) {
-  if (!name) throw new Error("Say which console, e.g. paddock read \"Claude Code\". Run: paddock list");
+  if (!name) throw new Error("Say which console, e.g. gideon read \"Claude Code\". Run: gideon list");
   const want = name.toLowerCase().trim();
   const boards = [...new Set([caller && boardOf(caller.id), active(), ...state.boards].filter(Boolean) as Board[])];
   for (const b of boards) {
@@ -2216,7 +2216,7 @@ function findConsole(name: string | undefined, caller?: Node) {
     const hit = c.find((n) => n.title.toLowerCase() === want) ?? c.find((n) => n.id === name) ?? c.find((n) => n.title.toLowerCase().includes(want));
     if (hit) return hit;
   }
-  throw new Error(`No console called "${name}". Run: paddock list`);
+  throw new Error(`No console called "${name}". Run: gideon list`);
 }
 const table = (head: string[], rows: string[][]) => {
   const w = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
@@ -2252,11 +2252,11 @@ async function api(cmd: string, args: string[], callerId: string) {
       return `Sent to ${n.title}.`;
     }
     case "notify":
-      notify(caller?.id, flags.title || caller?.title || "Paddock", pos.join(" "));
+      notify(caller?.id, flags.title || caller?.title || "Gideon", pos.join(" "));
       return "Notified.";
     case "llm": {
       const [tier, ...rest] = pos, prompt = rest.join(" ").trim();
-      if (!tier || !prompt) throw new Error('Use: paddock llm light|general|strong|<model> "<prompt>"');
+      if (!tier || !prompt) throw new Error('Use: gideon llm light|general|strong|<model> "<prompt>"');
       const r = await askTier(settings(), tier, prompt, (model, p) => runCli(board?.root ?? board?.cwd ?? ".", `claude -p --model ${model} --strict-mcp-config`, p));
       return `${r.note ? `[${r.note}]\n` : ""}[${r.model}]\n${r.text}`;
     }
@@ -2317,7 +2317,7 @@ async function api(cmd: string, args: string[], callerId: string) {
     case "html": {
       if (!caller || !board) throw new Error("Run this from a console on the board.");
       const file = pos[0];
-      if (!file) throw new Error("Give a file: paddock html report.html");
+      if (!file) throw new Error("Give a file: gideon html report.html");
       const path = /^[a-z]:|^[\\/]/i.test(file) ? file : `${caller.cwd ?? board.root ?? board.cwd}/${file}`;
       const html = await invoke<string>("read_text", { path }).catch(() => { throw new Error(`Cannot read ${path}`); });
       if (board.id !== state.active) switchTo(board.id);
@@ -2331,16 +2331,16 @@ async function api(cmd: string, args: string[], callerId: string) {
       const a = findAgent(pos[0] ?? "");
       if (!a || a.id === "shell") throw new Error(`Say which agent: ${AGENTS.filter((x) => x.id !== "shell").map((x) => x.id).join(", ")}`);
       const brief = pos.slice(1).join(" ").trim();
-      if (!brief) throw new Error('Give the worker a brief: paddock worker codex "<what to do>"');
+      if (!brief) throw new Error('Give the worker a brief: gideon worker codex "<what to do>"');
       const max = Number(settings().maxWorkers) || 4;
       if (workersOf(board, callerId).filter((w) => w.data.worker.state !== "done").length >= max)
-        throw new Error(`Limit: ${max} workers running (Settings → Limits). Wait with paddock check, or stop one.`);
+        throw new Error(`Limit: ${max} workers running (Settings → Limits). Wait with gideon check, or stop one.`);
       const n = startWorker(board, caller, a, brief, flags.model, flags.title);
-      return `Started ${n.title} (${a.name}${flags.model ? ", " + flags.model : ""}). It gets the brief when ready. Wait for it with: paddock check --wait 25`;
+      return `Started ${n.title} (${a.name}${flags.model ? ", " + flags.model : ""}). It gets the brief when ready. Wait for it with: gideon check --wait 25`;
     }
     case "workers": {
       const ws = workersOf(board, callerId);
-      if (!ws.length) return 'You have no workers. Start one with: paddock worker <agent> "<brief>"';
+      if (!ws.length) return 'You have no workers. Start one with: gideon worker <agent> "<brief>"';
       return table(["WORKER", "AGENT", "CONSOLE", "BRIEF"], ws.map((n) => [n.title, n.agent ?? "", live.get(n.id)?.status ?? "stopped", n.data.worker.state]));
     }
     case "check": {
@@ -2353,10 +2353,10 @@ async function api(cmd: string, args: string[], callerId: string) {
       inbox.delete(callerId);
       if (!msgs.length) {
         const busy = workersOf(board, callerId).filter((n) => n.data.worker.state !== "done").map((n) => `${n.title}: ${live.get(n.id)?.status ?? "stopped"}`);
-        return busy.length ? `No messages yet. Still running: ${busy.join(", ")}. Check again with: paddock check --wait 25` : "No messages, and no workers are running.";
+        return busy.length ? `No messages yet. Still running: ${busy.join(", ")}. Check again with: gideon check --wait 25` : "No messages, and no workers are running.";
       }
       return msgs.map((m) => `${m.kind === "done" ? "DONE" : "QUESTION"} from ${m.from}:\n${m.text}`).join("\n\n") +
-        (msgs.some((m) => m.kind === "ask") ? '\n\nAnswer with: paddock reply <worker> "<answer>"' : "");
+        (msgs.some((m) => m.kind === "ask") ? '\n\nAnswer with: gideon reply <worker> "<answer>"' : "");
     }
     case "reply": {
       const n = findConsole(pos[0], caller), text = pos.slice(1).join(" ");
@@ -2372,7 +2372,7 @@ async function api(cmd: string, args: string[], callerId: string) {
     }
     case "done": case "ask": {
       const by = caller?.data?.worker?.by;
-      if (!caller || !by) throw new Error("Only a worker console can report: this one was not started with paddock worker.");
+      if (!caller || !by) throw new Error("Only a worker console can report: this one was not started with gideon worker.");
       const text = pos.join(" ").trim();
       if (!text) throw new Error(cmd === "done" ? "Add a short summary." : "Add your question.");
       caller.data.worker.state = cmd === "done" ? "done" : "asked";
@@ -2382,7 +2382,7 @@ async function api(cmd: string, args: string[], callerId: string) {
       return cmd === "done" ? "Reported. Your orchestrator has it." : "Asked. The answer will be typed into this console.";
     }
     default:
-      throw new Error(`Unknown command "${cmd}". Run: paddock help`);
+      throw new Error(`Unknown command "${cmd}". Run: gideon help`);
   }
 }
 listen<{ rid: number; body: string }>("api-call", async ({ payload }) => {
@@ -2396,31 +2396,31 @@ listen<{ rid: number; body: string }>("api-call", async ({ payload }) => {
   invoke("api_reply", { rid: payload.rid, json: JSON.stringify(reply) });
 });
 
-// A Claude Code skill that teaches agents to use the `paddock` command (installed on request from Settings).
+// A Claude Code skill that teaches agents to use the `gideon` command (installed on request from Settings).
 const SKILL_MD = `---
-name: paddock
-description: Coordinate with the other agent consoles on the Paddock board you are running in - list them, read their screens, send them work, spawn or split helpers, open web previews, and notify the user. Use when PADDOCK_API is set (you are inside a Paddock console) and the task benefits from other agents or needs the user's attention.
+name: gideon
+description: Coordinate with the other agent consoles on the Gideon board you are running in - list them, read their screens, send them work, spawn or split helpers, open web previews, and notify the user. Use when PADDOCK_API is set (you are inside a Paddock console) and the task benefits from other agents or needs the user's attention.
 ---
 
-# Paddock
+# Gideon
 
-You are running in one console of a Paddock board. The \`paddock\` command (already on PATH) drives that board.
+You are running in one console of a Gideon board. The \`gideon\` command (already on PATH) drives that board.
 
 ${"```"}
 ${API_HELP}
 ${"```"}
 
 Guidelines:
-- Run \`paddock list\` first to see who else is on the board and what state they are in.
-- \`paddock read <console>\` before sending work, so you don't interrupt an agent mid-task (state "working").
-- Use \`paddock notify "<one line>"\` when you finish something the user is waiting for or need a decision.
-- Prefer \`paddock split\` or \`paddock spawn <agent> --team <team>\` for parallel helpers instead of hidden background processes, so the user can see them.
+- Run \`gideon list\` first to see who else is on the board and what state they are in.
+- \`gideon read <console>\` before sending work, so you don't interrupt an agent mid-task (state "working").
+- Use \`gideon notify "<one line>"\` when you finish something the user is waiting for or need a decision.
+- Prefer \`gideon split\` or \`gideon spawn <agent> --team <team>\` for parallel helpers instead of hidden background processes, so the user can see them.
 - Never send destructive commands to another console without the user's explicit request.
 `;
 $("#skillBtn").onclick = async () => {
   const home = await invoke<string>("home_dir");
-  const path = `${home}/.claude/skills/paddock/SKILL.md`;
-  if (!(await ask(`Write the Paddock skill to ${path}?\n\nClaude Code will then know how to use the paddock command in any console.`, { kind: "info" }))) return;
+  const path = `${home}/.claude/skills/gideon/SKILL.md`;
+  if (!(await ask(`Write the Gideon skill to ${path}?\n\nClaude Code will then know how to use the gideon command in any console.`, { kind: "info" }))) return;
   await invoke("write_file", { path, text: SKILL_MD });
   message("Installed. New Claude Code sessions will pick it up.", { kind: "info" });
 };
@@ -3010,7 +3010,7 @@ function renderInspector() {
   if (link) {
     html = `<h3>Connection</h3><p class="hint">${esc(nodeOf(link.from)?.title ?? "")} → ${esc(nodeOf(link.to)?.title ?? "")}</p>
       <label>Type <select name="linkType">${["context", "handoff", "dependency", "workflow", "notes"].map((t) => `<option ${t === link.type ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-      <p class="hint">context: the agents can read and message each other (paddock peers / send). handoff: the Handoff action targets it. notes: the agent writes to it with paddock note. dependency / workflow: drawn for planning only.</p>
+      <p class="hint">context: the agents can read and message each other (gideon peers / send). handoff: the Handoff action targets it. notes: the agent writes to it with gideon note. dependency / workflow: drawn for planning only.</p>
       <button class="danger" data-act="unlink">${ic("x")} Remove connection</button>`;
   } else if (ns.length > 1) {
     html = `<h3>${ns.length} selected</h3><button data-act="tidySel">${ic("maximize")} Tidy into a grid</button><button data-act="tplSel">${ic("plus")} Save as a template</button>
@@ -3160,7 +3160,7 @@ async function landFloor(b: Board) {
   const dirty = (await gitIn(b.root, ["status", "--porcelain"])).stdout.trim();
   if (dirty) return message(`The floor has uncommitted changes. Commit them on ${b.floor.branch} first:\n\n${dirty.slice(0, 600)}`, { kind: "warning" });
   if (!(await ask(`Merge ${b.floor.branch} into your current branch in ${b.cwd}?`, { kind: "info", okLabel: "Merge" }))) return;
-  const m = await gitIn(b.cwd, ["-c", "user.name=Paddock", "-c", "user.email=paddock@localhost", "merge", "--no-ff", "--no-edit", b.floor.branch]);
+  const m = await gitIn(b.cwd, ["-c", "user.name=Gideon", "-c", "user.email=gideon@localhost", "merge", "--no-ff", "--no-edit", b.floor.branch]);
   if (m.code) { await gitIn(b.cwd, ["merge", "--abort"]); return message(`The merge failed and was undone; your branch is unchanged.\n\n${(m.stderr || m.stdout).slice(0, 800)}`, { kind: "error" }); }
   logEvent(`Landed ${b.floor.branch}`);
   await closeFloor(b, false);
@@ -3204,7 +3204,7 @@ async function agentSetup() {
   const dlg = document.createElement("dialog");
   dlg.id = "setupDlg";
   dlg.innerHTML = `<div class="insHead"><b>AI agent setup</b><span class="grow"></span><button data-close>${ic("x")}</button></div>
-    <p class="hint">Checked just now with where.exe on your PATH. Sign-in stays inside each CLI; Paddock never sees your credentials.</p>
+    <p class="hint">Checked just now with where.exe on your PATH. Sign-in stays inside each CLI; Gideon never sees your credentials.</p>
     <div class="setupList">${AGENTS.filter((a) => a.command).map((a) => {
       const ok = got.has(a.command.split(" ")[0]);
       return `<div class="setupRow"><b>${esc(a.name)}</b><span class="mdSt ${ok ? "idle" : "stopped"}">${ok ? "installed" : "not found"}</span>
@@ -3328,7 +3328,7 @@ document.addEventListener("keydown", (e) => {
     if (raw) state = JSON.parse(raw);
   } catch (e) {
     canSave = false;
-    message(`Your saved boards (boards.json in the app data folder) could not be read, so Paddock will not save ` +
+    message(`Your saved boards (boards.json in the app data folder) could not be read, so Gideon will not save ` +
       `changes this session to avoid overwriting them.\n\n${e}`, { kind: "error" });
   }
   // Loops never restart by themselves after a relaunch.
@@ -3341,7 +3341,7 @@ document.addEventListener("keydown", (e) => {
   if (state.ui?.activity) toggleActivity(true);
   if (state.ui?.inspector) showInspector(true);
   renderAgentMenu();
-  // Paddock always opens on Home, with every project as a card; the last project is one click away.
+  // Gideon always opens on Home, with every project as a card; the last project is one click away.
   goHome();
   if (state.ui?.sidebar !== false) toggleSidebar(true); // the project list is visible unless you closed it
   updatePorts();

@@ -19,6 +19,10 @@ export const nvidiaModels = () => nvEnabled;
 /** Tell the app a third-party model is being called (main.ts shows it in the notification bell). */
 const announce = (model: string) => window.dispatchEvent(new CustomEvent("gideon:model-call", { detail: model }));
 
+/** Is Ollama up with this model pulled? /api/show answers without loading the model. */
+export const ollamaHas = (model: string) =>
+  invoke<string>("http_post_json", { url: "http://localhost:11434/api/show", key: "", body: JSON.stringify({ model }), timeoutSecs: 5 }).then(() => true, () => false);
+
 /** One prompt to a local Ollama model (no tools: everything it needs is in the prompt). */
 export async function ollama(model: string, prompt: string) {
   announce(`local:${model}`);

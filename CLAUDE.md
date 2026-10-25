@@ -1,11 +1,11 @@
 > Status: APPROVED by the user on 2026-10-24 ("everything is allowed").
 
-# Gideon (formerly Paddock) — project instructions
+# Gideon — project instructions
 
 Global rules (the Foundation) live in `~/.claude/CLAUDE.md`; they apply here and are not copied. This file adds Gideon-specific rules only.
 
 ## Purpose
-Renamed from Paddock on 2026-10-25. The app identifier stays `com.paddock.app`, so app data is still in `%APPDATA%\com.paddock.app` and backups in `~/.paddock`; the console command is `gideon`, with `paddock` kept as an alias.
+Gideon is its own project. The only Paddock dependency left is technical: the app identifier stays `com.paddock.app`, so app data is still in `%APPDATA%\com.paddock.app` and backups in `~/.paddock`; the console command is `gideon`, with `paddock` kept as an alias.
 
 Gideon is a Windows desktop canvas of real terminals and AI agents per project, with an always-on Mission orchestrator (GIDEON) that delegates to sub-agents on the cheapest model that fits. See `README.md`, `HANDOFF.md`, `docs/gideon-fit.md`.
 
@@ -33,6 +33,7 @@ Tauri 2 (Rust core, portable-pty/ConPTY), xterm.js, vanilla TypeScript + Vite. N
 
 ## Models and agents
 The orchestrator runs on `claude-opus-5-5`. Team, roster mapping, and NVIDIA/Ollama routing are in `AGENTS.md`. Text-only work goes through `paddock llm light|general|strong`; NVIDIA models have no file or tool access.
+The operating spec is Master Orchestration v2.0 (17 agents, approved 2026-10-25): reconciliation, gaps and plan in `docs/master-orchestration-v2.md`. GIDEON is the only orchestrator; agents report to GIDEON; only the user approves new skills.
 
 ## Knowledge
 - Obsidian vault: `C:\Users\m.ahmed\Documents\Obsidian Vault`, notes under `Gideon/`. Direct file writes only (no plugin/API).

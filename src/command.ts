@@ -3,7 +3,7 @@ import { esc, uid, type AgileCard, type Saved, type Settings } from "./types";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, parseOutcomes, parseWork, fmtAge, shortModel, toolSummary, type Card, type ExecState, type Input, type OutcomeIn, type WorkIn } from "./agile";
 import { ROSTER } from "./mission";
-import { nvidiaReady } from "./router";
+import { nvidiaReady, ollamaHas } from "./router";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
 // every value shown comes from that state, and anything not known is said plainly ("Not checked", "Unknown", ...).
@@ -70,7 +70,7 @@ const pill = (s: Task["status"]) => `<span class="gdPill ${{ Running: "run", "Wa
 
 export function mountCommand(ctx: CommandCtx): CommandApi {
   const root = document.getElementById("gideon")!;
-  let page: Page = "overview", draft = "", nvKey: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
+  let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
   const dismissed = new Set<string>();
   let outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false;
   const cardsStore = () => (ctx.state().agile ??= { cards: [] }).cards;
@@ -189,6 +189,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   async function poll() {
     polled = Date.now();
     nvKey = await nvidiaReady();
+    const local = routes().Ollama?.tiers ?? [];
+    olOk = local.length ? (await Promise.all(local.map((t) => ollamaHas(t.id)))).every(Boolean) : undefined;
     claudeFound = (await ctx.detectAgents().catch(() => undefined))?.has("claude");
     const vault = String(ctx.settings().vaultPath ?? "").trim();
     if (page === "knowledge" && vault) {
@@ -230,7 +232,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   function models() {
     const r = routes(), rows = Object.entries(r).map(([p, v]) => {
-      const avail = p === "Claude" ? (claudeFound === undefined ? "Not checked" : claudeFound ? "CLI found" : "Not found") : p === "NVIDIA" ? (nvKey === undefined ? "Not checked" : nvKey ? "Key set, not tested" : "No key") : "Not checked";
+      const avail = p === "Claude" ? (claudeFound === undefined ? "Not checked" : claudeFound ? "CLI found" : "Not found") : p === "NVIDIA" ? (nvKey === undefined ? "Not checked" : nvKey ? "Key set, not tested" : "No key") : p === "Ollama" ? (olOk === undefined ? "Not checked" : olOk ? "Running, model installed" : "Not found") : "Not checked";
       const cost = p === "NVIDIA" ? "free endpoint, limits not published" : p === "Claude" ? "your Claude plan" : "Cost unknown";
       const use = v.tiers.length ? v.tiers.map((t) => `<span title="${esc(t.id)}">${esc(t.tier)} · ${esc(shortModel(t.id))}</span>`).join("") : "Not routed";
       return `<div class="gdTr gdModels"><span class="gdCell"><b>${p}</b></span><span class="gdPill ${avail === "Not found" || avail === "No key" ? "bad" : avail.startsWith("Not checked") ? "dim" : "ok"}">${avail}</span><span class="mut gdUse">${use}</span><span class="mut">${cost}</span></div>`;

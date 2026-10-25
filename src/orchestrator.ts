@@ -20,7 +20,7 @@ interface Run { id: string; repo: string; base: string; isolated: boolean; worke
 interface OrchData {
   task: string; masterModel: string; parallel: number; permission: string;
   phase: "idle" | "planning" | "planned" | "running" | "review";
-  trust?: boolean; // the user agreed that Paddock may answer Claude Code's folder-trust prompt in this project's worktrees
+  trust?: boolean; // the user agreed that Gideon may answer Claude Code's folder-trust prompt in this project's worktrees
   plan?: Plan; run?: Run; log: { at: number; text: string }[];
   compare?: boolean; // every worker does the same task; you keep the best one
 }
@@ -135,13 +135,13 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
   const shell = (cmd: string, cwd: string) => invoke<CmdOut>("run_cmd", isWin
     ? { cwd, program: "powershell.exe", args: ["-NoProfile", "-Command", cmd], stdin: null }
     : { cwd, program: "sh", args: ["-lc", cmd], stdin: null }).catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
-  // Commits Paddock makes itself (leftover work, merges) need a git identity; a fresh machine may have none.
+  // Commits Gideon makes itself (leftover work, merges) need a git identity; a fresh machine may have none.
   let ident: string[] | null = null;
   async function identity() {
     if (ident) return ident;
     const e = await git(["config", "user.email"]);
-    ident = e.code || !e.stdout.trim() ? ["-c", "user.name=Paddock", "-c", "user.email=paddock@localhost"] : [];
-    if (ident.length) log('Git has no user name/email on this machine, so Paddock commits as "Paddock <paddock@localhost>". Set yours with: git config --global user.name "…" and user.email "…".');
+    ident = e.code || !e.stdout.trim() ? ["-c", "user.name=Gideon", "-c", "user.email=gideon@localhost"] : [];
+    if (ident.length) log('Git has no user name/email on this machine, so Gideon commits as "Gideon <gideon@localhost>". Set yours with: git config --global user.name "…" and user.email "…".');
     return ident;
   }
   const tail = (r: CmdOut, k = 40) => (r.stdout + "\n" + r.stderr).trim().split("\n").slice(-k).join("\n");
@@ -248,7 +248,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
     render();
     let cwd = run.repo;
     if (run.isolated) {
-      r.branch ??= `paddock/${run.id}/${w.id}`;
+      r.branch ??= `gideon/${run.id}/${w.id}`;
       r.path ??= `${run.repo}/.paddock/worktrees/${run.id}-${w.id}`;
       if (!(await invoke<string>("read_text", { path: `${r.path}/.git` }).catch(() => ""))) {
         const add = await git(["worktree", "add", "-b", r.branch, r.path, run.base]);
@@ -269,7 +269,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
     const promptFile = `${dir}/${w.id}.md`;
     const verify = w.verify || "";
     await invoke("write_file", { path: promptFile, text: [
-      `You are worker "${w.id}" (${w.kind}) in a Paddock orchestration run${run.isolated ? `, working in your own git worktree on branch ${r.branch}` : ""}.`,
+      `You are worker "${w.id}" (${w.kind}) in a Gideon orchestration run${run.isolated ? `, working in your own git worktree on branch ${r.branch}` : ""}.`,
       "Other workers handle other parts of the job; stay within your task.",
       "When your task is complete:",
       verify ? `1. Make sure this passes in your working directory (install dependencies first if needed): ${verify}` : "1. Check your work as well as you can.",
@@ -417,7 +417,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
       const st = await git(["status", "--porcelain"], cwd);
       if (st.stdout.trim()) {
         await git(["add", "-A"], cwd);
-        await git([...(await identity()), "commit", "-m", `${w.title} (paddock ${w.id})`], cwd);
+        await git([...(await identity()), "commit", "-m", `${w.title} (gideon ${w.id})`], cwd);
       }
     }
     if (w.verify) {

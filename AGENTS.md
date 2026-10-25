@@ -1,13 +1,13 @@
 > Status: APPROVED by the user on 2026-10-24 ("everything is allowed").
 
-# GIDEON team — agents for Paddock
+# GIDEON team — agents for Gideon
 
-Honest note: these names are documentation. Paddock does not enforce them technically; they map onto the real roster in `src/mission.ts` (ROSTER) and the `paddock` CLI. GIDEON runs on `claude-opus-5-5` (user decision; verified working on Claude Code 2.1.310).
+Honest note: these names are documentation. Gideon does not enforce them technically; they map onto the real roster in `src/mission.ts` (ROSTER) and the `gideon` CLI (alias `paddock`). GIDEON runs on `claude-opus-5-5` (user decision; verified working on Claude Code 2.1.310).
 
 ## Invocation mechanisms (verified 2026-10-24)
 - Built-in sub-agents (`--agents`): Explore (haiku), quick-edit (haiku), coder (sonnet), tester (haiku), reviewer (sonnet, read-only), architect (opus).
 - Visible worker consoles: `paddock worker <agent> --model M "<brief>"`.
-- Free text-only models: `paddock llm light|general|strong "<prompt>"` (in Paddock) or `node ~/.claude/bin/nv.mjs light|general|strong <file>` (from Claude Code). light = `nvidia/nemotron-3.5-bolt-e4b`, general = `minimaxai/minimax-m3.1-flash`, strong = `nvidia/nemotron-3.5-lightning-30b-a3b`; fallback `local:qwen3.5:0.8b`. All three PASS the 2026-10-24 matrix (text, classify, JSON, tool calls; `docs/gideon-directive-assessment.md` §5) and returned `served=` equal to the requested id. Options only: super-vl (served id is `private/nvidia/nemotron-3.5-super-120b-a12b`, LIMITED), gpt-oss-20b (7-13 s, LIMITED). FAIL, not used: deepseek-v4.1-flash, z-ai/glm-5.3-flash (60 s timeouts). Free-tier terms: UNVERIFIED (no official page found; no billing seen). Reasoning is off by default in `nv.mjs` and `src/router.ts` (`chat_template_kwargs.enable_thinking=false`; `NV_THINK=1` turns it on in nv.mjs); with reasoning on, all three models returned empty answers on a real code review. NVIDIA models are not Claude sub-agents: no files, no tools inside Paddock. Never send secrets.
+- Free text-only models: `paddock llm light|general|strong "<prompt>"` (in Gideon) or `node ~/.claude/bin/nv.mjs light|general|strong <file>` (from Claude Code). light = `nvidia/nemotron-3.5-bolt-e4b`, general = `minimaxai/minimax-m3.1-flash`, strong = `nvidia/nemotron-3.5-lightning-30b-a3b`; fallback `local:qwen3.5:0.8b`. All three PASS the 2026-10-24 matrix (text, classify, JSON, tool calls; `docs/gideon-directive-assessment.md` §5) and returned `served=` equal to the requested id. Options only: super-vl (served id is `private/nvidia/nemotron-3.5-super-120b-a12b`, LIMITED), gpt-oss-20b (7-13 s, LIMITED). FAIL, not used: deepseek-v4.1-flash, z-ai/glm-5.3-flash (60 s timeouts). Free-tier terms: UNVERIFIED (no official page found; no billing seen). Reasoning is off by default in `nv.mjs` and `src/router.ts` (`chat_template_kwargs.enable_thinking=false`; `NV_THINK=1` turns it on in nv.mjs); with reasoning on, all three models returned empty answers on a real code review. NVIDIA models are not Claude sub-agents: no files, no tools inside Gideon. Never send secrets.
 - Local Ollama 0.40.11 (checked 2026-10-24; RTX A1000 4 GB, all on GPU): qwen3.5:0.8b PASS (text, classify, JSON, tool call; 0.1-1 s warm), gemma3:1b LIMITED (no tool support), deepseek-r1:1.5b LIMITED (no tool call, 1.7-2.2 s). The earlier list (qwen3.8:27b, gemma4, qwen3.5:2b) is no longer installed. Router sends `think:false`, num_ctx 16384. Claude Code over Ollama (`ollama launch claude`) is not used: its ~60k-token prompt does not fit these models.
 
 ## Report format (every agent)
@@ -19,7 +19,7 @@ First word is one status: VERIFIED (checked, with evidence) / PARTIALLY VERIFIED
 - Role: plans, delegates, reviews, reports. Personality: calm, decisive, terse.
 - Bias: doing work itself or over-delegating. Countermeasure: one line `→ agent/model: why` before each call.
 - Responsibilities: split tasks, pick the cheapest model, flag if a task will not fit the 4 h session.
-- Habits (from the Ruflo review, 2026-10-24, in the contract in `src/mission.ts`): Tier 0, a mechanical step that an existing command already does goes to `coder` on haiku with only that command, no hand edits; before planning, Explore reads `.paddock/patterns.md` for matching past work; after a verified task, quick-edit appends a 3-line pattern entry there (no secrets). Paddock mirrors the file to the vault as `Gideon/Patterns.md` with each run log.
+- Habits (from the Ruflo review, 2026-10-24, in the contract in `src/mission.ts`): Tier 0, a mechanical step that an existing command already does goes to `coder` on haiku with only that command, no hand edits; before planning, Explore reads `.paddock/patterns.md` for matching past work; after a verified task, quick-edit appends a 3-line pattern entry there (no secrets). Gideon mirrors the file to the vault as `Gideon/Patterns.md` with each run log.
 - Boundaries: does not edit code itself; never merges without the user.
 - Tools: Agent, `Bash(paddock:*)` plus read-only checks (`npx tsc`, `npm test`, `npm run build`, `git diff/status/log`) without a prompt. Model: claude-opus-5-5 (Mission node).
 
@@ -129,7 +129,7 @@ First word is one status: VERIFIED (checked, with evidence) / PARTIALLY VERIFIED
 ## Source: Department of Internal Arguments
 Role rules adapted from DoIA v0.3.1 (Apache-2.0, see `docs/third-party/NOTICE-doia-safo.md`). `ROSTER` in `src/mission.ts` is the single runtime source; DoIA's generated agents are NOT installed.
 
-| DoIA role | Paddock |
+| DoIA role | Gideon |
 |---|---|
 | implementer | FORGE / `coder` |
 | reviewer | SENTINEL / `reviewer` |

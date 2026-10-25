@@ -129,7 +129,7 @@ ${d.request.trim()}`);
     const dir = await host.appDir(`pipelines/${run.id}`);
     const contract = `${dir}/builder.md`;
     await invoke("write_file", { path: contract, text: [
-      "You are the builder in a Paddock review pipeline, working in your own git worktree.",
+      "You are the builder in a Gideon review pipeline, working in your own git worktree.",
       "Implement the spec you are given. Keep the change as small as the spec allows; match the codebase's style.",
       "Run the project's relevant tests or build. Commit all your changes with a clear message (never push, never touch other branches).",
       "End your final message with a line that is exactly @@DONE, then 2-4 sentences: what changed and the test result.",
@@ -270,7 +270,7 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
 
   async function merge() {
     const run = r()!;
-    const id = ["-c", "user.name=Paddock", "-c", "user.email=paddock@localhost"];
+    const id = ["-c", "user.name=Gideon", "-c", "user.email=gideon@localhost"];
     const m = await host.git([...id, "merge", "--no-ff", "--no-edit", run.branch], run.repo);
     if (m.code) {
       await host.git(["merge", "--abort"], run.repo);

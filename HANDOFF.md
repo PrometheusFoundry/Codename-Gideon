@@ -6,6 +6,13 @@
 > Supersedes: the 2026-10-23 handoff (written at 0.9.3).
 > Vault summary: C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md
 
+## Latest: renamed Paddock to Gideon (2026-10-25, rename thread)
+
+- productName, window title, UI text, Cargo/npm package names, console command (`gideon`, alias `paddock`) and docs now say Gideon. Version 0.9.13. Plan: `docs/rename-gideon-plan.md`.
+- Kept on purpose: identifier `com.paddock.app` (app data and WebView2 storage), `~/.paddock` backups, per-project `.paddock/` folders, env vars `PADDOCK_API` / `PADDOCK_CONSOLE_ID`.
+- First Gideon install lands in `%LOCALAPPDATA%\Gideon\gideon.exe` beside the old `%LOCALAPPDATA%\Paddock`. Uninstall the old Paddock only after the board check, without deleting app data. `docs/gideon-ui/build-install.sh` is updated for the new names.
+- Older entries below keep the Paddock name as it was at the time.
+
 ## Latest: master orchestration directive, phases 1-4 (2026-10-24, PC thread)
 
 - **Assessment:** `docs/gideon-directive-assessment.md` (Section 15 deliverables, NVIDIA matrix, plan, decisions). Rerun the matrix with `node docs/nvmatrix.mjs <model ids>`.
@@ -137,7 +144,7 @@ The GIDEON team roster (ATLAS, FORGE, ORACLE, SHERLOCK, SENTINEL, AEGIS, SCRIBE,
 - `python3` is a Store stub. Use Node for CLI output.
 - Machine RAM is often at 98%. Ask the user to close AutoCAD LT or Brave before builds if free commit is under ~3 GB. Check it first with `(Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory`. About 3 GB free is enough.
 - PowerShell calls often hang past 120 s under memory pressure. Prefer Bash for installs and launches.
-- Launch the app with `(WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333 "$LOCALAPPDATA/Paddock/paddock.exe" >/dev/null 2>&1 &)`.
+- Launch the app with `(WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333 "$LOCALAPPDATA/Gideon/gideon.exe" >/dev/null 2>&1 &)`.
 
 ## Install wipes data (lesson, keep)
 

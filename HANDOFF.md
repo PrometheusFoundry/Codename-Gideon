@@ -43,7 +43,8 @@
 - **Next:**
   1. Build and install the prompt fixes, then rerun a pipe-test task and check it hits no permission prompts.
   2. Fix the two Mission defects, and stop the TKNL OS stray mission.
-  3. A private GitHub repo, then the first commit, then a decision on SAFO's read-only `audit`.
+  3. A private GitHub repo, then the first commit.
+- **SAFO audit DROPPED (2026-10-25):** safo 0.1.2 installs but crashes on import on native Windows (`fcntl`, then `os.O_DIRECTORY` in `safo/trust.py`); not patched, and the user chose no WSL. SAFO stays ideas only; the board YAML was never validated. Details in `docs/integrations/safo-doia-status.md`.
 
 ## Objective
 

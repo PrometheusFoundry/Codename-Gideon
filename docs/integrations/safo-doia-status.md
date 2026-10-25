@@ -23,7 +23,7 @@ Plan and assessment: `docs/integrations/safo-doia-assessment.md`. The first stat
 - **Usage meters:** SAFO's meters are left out. They duplicate the Rust `claude_usage`/`codex_usage` commands.
 - **Board modes:** SAFO's `bootstrap`, `reconcile` and `sync` are left out. They mutate GitHub by default (only `--dry-run` stops them).
 - **Hook installer:** `safo hooks install` is left out because it rewrites `~/.claude/settings.json`. The guard rules were ported into Paddock's own hook path, which touches only per-console settings.
-- **Board audit (DEFERRED):** SAFO's GitHub Projects audit (`safo audit`, read-only) and `route --json` need a GitHub remote, a Python 3.11 install on the PC (`python3` is a Store stub today) and `gh auth refresh -s project`. The user plans a private GitHub repo.
+- **Board audit (DROPPED 2026-10-25):** SAFO does not run on native Windows. See "2026-10-25: SAFO audit dropped" below.
 - **Block mode (DEFERRED):** Block mode for the dispatch check needs a synchronous Rust hook reply, because the hook server answers 204 at once today. It stays off until Stage C data shows warn mode is accurate.
 - **AEGIS skill drafts (NOT DONE):** the threat-model and untrusted-input skill drafts would live in `~/.claude/skill-proposals/`, which is outside the folder this session can reach.
 - **Packs:** DoIA packs `linux-platform`, `rf-emcomm` and `gha-security-dast` are left out. The last one returns once CI exists.
@@ -112,5 +112,12 @@ Full record: `docs/integrations/stage-c-2026-10-24.md`. Runs 1 and 2 were blocke
 1. **PC:** build and install the prompt fixes (`npx tauri build`, then the install safety order in CLAUDE.md), then rerun a Stage C task and confirm there are no permission prompts.
 2. **Paddock defects:** relaunch Claude, or refuse delivery, when a restored console has no live process. Auto-stop a mission whose orchestrator is gone. Stop the TKNL OS stray mission.
 3. **Cross-family CRITIC:** rerun with a larger token budget, or keep reasoning off and give it a narrower prompt.
-4. **Once the private GitHub repo exists:** make the first commit, attach the repo, then decide on SAFO's read-only `audit` and a Python 3.11 install.
+4. **Once the private GitHub repo exists:** make the first commit and attach the repo. SAFO's read-only `audit`: DROPPED (2026-10-25, see below).
 5. **AEGIS skills:** draft them in `~/.claude/skill-proposals/`. This needs that folder to be reachable.
+
+## 2026-10-25: SAFO audit dropped
+
+- safo 0.1.2 and PyYAML 6.0.3 install into `~/.venvs/safo` (pinned commit `5ae9943199a3b13cf250a90ffcfba8dd34743ace`, `--require-hashes`; PyYAML built from source on Python 3.15). SAFO then crashes on import on native Windows: `fcntl` is missing (`safo/guardlog.py`). With a temporary `fcntl` stub it fails next on `os.O_DIRECTORY` in `safo/trust.py`, its POSIX-only secure file read.
+- Not patched: patching security code would void the review.
+- The user decided not to use WSL. SAFO stays a source of ideas only; the outcomes log and the dispatch check already cover what Gideon took from it.
+- The board YAML draft (`~/.config/safo/gideon-board.yaml`) was never validated, and `safo audit` was NOT RUN. `~/.venvs/safo` and `~/src/safo` are left in place for the user to remove.

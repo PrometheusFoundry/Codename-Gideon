@@ -79,16 +79,17 @@ function systemVoice(text: string, lang: string) {
   speechSynthesis.speak(u);
 }
 
-export async function speak(text: string) {
+export async function speak(text: string, voice = "af_heart") {
   if (!text) return;
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   playing?.pause();
   if (french(text)) return systemVoice(text, "fr");
+  if (voice === "system") return systemVoice(text, "en");
   const ready = ttsReady;
   const t = loadTts();
   if (!ready) return systemVoice(text, "en"); // first time: the neural voice is still downloading
   try {
-    const audio = await (await t).generate(text, { voice: "af_heart" });
+    const audio = await (await t).generate(text, { voice });
     playing = new Audio(URL.createObjectURL(audio.toBlob()));
     playing.onended = () => URL.revokeObjectURL(playing!.src);
     await playing.play();
@@ -137,3 +138,14 @@ Respond with only this JSON and nothing else: {"reply": "...", "actions": [...]}
 
 /** Start downloading the neural voice early (e.g. when you press the mic). */
 export const warmVoice = () => { loadTts().catch(() => {}); };
+
+// ---------- brain dump ----------
+/** Turns a spoken ramble into a Markdown note: summary, tasks as checkboxes, ideas, open questions. */
+export async function brainDump(said: string, cli: string, cwd: string) {
+  const prompt = `Below is a transcript of someone thinking out loud. Turn it into a tidy Markdown note.
+Sections, skipping any that would be empty: "## Summary" (2-3 sentences), "## Tasks" (one "- [ ] " line per concrete action, verb first),
+"## Ideas", "## Questions". Keep their wording and meaning; do not invent anything. Reply with only the Markdown.
+Transcript: ${JSON.stringify(said)}`;
+  const md = (await runCli(cwd, cli, prompt)).trim();
+  return { md, tasks: (md.match(/^- \[ \]/gm) ?? []).length };
+}

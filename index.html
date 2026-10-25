@@ -179,6 +179,12 @@
           <legend>Voice</legend>
           <label>Speech model (Hugging Face id, runs on this computer) <input name="voiceModel" /></label>
           <label class="check"><input type="checkbox" name="voice" /> Voice control (push-to-talk with Space and the mic button)</label>
+          <label>Spoken voice <select name="ttsVoice">
+            <option value="af_heart">Heart (US, female)</option><option value="af_bella">Bella (US, female)</option><option value="af_nicole">Nicole (US, female)</option>
+            <option value="am_michael">Michael (US, male)</option><option value="am_fenrir">Fenrir (US, male)</option>
+            <option value="bf_emma">Emma (UK, female)</option><option value="bm_george">George (UK, male)</option><option value="bm_lewis">Lewis (UK, male)</option>
+            <option value="system">Windows system voice</option></select></label>
+          <label>CLI for brain dumps (say "brain dump …", or Ctrl+Shift+K) <input name="dumpCli" placeholder="claude -p --model claude-haiku-5-5" /></label>
           <label class="check"><input type="checkbox" name="speak" /> Answer voice commands out loud</label>
           <label class="check"><input type="checkbox" name="announce" /> Announce finished missions, questions and failures out loud</label>
         </fieldset>

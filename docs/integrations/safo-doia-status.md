@@ -25,7 +25,7 @@ Plan and assessment: `docs/integrations/safo-doia-assessment.md`. The first stat
 - **Hook installer:** `safo hooks install` is left out because it rewrites `~/.claude/settings.json`. The guard rules were ported into Paddock's own hook path, which touches only per-console settings.
 - **Board audit (DROPPED 2026-10-25):** SAFO does not run on native Windows. See "2026-10-25: SAFO audit dropped" below.
 - **Block mode (DEFERRED):** Block mode for the dispatch check needs a synchronous Rust hook reply, because the hook server answers 204 at once today. It stays off until Stage C data shows warn mode is accurate.
-- **AEGIS skill drafts (NOT DONE):** the threat-model and untrusted-input skill drafts would live in `~/.claude/skill-proposals/`, which is outside the folder this session can reach.
+- **AEGIS skills (INSTALLED 2026-10-25):** `aegis-threat-model` and `aegis-untrusted-input`, approved by the user ("APPROVE AEGIS") and moved from `~/.claude/skill-proposals/` to `~/.claude/skills/`.
 - **Packs:** DoIA packs `linux-platform`, `rf-emcomm` and `gha-security-dast` are left out. The last one returns once CI exists.
 
 ## Verification record (cloud copy of Paddock, Linux, Node 22.22.0)
@@ -113,7 +113,7 @@ Full record: `docs/integrations/stage-c-2026-10-24.md`. Runs 1 and 2 were blocke
 2. **Paddock defects:** relaunch Claude, or refuse delivery, when a restored console has no live process. Auto-stop a mission whose orchestrator is gone. Stop the TKNL OS stray mission.
 3. **Cross-family CRITIC:** rerun with a larger token budget, or keep reasoning off and give it a narrower prompt.
 4. **Once the private GitHub repo exists:** make the first commit and attach the repo. SAFO's read-only `audit`: DROPPED (2026-10-25, see below).
-5. **AEGIS skills:** draft them in `~/.claude/skill-proposals/`. This needs that folder to be reachable.
+5. **AEGIS skills:** INSTALLED 2026-10-25 (see above).
 
 ## 2026-10-25: SAFO audit dropped
 

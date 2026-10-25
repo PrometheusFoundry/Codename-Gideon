@@ -1,0 +1,21 @@
+// The orchestrator's hard 4-hour session limit, by wall clock. Pure, so node tests can import it.
+export const HOUR_MS = 3600000;
+export const ASSESS_MS = 3 * HOUR_MS, HANDOFF_MS = 3.25 * HOUR_MS, MISSED_MS = 3.5 * HOUR_MS, STOP_MS = 3.75 * HOUR_MS;
+export type ClockAction = "none" | "assess" | "handoff" | "handoff-missed" | "stop";
+/** step: 0 nothing yet, 1 assess sent, 2 handoff sent, 3 handoff-missed told, 4 stopped. Messages go in only when the console is quiet; the stop never waits. */
+export function clockStep(nowMs: number, startedAtMs: number, step: number, quiet: boolean): { step: number; action: ClockAction } {
+  const t = nowMs - startedAtMs;
+  if (step < 4 && t >= STOP_MS) return { step: 4, action: "stop" };
+  if (step < 3 && t >= MISSED_MS) return step < 2 ? { step: 3, action: "handoff-missed" } : { step, action: "none" };
+  if (step < 2 && t >= HANDOFF_MS && quiet) return { step: 2, action: "handoff" };
+  if (step < 1 && t >= ASSESS_MS && t < HANDOFF_MS && quiet) return { step: 1, action: "assess" };
+  return { step, action: "none" };
+}
+/** True once the session has run its 4 hours (3h45 stop point), whatever the console is doing. */
+export const pastLimit = (nowMs: number, sessionAtMs: number) => nowMs - sessionAtMs >= STOP_MS;
+/** Saved missions from before the hard cap: give them a session start, and read the old step 3 ("stopped") as capped (new step 4). */
+export function migrateClock(c: { startedAt: number; sessionAt?: number; clock?: number; status: string; capped?: boolean }): { sessionAt: number; clock?: number; capped?: boolean } | undefined {
+  if (c.sessionAt !== undefined && !(c.clock === 3 && c.status === "stopped" && !c.capped)) return undefined;
+  const legacyStop = c.sessionAt === undefined && c.clock === 3 && c.status === "stopped";
+  return { sessionAt: c.sessionAt ?? c.startedAt, ...(legacyStop || (c.clock === 3 && c.status === "stopped") ? { clock: 4, capped: true } : {}) };
+}

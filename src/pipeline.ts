@@ -3,6 +3,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { type Node, el, esc } from "./types";
 import { reportAfter } from "./mission";
 import { appendOutcome } from "./outlog";
+import { mergeDecision } from "./approval";
 import { askExternal, isExternal, loadNvidiaModels, nvidiaModels } from "./router";
 import type { Settings } from "./types";
 
@@ -243,7 +244,9 @@ ${stat}${isLocal(model) ? `\n\n# Diff\n${diff.slice(0, 40000)}` : ""}`;
     try {
       const out = await ask1(d.models.approver, run.path, `You are the approver. All four reviews passed. Decide whether this change can merge to the main branch without a human.
 Say "human" if anything is risky, unclear, beyond the spec, or touches security-sensitive areas in a way a person should see.
-End with one line of JSON: {"verdict":"approve","issues":[]} or {"verdict":"human","issues":["reason"]}
+If you are not sure, answer "human": a wrong "human" costs one click, a wrong "approve" merges unreviewed work.
+End with one line of JSON: {"verdict":"approve","confidence":"high","issues":[]} or {"verdict":"human","confidence":"low","issues":["reason"]}
+confidence is optional: "high", "medium" or "low". "low" is never merged without a human.
 
 # Spec
 ${run.spec}
@@ -254,30 +257,40 @@ ${stat}
 # Reviews
 ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join("\n")}`);
       const j = lastJson(out);
-      run.approver = { verdict: j?.verdict === "approve" ? "approve" : "human", reasons: (j?.issues ?? (j ? [] : ["No verdict line."])).map(String) };
+      const dec = mergeDecision({ approver: j, reviews: Object.fromEntries(REVIEWS.map((k) => [k, last[k]?.verdict ?? "missing"])) }); // no tester/gate exit code is recorded by the pipeline, so none is checked
+      run.approver = { verdict: dec.action === "merge" ? "approve" : "human", reasons: dec.action === "merge" ? [] : dec.reasons };
     } catch (e) { run.approver = { verdict: "human", reasons: [`Approver failed: ${String(e).slice(0, 200)}`] }; }
     appendOutcome(run.repo, { kind: "approver", mission: run.id, role: "approver", model: d.models.approver, verdict: run.approver.verdict });
     if (run.approver.verdict === "approve") {
       run.stage = "approved";
       log("Approver: approve.");
-      if (d.autoMerge) await merge(); else host.notify("Pipeline approved", "Ready to merge to your main branch.");
+      outcome("approve", [], "gideon");
+      if (d.autoMerge) await merge("gideon"); else host.notify("Pipeline approved", "Ready to merge to your main branch.");
     } else {
       run.stage = "human";
+      outcome("human", run.approver.reasons, "gideon");
       log(`Approver: needs a human. ${run.approver.reasons.join(" ")}`);
       host.notify("Pipeline needs you", run.approver.reasons.join(" ").slice(0, 200) || "The approver wants a human review.");
     }
   }
 
-  async function merge() {
+  const outcome = (decision: string, reasons: string[], who: "gideon" | "user") => {
+    const run = r();
+    if (run) appendOutcome(run.repo, { kind: "approval", mission: run.id, role: "approver", model: d.models.approver, verdict: decision, reasons, who });
+  };
+
+  async function merge(who: "gideon" | "user" = "user") {
     const run = r()!;
     const id = ["-c", "user.name=Gideon", "-c", "user.email=gideon@localhost"];
     const m = await host.git([...id, "merge", "--no-ff", "--no-edit", run.branch], run.repo);
     if (m.code) {
       await host.git(["merge", "--abort"], run.repo);
       run.stage = "human";
+      outcome("human", ["merge failed and was undone"], who);
       return log(`Merge failed and was undone (your branch is unchanged): ${(m.stderr || m.stdout).slice(0, 300)}`);
     }
     run.stage = "merged";
+    outcome("merged", who === "gideon" ? ["approver approved, all reviews passed"] : ["merged by user"], who);
     await host.git(["worktree", "remove", "--force", run.path], run.repo);
     d.history.unshift({ at: Date.now(), request: d.request.trim(), outcome: `merged ${run.branch} after ${run.round + 1} round(s)` });
     d.history.splice(15);
@@ -288,6 +301,7 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
   async function discard() {
     const run = r();
     if (!run || !(await ask(`Discard this pipeline run? Its worktree and branch ${run.branch} are deleted.`, { kind: "warning" }))) return;
+    outcome("discarded", ["discarded by user"], "user");
     await host.git(["worktree", "remove", "--force", run.path], run.repo);
     await host.git(["branch", "-D", run.branch], run.repo);
     d.history.unshift({ at: Date.now(), request: d.request.trim(), outcome: "discarded" });
@@ -372,7 +386,7 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
       const b = (label: string, on: () => void, cls = "") => { const x = el("button", cls, label); x.onclick = on; acts.append(x); };
       if (run.builderId && host.exists(run.builderId)) b("Builder console", () => host.focus(run.builderId!));
       if (run.spec) b("Spec", () => host.showText("Spec", run.spec!));
-      if (["approved", "human"].includes(run.stage)) b("Merge to main", () => merge(), "primary");
+      if (["approved", "human"].includes(run.stage)) b("Merge to main", () => merge("user"), "primary");
       if (["human", "failed"].includes(run.stage) && run.builderId) b("Re-review", () => { run.stage = "reviewing"; review(); });
       if (["human", "failed"].includes(run.stage) && run.builderId) b("Send back to builder", () => { run.stage = "fixing"; run.pending = "A human asked for another pass: re-check the reviews' issues, fix what's left, commit, and end with @@DONE."; render(); });
       if (!["merged"].includes(run.stage)) b("Discard", () => discard());

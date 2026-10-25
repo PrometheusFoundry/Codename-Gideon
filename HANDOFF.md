@@ -6,6 +6,16 @@
 > Supersedes: the 2026-10-23 handoff (written at 0.9.3).
 > Vault summary: C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md
 
+## Latest: safety floor part 1 (2026-10-25, audit thread)
+
+- **Audit:** every master-plan workstream checked against the code. Backlog and decisions: project files `audit/gideon-master-audit-2026-10-25.md`. User decisions: Langflow and PipeVoice stay out; 2D state orb before any 3D avatar; the 4h cap is wall clock; pipeline auto-merge stays on, and the approver hands to the user when unsure.
+- **Session cap** (`src/sessionclock.ts`, `src/mission.ts`): wall clock from the session start (`sessionAt`), checked in every active state. Assess at 3h, handoff at 3h15 (quiet console only), warning at 3h30 if the handoff never went in, stop at 3h45 (ESC, `capped`). A capped session refuses sends; "New session (confirm)" asks the user and logs the restart in history. Old saved missions are migrated on mount. Still open: no PTY kill (MissionHost has none); pipeline and worker consoles have no cap.
+- **Merge gate** (`src/approval.ts`, `src/pipeline.ts`): merges only when the approver JSON parses, says approve, confidence is not low, and every final review passed. Otherwise it goes to the human stage with reasons. Every decision writes an `approval` row (approve, human, merged, discarded; who = gideon or user) to `.paddock/gideon-outcomes.jsonl`. No test exit code is recorded by the pipeline yet, so none is checked.
+- **Router** (`src/router.ts`): `classifyError`; no fallback on auth or bad-model errors; a Claude fallback is refused; full error text up to 400 chars.
+- **New:** `src/taskstate.ts` (12 canonical task states, transitions, mappings from the three existing enums, `findCycle`; not wired in yet). `SECURITY.md`, `TESTING.md`. CLAUDE.md lists `npm test` and `npm run check`. package.json version 0.9.16.
+- **Verified in a cloud copy merged with the voice and Qwen edits:** `npx tsc --noEmit` exit 0, `npm test` 78/78. An independent reviewer's findings are fixed. NOT RUN: vite build, tauri build, install, any runtime check of the clock or merge UI.
+- **Next:** B1 (CSP and command scoping) and B5 (planner key) from the audit, then budget (C2) and evidence-gated completion (C3).
+
 ## Latest: renamed Paddock to Gideon (2026-10-25, rename thread)
 
 - productName, window title, UI text, Cargo/npm package names, console command (`gideon`, alias `paddock`) and docs now say Gideon. Version 0.9.13. Plan: `docs/rename-gideon-plan.md`.

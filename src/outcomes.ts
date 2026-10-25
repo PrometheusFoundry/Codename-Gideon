@@ -22,8 +22,9 @@ export function checkDispatch(input: unknown, roster: Record<string, { model: st
   return { role, persona: Object.prototype.hasOwnProperty.call(PERSONA, role) ? PERSONA[role] : "GIDEON", model, warnings };
 }
 
-const KINDS = ["dispatch", "mission", "review", "approver"];
-const KEYS = ["kind", "mission", "persona", "role", "model", "verdict", "findings", "review_rounds", "gate_exit", "tokens", "warnings", "note"];
+const KINDS = ["dispatch", "mission", "review", "approver", "approval"];
+const APPROVAL_VERDICTS = ["approve", "human", "merged", "discarded"]; // kind "approval" only
+const KEYS = ["kind", "mission", "persona", "role", "model", "verdict", "findings", "review_rounds", "gate_exit", "who", "reasons", "tokens", "warnings", "note"];
 const SECRETS = [/nvapi-[A-Za-z0-9_-]{8,}/g, /sk-ant-[A-Za-z0-9_-]{8,}/g, /gh[pousr]_[A-Za-z0-9]{20,}/g, /github_pat_[A-Za-z0-9_]{20,}/g, /sk-[A-Za-z0-9_-]{16,}/g, /Bearer\s+[A-Za-z0-9._~+\/=-]{12,}/gi, /AKIA[0-9A-Z]{16}/g, /NVIDIA_API_KEY\s*[=:]\s*\S*/g];
 const clean = (s: string, max: number) => {
   s = s.replace(/[\x00-\x1f\x7f]/g, "").replace(/[^\x20-\x7e]/g, "");
@@ -56,9 +57,12 @@ export function buildRow(partial: unknown, now: Date = new Date()): { ok: true; 
     if (p.review_rounds !== undefined) { if (!nat(p.review_rounds)) return { ok: false, error: "bad review_rounds" }; row.review_rounds = p.review_rounds; }
     if (p.gate_exit !== undefined) { if (p.gate_exit !== null && !(typeof p.gate_exit === "number" && Number.isInteger(p.gate_exit))) return { ok: false, error: "bad gate_exit" }; row.gate_exit = p.gate_exit; }
     if (p.tokens !== undefined) { if (typeof p.tokens !== "number" || !Number.isFinite(p.tokens) || p.tokens < 0) return { ok: false, error: "bad tokens" }; row.tokens = p.tokens; }
-    if (p.warnings !== undefined) {
-      if (!Array.isArray(p.warnings) || p.warnings.some((w) => typeof w !== "string")) return { ok: false, error: "bad warnings" };
-      row.warnings = (p.warnings as string[]).map((w) => clean(w, 120));
+    if (p.kind === "approval" && (typeof p.verdict !== "string" || !APPROVAL_VERDICTS.includes(p.verdict))) return { ok: false, error: "bad approval verdict" };
+    if (p.who !== undefined) { if (p.who !== "gideon" && p.who !== "user") return { ok: false, error: "bad who" }; row.who = p.who; }
+    for (const k of ["warnings", "reasons"]) {
+      if (p[k] === undefined) continue;
+      if (!Array.isArray(p[k]) || (p[k] as unknown[]).some((w) => typeof w !== "string")) return { ok: false, error: `bad ${k}` };
+      row[k] = (p[k] as string[]).map((w) => clean(w, k === "reasons" ? 200 : 120));
     }
     return { ok: true, line: JSON.stringify(sorted(row)) };
   } catch (e) { return { ok: false, error: String(e) }; }

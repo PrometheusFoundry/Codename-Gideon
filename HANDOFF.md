@@ -11,11 +11,11 @@
 - **Assessment:** `docs/gideon-directive-assessment.md` (Section 15 deliverables, NVIDIA matrix, plan, decisions). Rerun the matrix with `node docs/nvmatrix.mjs <model ids>`.
 - **Done:** router defaults in `src/types.ts` and `~/.claude/bin/nv.mjs` are now bolt-e4b / minimax-m3.1-flash / lightning (`NV_MAX_TOKENS`, `NV_THINK=0` added to nv.mjs). `AGENTS.md` has SAFO, DISPATCH (router), TRANSCRIBER, SCOUT, MNEMOSYNE, KEEPER. `scripts/check.mjs` + `npm run check` + `tests/check.test.ts` (deterministic repo and vault checks). Vault: `Gideon/Projects.md`, `Gideon/Projects/Paddock/Overview.md`, `Gideon/Agent Registry.md`, links in Home, Model Routing, Decisions.
 - **Verified on the PC:** `npm test` 25/25, `npx tsc --noEmit` exit 0, each new tier answered via nv.mjs with `served=` equal to requested. `npm run check` exits 1 on one real item: fake key fixture in `docs/integrations/stage-ab.diff:408` (keep the diff out of the first commit).
-- **NOT RUN:** tauri build/install. The installed app keeps its saved router settings; change them in Settings → Model router.
+- **NOT RUN:** tauri build/install of these code changes. The installed app's saved router settings were switched to the new tiers on 2026-10-24 through its Settings dialog (CDP port 9333); boards backup `%USERPROFILE%\.paddock\boards-before-router-1903.json`, 5 boards before and after.
 - **Git:** private remote `ahmedibnmubeen-ops/Codename-Gideon`, branch `main`, first commit 8943b53 pushed 2026-10-24 (repo-local identity ahmedibnmubeen-ops). `docs/integrations/stage-ab.diff` is git-ignored (fake key fixtures).
-- **Backup:** `npm run backup` writes a verified `git bundle` of all history to `%USERPROFILE%\OneDrive\Backups\Codename-Gideon` (newest 8 kept); restore with `git clone <bundle>`. Restore tested 2026-10-24. Not scheduled: the auto-mode guard blocked `schtasks` twice, so the user runs the command below once.
+- **Backup:** `npm run backup` writes a verified `git bundle` of all history to `%USERPROFILE%\OneDrive\Backups\Codename-Gideon` (newest 8 kept); restore with `git clone <bundle>`. Restore tested 2026-10-24. Scheduled: Windows task "Codename-Gideon weekly backup", Sundays 12:00 (created 2026-10-24 on the user's request; a manual run wrote the bundle).
 - **Local models:** qwen3.5:0.8b (PASS) is the router fallback; gemma3:1b and deepseek-r1:1.5b pulled, LIMITED. Results: `docs/olmatrix.mjs`, assessment §13.
-- **Weekly backup (user runs once):** `schtasks /Create /TN "Codename-Gideon weekly backup" /SC WEEKLY /D SUN /ST 12:00 /TR "cmd /c cd /d C:\Users\m.ahmed\paddock && npm run backup"`
+- **Weekly backup task (already created; recreate with):** `schtasks /Create /TN "Codename-Gideon weekly backup" /SC WEEKLY /D SUN /ST 12:00 /TR "cmd /c cd /d C:\Users\m.ahmed\paddock && npm run backup"`
 - **NVIDIA reasoning off by default** in `src/router.ts` and nv.mjs; the strong-tier code review now returns an answer (was empty).
 - **SENTINEL review fixes:** check.mjs uses `git ls-files -z` (non-ASCII names were skipped), JSON errors no longer echo file contents, WARN for unscanned files; backup.mjs refuses a missing OneDrive and always bundles this repo.
 
@@ -24,7 +24,9 @@
 - **Done:** ported role rules from Department of Internal Arguments into `ROSTER` and `contract()` in `src/mission.ts`, `FOCUS.security` in `src/pipeline.ts`, and `AGENTS.md`. There is a new `reviewer` sub-agent, SENTINEL's review mode.
 - **Added:** the outcomes log `<repo>/.paddock/gideon-outcomes.jsonl` (`src/outcomes.ts`, `src/outlog.ts`) and a warn-only dispatch check (SAFO ideas, no SAFO code). Also `npm test` (node --test, no new deps) and `tests/outcomes.test.ts` (16 tests).
 - **Verified in a cloud copy:** `npm test` exit 0 (16/16), `npx tsc --noEmit` exit 0, `npm run build` exit 0. An independent reviewer found 1 blocking and 3 important issues; all are fixed with tests.
-- **NOT RUN:** tests on the PC, tauri build/install, a live mission or pipeline, the cross-family CRITIC.
+- **Stage C (PC, 2026-10-24):** run 3 on `pipe-test` was VERIFIED end to end. It wrote 3 dispatch rows and 1 mission row, 0 warnings, and the run log plus a vault copy. tester EXIT=0, reviewer pass, 219k tokens, 12 min. The cross-family CRITIC gave APPROVE (weak). Details: `docs/integrations/stage-c-2026-10-24.md`.
+- **Prompt fixes in source, not built:** no `cd` or chaining; no `bash -c` or `echo`, and no error means exit 0; reviewer edge-case checks go into tests.
+- **Defects open:** a restored console with no live Claude gets the task typed into cmd.exe; a Mission whose orchestrator died stays "working" until Stop plus a native confirmation. The TKNL OS stray mission is still "starting".
 - **Status, decisions and rollback:** `docs/integrations/safo-doia-status.md`. Assessment: `docs/integrations/safo-doia-assessment.md`. Backup of the pre-change files: `.paddock/backup-integration-2026-10-24/`.
 - **Do not re-investigate:**
   - SAFO board modes mutate GitHub by default.
@@ -32,8 +34,8 @@
   - DoIA's generated agents pin models and must not be installed next to `ROSTER`.
   - `ROSTER` strings must not contain `"` or `| & < > ^ %`, because they go through cmd.exe.
 - **Next:**
-  1. Run the gates and install on the PC.
-  2. Stage C: an end-to-end task on `pipe-test`, then read the outcomes log.
+  1. Build and install the prompt fixes, then rerun a pipe-test task and check it hits no permission prompts.
+  2. Fix the two Mission defects, and stop the TKNL OS stray mission.
   3. A private GitHub repo, then the first commit, then a decision on SAFO's read-only `audit`.
 
 ## Objective

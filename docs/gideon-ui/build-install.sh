@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Paddock 0.9.9 (GIDEON command center): safe build + install. Run from Git Bash on the PC.
+# Paddock 0.9.12 (GIDEON command center): safe build + install. Run from Git Bash on the PC.
 # Order follows CLAUDE.md "Install safety". Stops at the first failure.
 set -euo pipefail
 cd /c/Users/m.ahmed/paddock
@@ -18,7 +18,7 @@ echo "   boards before: $BEFORE  (backup: $BK/appdata-$STAMP)"
 
 echo "== 3/7 Type-check and tests"; npx tsc --noEmit; npm test
 echo "== 4/7 Build installer (takes a while)"; npx tauri build
-SETUP="src-tauri/target/release/bundle/nsis/Paddock_0.9.9_x64-setup.exe"; [ -f "$SETUP" ]
+SETUP="src-tauri/target/release/bundle/nsis/Paddock_0.9.12_x64-setup.exe"; [ -f "$SETUP" ]
 
 echo "== 5/7 Stop Paddock and install silently (MSYS_NO_PATHCONV is required, see HANDOFF)"
 taskkill //F //IM paddock.exe 2>/dev/null || true
@@ -32,4 +32,4 @@ echo "   boards after: $AFTER (before: $BEFORE)"
 echo "== 7/7 Replace the Desktop installer"
 rm -f "$U/Desktop/Paddock_"*"_x64-setup.exe"; cp "$SETUP" "$U/Desktop/"
 echo "DONE. Launching Paddock."
-("$(cygpath "$LOCALAPPDATA")/Paddock/paddock.exe" >/dev/null 2>&1 &)
+(WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333 "$(cygpath "$LOCALAPPDATA")/Paddock/paddock.exe" >/dev/null 2>&1 &)

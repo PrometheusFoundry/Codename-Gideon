@@ -917,3 +917,49 @@ body.ongideon #gideonBtn { border-color: var(--work); color: var(--work); }
 .gdForm textarea { resize: vertical; }
 .gdFormRow { display: grid; grid-template-columns: 1fr 1fr 64px; gap: 6px; }
 @media (max-width: 1100px) { .gdKan { overflow-x: auto; grid-template-columns: repeat(5, 260px); padding-bottom: 8px; } .gdSpCols { margin-left: 0; } }
+
+/* GIDEON agent and model visibility */
+.gdK { position: relative; padding-top: 12px; overflow: hidden; }
+.gdBar2 { position: absolute; left: 10px; top: 0; width: 34px; height: 3px; border-radius: 0 0 3px 3px; background: var(--dim); }
+.gdBar2.src-backlog { background: var(--info); } .gdBar2.src-mission { background: var(--work); } .gdBar2.src-worker { background: var(--ok); } .gdBar2.src-pipeline { background: var(--accent); } .gdBar2.src-log { background: var(--dim); }
+.gdAgentRow { display: flex; align-items: center; justify-content: flex-start; gap: 6px; width: 100%; padding: 3px 0; border: 0; border-radius: 6px; text-align: left; color: var(--ink-soft); font-size: 12px; background: transparent; }
+button.gdAgentRow:hover, button.gdExec:hover { background: var(--panel-3); }
+.gdAgentRow b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.gdAgentRow .gi { color: var(--work); }
+.gdOwner { font-size: 12px; color: var(--ink-soft); }
+.gdModel { font: 10.5px var(--mono); padding: 0 6px; border-radius: 4px; border: 1px solid var(--line-2); color: var(--muted); background: var(--term); white-space: nowrap; }
+.gdModel.dim { color: var(--dim); }
+.gdExec { display: flex; align-items: center; justify-content: flex-start; gap: 6px; width: 100%; padding: 3px 0; border: 0; border-radius: 6px; font-size: 11.5px; text-align: left; background: transparent; color: var(--muted); min-width: 0; }
+.gdExec .act { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gdExec time, .mono { font: 11px var(--mono); }
+.gdSt { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 500; }
+.gdSt.running { color: var(--work); } .gdSt.queued { color: var(--ink-soft); } .gdSt.waiting { color: var(--needs); } .gdSt.completed { color: var(--ok); } .gdSt.failed { color: var(--bad); } .gdSt.cancelled, .gdSt.exited { color: var(--muted); }
+.gdSt.running .gi { animation: gdPulse 1.6s ease-in-out infinite; }
+@keyframes gdPulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .gdSt.running .gi { animation: none; } }
+.gdProg { height: 4px; border-radius: 3px; background: var(--term); overflow: hidden; margin-top: 3px; }
+.gdProg i { display: block; height: 100%; background: var(--work); }
+.gdTabs { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+.gdTabs button { border: 0; border-radius: 0; padding: 4px 12px; color: var(--muted); font-size: 12.5px; }
+.gdTabs button.on { background: var(--panel-3); color: var(--ink); }
+.gdSummary { font-size: 12px; color: var(--ink-soft); padding: 4px 10px; border-radius: 999px; }
+.gdSummary .gi { color: var(--work); }
+.gdAg { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 150px minmax(0, 2fr) 70px minmax(0, 1fr); }
+.gdAgTable { overflow-x: auto; }
+.gdInsp { position: absolute; top: 0; right: 0; bottom: 0; width: min(390px, 100%); z-index: 3; overflow: auto; padding: 14px; background: var(--panel); border-left: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 6px; }
+.gdInsp[hidden] { display: none; }
+.gdInsp h4 { margin: 10px 0 2px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.gdIHead { display: flex; align-items: center; gap: 8px; } .gdIHead b { font-size: 15px; } .gdIHead .gi { color: var(--work); }
+.gdX2 { border-color: transparent; padding: 3px; color: var(--muted); }
+.gdIRow { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 8px; font-size: 12.5px; padding: 2px 0; overflow-wrap: anywhere; }
+.gdISub, .gdIOut { display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 4px; }
+.gdISub .top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.gdIOut p { margin: 0; font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.gdIStage { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 0; } .gdIStage small { margin-left: auto; }
+.gdIEv { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 6px; font-size: 12px; padding: 2px 0; overflow-wrap: anywhere; } .gdIEv time { font: 11px var(--mono); color: var(--muted); }
+.gdICtl { flex-wrap: wrap; margin-top: 10px; }
+.gdICtl button { padding: 5px 12px; border-radius: 8px; }
+@media (min-width: 1101px) { #gideon.insp .gdPage { padding-right: 410px; } .gdPage { position: relative; } }
+@media (max-width: 1100px) { .gdInsp { position: fixed; top: 0; } }
+.gdFilter select { width: auto; max-width: 128px; }
+.gdAg > span { display: flex; align-items: center; gap: 5px; }

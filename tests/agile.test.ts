@@ -104,3 +104,28 @@ test("backlog card has owner You and no exec; sent card is queued without a miss
 test("shortModel strips vendor, claude- and MoE size", () => {
   assert.equal(shortModel("nv:nvidia/nemotron-3.5-super-vl-120b-a12b"), "nemotron-3.5-super-vl"); assert.equal(shortModel("claude-opus-5-5"), "opus-5-5"); assert.equal(shortModel("openai/gpt-oss-20b"), "gpt-oss-20b");
 });
+
+test("work ledger: statuses map to columns, junk rows are skipped, old done rows hide, quiet rows go stale", async () => {
+  const { parseWork } = await import("../src/agile.ts");
+  const now = Date.parse("2026-10-25T14:00:00Z"), iso = (h: number) => new Date(now - h * 3600000).toISOString();
+  const txt = JSON.stringify({ items: [
+    { id: "a", title: "Voice brain dump", project: "Gideon", status: "working", updatedAt: iso(1), url: "https://claude.ai/x", model: "opus" },
+    { id: "b", title: "Rack plan", project: "Cablepatch AV", status: "needs-you", updatedAt: iso(1) },
+    { id: "c", title: "Audit", project: "Gideon", status: "review", updatedAt: iso(1) },
+    { id: "d", title: "Old", project: "Gideon", status: "done", updatedAt: iso(100) },
+    { id: "e", title: "Quiet", project: "Crossload Manager", status: "working", updatedAt: iso(8) },
+    { id: "f", title: "Bad status", status: "whatever", updatedAt: iso(1) }, { title: "no id", status: "working", updatedAt: iso(1) }, null, 5,
+    { id: "g", title: "Evil link", status: "working", updatedAt: iso(1), url: "javascript:alert(1)" },
+  ] });
+  const work = parseWork(txt);
+  assert.deepEqual(work.map((w) => w.id), ["a", "b", "c", "d", "e", "g"]);
+  assert.equal(work.find((w) => w.id === "g")!.url, undefined);
+  const i = base({ now, work });
+  assert.deepEqual(col(i, "progress").map((c) => c.id).sort(), ["w:a", "w:e", "w:g"]);
+  assert.equal(col(i, "needs")[0].id, "w:b"); assert.equal(col(i, "review")[0].id, "w:c");
+  assert.equal(col(i, "done").length, 0);
+  const a = col(i, "progress").find((c) => c.id === "w:a")!; assert.equal(a.source, "Claude"); assert.equal(a.exec!.state, "running"); assert.equal(a.url, "https://claude.ai/x"); assert.equal(a.agent, "Claude");
+  const e = col(i, "progress").find((c) => c.id === "w:e")!; assert.equal(e.detail, "Stale"); assert.match(e.exec!.activity, /No update/);
+  assert.equal(metrics(i).wip, 4); assert.equal(metrics(i).needs, 1);
+  assert.deepEqual(parseWork("not json"), []); assert.deepEqual(parseWork(""), []);
+});

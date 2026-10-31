@@ -5,6 +5,7 @@ import { type Node, el } from "./types";
 import { inventory, type Inventory } from "./agents";
 import { reportAfter } from "./mission";
 import { overLimit } from "./sessionclock";
+import { noReportVerdict } from "./stall";
 
 // ---------- types ----------
 interface CmdOut { code: number; stdout: string; stderr: string }
@@ -396,13 +397,17 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
   });
 
   /** Reads the worker's screen for its @@DONE / @@BLOCKED report and acts on it. */
-  function checkReport(r: RunWorker, turnEnded: boolean) {
+  function checkReport(r: RunWorker, turnEnded: boolean, tries = 0) {
     if (!r.nodeId || !["working", "needs-you"].includes(r.state)) return;
     const nodeId = r.nodeId;
     const lines = host.read(nodeId, 160).map((l) => l.replace(/^[\s│┃|⎿●>]+/, "").trimEnd());
     const at = lines.map((l) => l.trim()).findLastIndex((l) => /^@@(DONE|BLOCKED)\b/.test(l));
     if (at < 0) {
       if (turnEnded && r.state === "working") {
+        // Stop fires between turns and before the last message is drawn: only a quiet, idle console is really waiting.
+        const v = noReportVerdict({ busy: host.busy(nodeId), ready: host.ready(nodeId), tries });
+        if (v === "ignore") return;
+        if (v === "retry") { setTimeout(() => checkReport(r, true, tries + 1), 1000); return; }
         r.state = "needs-you";
         r.note = "asked something or stopped without a report";
         host.notify(nodeId, worker(r.id).title, "Worker is waiting for you");

@@ -2710,6 +2710,7 @@ function pipelineHost(b: Board, o: Node): PipelineHost {
     kill: killConsole,
     onTurnDone: (cb) => { turnListeners.add(cb); return () => { turnListeners.delete(cb); }; },
     notify: (t, x) => notify(undefined, t, x, true),
+    needs: (id, t, x) => { notify(id, t, x, true); setStatus(id, "needs"); },
     focus: goTo,
     edges: () => queueMap(),
     appDir: (sub) => invoke<string>("app_dir", { sub }),

@@ -6,7 +6,12 @@
 > Supersedes: the 2026-10-23 handoff (written at 0.9.3).
 > Vault summary: C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md
 
-## Latest: free mode, Gideon without Claude (2026-10-31, not yet installed)
+## Latest: Floorplan added, SAFO and DoIA refreshed (2026-10-31, not yet installed)
+
+- Floorplan board node, `researcher` sub-agent, and new contract rules. Record, blockers and Mubeen's install commands: `docs/integrations/floorplan-safo-doia-2026-10-31.md`.
+- SAFO and DoIA's installer are expected to fail on native Windows (POSIX-only `fcntl` and `os.O_*`); read from source, not run. Do not apply SAFO's baseline to Gideon until it has CI with those check names.
+
+## Earlier: free mode, Gideon without Claude (2026-10-31, not yet installed)
 
 - Mission console moves by itself to free models when Claude is capped, logged out or down, and back to Opus when a small check finds Claude answering; Opus then reviews the free work. Order, tests and limits: `docs/free-mode.md`.
 - NOT RUN: real Opus resuming a mixed session (the CLI login here is expired). qwen3.5:0.8b cannot do real work: see the note.

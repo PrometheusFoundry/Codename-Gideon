@@ -66,7 +66,7 @@ test("flow: idle project shows standby roster and a placeholder task", () => {
 test("personas: roster types, pipeline stages and threads map to the right crew member", () => {
   const m = (n: string) => personaFor(n).name;
   assert.equal(m("Explore"), "ORACLE"); assert.equal(m("coder"), "FORGE"); assert.equal(m("quick-edit"), "FORGE"); assert.equal(m("general-purpose"), "FORGE");
-  assert.equal(m("tester"), "SENTINEL"); assert.equal(m("reviewer"), "SENTINEL"); assert.equal(m("KEEPER"), "RELEASE"); assert.equal(m("scout"), "ORACLE"); assert.equal(m("MNEMOSYNE"), "SCRIBE"); assert.equal(m("architect"), "ATLAS");
+  assert.equal(m("tester"), "SENTINEL"); assert.equal(m("reviewer"), "SENTINEL"); assert.equal(m("KEEPER"), "RELEASE"); assert.equal(m("scout"), "ORACLE"); assert.equal(m("MNEMOSYNE"), "SCRIBE"); assert.equal(m("architect"), "ATLAS"); assert.equal(m("researcher"), "ORACLE");
   assert.equal(m("Code review"), "CRITIC"); assert.equal(m("Approver"), "CRITIC"); assert.equal(m("Security"), "AEGIS"); assert.equal(m("Spec"), "TRANSCRIBER");
   assert.equal(m("UX"), "ATLAS"); assert.equal(m("Builder"), "FORGE"); assert.equal(m("debugger"), "SHERLOCK"); assert.equal(m("perf-profiler"), "VECTOR");
   assert.equal(m("rollback"), "PHOENIX"); assert.equal(m("Claude thread"), "DISPATCH"); assert.equal(m("end-to-end testing"), "INTEGRATOR");

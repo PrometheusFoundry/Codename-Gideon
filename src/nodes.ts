@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { docUrl, safeUrl } from "./guard";
 import { type Ctx, type Node, el, uid } from "./types";
 
 // ---------- kanban ----------
@@ -189,28 +190,40 @@ export function mountWeb(body: HTMLElement, n: Node, ctx: Ctx) {
   const url = el("input", "grow");
   url.value = d.url;
   const frame = el("iframe");
-  frame.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-popups allow-modals");
+  // A placed document is written to a file and served on the gdoc protocol: scripts only, no app origin, and not
+  // bound by the app's CSP (srcdoc would inherit it and break inline scripts and CDNs). Real URLs are cross-origin.
+  const SB_URL = "allow-scripts allow-forms allow-same-origin allow-popups allow-modals", SB_DOC = "allow-scripts";
+  const showUrl = (u: string) => { frame.removeAttribute("srcdoc"); frame.setAttribute("sandbox", SB_URL); frame.src = u; };
   const go = () => {
     d.url = /^https?:\/\//.test(url.value) ? url.value : `http://${url.value}`;
     url.value = d.url;
-    frame.src = d.url;
+    delete d.html;
+    showUrl(d.url);
     ctx.save();
   };
   url.onkeydown = (e) => e.key === "Enter" && go();
   const reload = el("button", "", "↻");
   reload.title = "Reload";
-  reload.onclick = () => { frame.src = "about:blank"; setTimeout(() => (frame.src = d.url), 30); };
+  reload.onclick = () => { if (!d.url) return; frame.src = "about:blank"; setTimeout(() => showUrl(d.url), 30); };
   const inspect = el("button", "", "Inspect");
   inspect.title = "Open the web inspector (select this tile's frame in it)";
   inspect.onclick = () => invoke("open_devtools");
   const ext = el("button", "", "Open");
   ext.title = "Open in your default browser";
-  ext.onclick = () => d.url && invoke("run_cmd", { cwd: ".", program: "cmd.exe", args: ["/c", "start", "", d.url], stdin: null });
+  ext.onclick = () => safeUrl(d.url) && invoke("run_cmd", { cwd: ".", program: "explorer.exe", args: [d.url], stdin: null });
   bar.append(url, reload, ext, inspect);
   body.append(bar, frame);
   // A document an agent placed (gideon html) renders in place; typing a URL turns the tile back into a preview.
-  if (d.html && !d.url) { frame.srcdoc = d.html; url.placeholder = "document · type a URL to browse"; }
-  else frame.src = d.url;
+  if (d.html && !d.url) {
+    const html = d.html;
+    frame.removeAttribute("srcdoc");
+    frame.setAttribute("sandbox", SB_DOC);
+    url.placeholder = "document · type a URL to browse";
+    invoke<string>("app_dir", { sub: "docs" })
+      .then(async (dir) => { const path = `${dir}/${n.id.replace(/[^\w-]/g, "_")}.html`; await invoke("write_file", { path, text: html }); if (d.html === html) frame.src = docUrl(path); })
+      .catch((e) => { frame.srcdoc = `<p style="font:13px sans-serif;color:#c55">Could not show this document: ${String(e).replace(/[<&]/g, "")}</p>`; });
+  }
+  else showUrl(d.url);
 }
 
 // ---------- image ----------

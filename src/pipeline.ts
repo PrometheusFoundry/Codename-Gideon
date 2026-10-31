@@ -4,6 +4,7 @@ import { type Node, el, esc } from "./types";
 import { reportAfter } from "./mission";
 import { appendOutcome } from "./outlog";
 import { mergeDecision } from "./approval";
+import { overLimit, startOrNow } from "./sessionclock";
 import { askExternal, isExternal, loadNvidiaModels, nvidiaModels } from "./router";
 import type { Settings } from "./types";
 
@@ -22,6 +23,7 @@ export interface PipelineHost {
   read(id: string, lines: number): string[];
   send(id: string, text: string): Promise<boolean>;
   keys(id: string, data: string): void;
+  kill(id: string): void;
   onTurnDone(cb: (id: string) => void): () => void;
   notify(title: string, body: string): void;
   focus(id: string): void;
@@ -49,7 +51,7 @@ interface Run {
   stage: "spec" | "building" | "reviewing" | "fixing" | "approving" | "approved" | "merged" | "human" | "failed" | "stopped";
   spec?: string; builderId?: string; sessionId?: string; round: number; rounds: Record<string, Verdict>[];
   approver?: { verdict: "approve" | "human"; reasons: string[] }; doneSeen: number; log: { at: number; text: string }[];
-  pending?: string; sentAt?: number;
+  pending?: string; sentAt?: number; startedAt?: number; // builder launch, for the 4-hour cap
 }
 interface Data { request: string; models: Record<StageKey, string>; autoMerge: boolean; maxRounds: number; run?: Run; history: { at: number; request: string; outcome: string }[] }
 
@@ -71,6 +73,7 @@ const lastJson = (text: string) => {
 export function mountPipeline(body: HTMLElement, n: Node, host: PipelineHost) {
   const d: Data = (n.data ??= { request: "", models: { ...DEFAULT_MODELS }, autoMerge: true, maxRounds: 2, history: [] });
   d.models = { ...DEFAULT_MODELS, ...d.models };
+  if (d.run?.builderId && ["building", "fixing"].includes(d.run.stage)) d.run.startedAt = startOrNow(d.run.startedAt, Date.now()); // saved before the cap: start the clock now
   const root = el("div", "pipe");
   body.append(root);
   const r = () => d.run;
@@ -126,6 +129,7 @@ ${d.request.trim()}`);
   async function launchBuilder() {
     const run = r()!;
     run.stage = "building";
+    run.startedAt = Date.now();
     run.sessionId = crypto.randomUUID();
     const dir = await host.appDir(`pipelines/${run.id}`);
     const contract = `${dir}/builder.md`;
@@ -156,6 +160,15 @@ ${d.request.trim()}`);
     const run = r();
     if (!run?.builderId || !["building", "fixing"].includes(run.stage)) return;
     const id = run.builderId;
+    if (overLimit(run.startedAt, Date.now())) { // the 4-hour cap, by wall clock; the user decides what to do with the worktree
+      host.kill(id);
+      run.stage = "human";
+      run.pending = undefined;
+      outcome("human", ["builder stopped at the 4-hour limit"], "gideon");
+      log("Stopped at the 4-hour limit");
+      host.notify("Pipeline needs you", "The builder was stopped at the 4-hour limit.");
+      return;
+    }
     // Turn-end events can be missed (a board switch, a hook that never fired): a new @@DONE on a quiet console also counts.
     if (!run.pending) { if (host.ready(id) && doneCount(id) > run.doneSeen && Date.now() - (run.sentAt ?? 0) > 5000) builderDone(id); return; }
     if (/Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) { if (Date.now() - trustedAt < 3000) return; trustedAt = Date.now(); host.keys(id, "\x1b[B"); setTimeout(() => host.keys(id, "\r"), 300); return; }

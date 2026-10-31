@@ -1,7 +1,7 @@
 // Tests for src/sessionclock.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clockStep, ASSESS_MS, HANDOFF_MS, MISSED_MS, STOP_MS, HOUR_MS } from "../src/sessionclock.ts";
+import { clockStep, overLimit, startOrNow, ASSESS_MS, HANDOFF_MS, MISSED_MS, STOP_MS, HOUR_MS } from "../src/sessionclock.ts";
 
 const S = 1_000_000;
 
@@ -61,4 +61,17 @@ test("migrateClock: legacy missions get sessionAt; legacy stopped step 3 becomes
   assert.deepEqual(migrateClock({ startedAt: 5, status: "stopped", clock: 3 }), { sessionAt: 5, clock: 4, capped: true });
   assert.equal(migrateClock({ startedAt: 5, sessionAt: 2, status: "running", clock: 2 }), undefined);
   assert.equal(migrateClock({ startedAt: 5, sessionAt: 2, status: "stopped", clock: 4, capped: true }), undefined);
+});
+
+test("overLimit: false before 3h45, true from it, never for a missing start", () => {
+  assert.equal(overLimit(S, S + STOP_MS - 1), false);
+  assert.equal(overLimit(S, S + STOP_MS), true);
+  assert.equal(overLimit(undefined, S + 10 * STOP_MS), false);
+});
+
+test("startOrNow keeps a real start and gives old runs a fresh one", () => {
+  assert.equal(startOrNow(S, S + 5 * HOUR_MS), S);
+  assert.equal(startOrNow(undefined, S), S);
+  assert.equal(startOrNow(NaN, S), S);
+  assert.equal(overLimit(startOrNow(undefined, S), S + 1000), false);
 });

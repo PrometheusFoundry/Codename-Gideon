@@ -1,11 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import hljs from "highlight.js/lib/common";
 import "highlight.js/styles/github-dark.css";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { type Ctx, type Node, el, uid } from "./types";
+
+// The Rust side shows the dialog and grants write access to the chosen path.
+const saveDialog = (o: { defaultPath: string; filters: { name: string; extensions: string[] }[] }) =>
+  invoke<string | null>("pick_save", { defaultPath: o.defaultPath, filterName: o.filters[0].name, extensions: o.filters[0].extensions });
 
 interface CmdOut { code: number; stdout: string; stderr: string }
 const isWin = navigator.userAgent.includes("Windows");

@@ -185,6 +185,7 @@
             <option value="system">Windows system voice</option></select></label>
           <div class="row"><button type="button" id="playVoice">Play this voice</button><small class="hint grow" id="playVoiceOut"></small></div>
           <label>Model for brain dumps (say "brain dump …", or Ctrl+Shift+K): light, general, strong, nv:&lt;id&gt;, local:&lt;model&gt; or claude-haiku-5-5 <input name="dumpModel" placeholder="light" /></label>
+          <label>Voice brain: what answers when you talk to Gideon. local:&lt;Ollama model&gt; runs free on this computer; leave empty to use the planner <input name="voiceBrain" placeholder="local:qwen3.5:0.8b" /></label>
           <label class="check"><input type="checkbox" name="speak" /> Answer voice commands out loud</label>
           <label class="check"><input type="checkbox" name="announce" /> Announce finished missions, questions and failures out loud</label>
         </fieldset>

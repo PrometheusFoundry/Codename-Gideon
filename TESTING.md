@@ -31,13 +31,14 @@ On 2026-10-25, in the repository working copy (with uncommitted changes). The wo
 - `tests/liveness.test.ts`: detects an orphaned orchestrator after an app restart, including the grace period and the trust-prompt rule.
 - `tests/outcomes.test.ts`: dispatch warnings; outcome row validation; secret redaction; log rotation; concurrent appends.
 - `tests/pipeline.test.ts`: the merge gate in `src/approval.ts`; approval row validation.
-- `tests/router.test.ts`: error classification; one fallback to a free model; no fallback on auth or bad-model errors; a Claude fallback is refused.
+- `tests/router.test.ts`: error classification; one fallback to a free model; no fallback on auth or bad-model errors; a Claude fallback is refused; which Claude Code lines count as Claude being down, and that talk about limits does not.
+- `src-tauri/src/freeproxy.rs` (`cargo test --lib freeproxy`, 7 tests): model order, request and reply translation, stream events, the small prompt for local models, a reply that ignores its tools. Live runs through a dev copy, 2026-10-31: `docs/free-mode.md`.
 - `tests/sessionclock.test.ts`: the 3h, 3h15, 3h30 and 3h45 steps; wall-clock timing; no step repeats.
 - `tests/taskstate.test.ts`: legal and illegal transitions; mappings from the older state enums; dependency cycle detection.
 
 ## What is not covered
 
-- Rust code in `src-tauri/`. There are no Rust tests, and no script runs `cargo test`.
+- Most Rust code in `src-tauri/`. Only `scope.rs` and `freeproxy.rs` have tests, and no script runs `cargo test`.
 - `src/main.ts` and the other DOM code. Much of the UI logic sits inside DOM mount functions that `node --test` cannot run.
 - `src/orchestrator.ts`: the Team run scheduler, retries, escalation and merging. `src/taskstate.ts` defines the state table, but no runtime code uses it yet, so only the table is tested.
 - Most of `src/mission.ts` and `src/pipeline.ts`. Only the session clock and the merge gate are tested.

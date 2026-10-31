@@ -1,4 +1,5 @@
 mod extras;
+mod freeproxy;
 mod scope;
 
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
@@ -117,6 +118,9 @@ fn pty_spawn(
         let (key, val) = std::env::vars().find(|(k, _)| k.eq_ignore_ascii_case("PATH")).unwrap_or(("PATH".into(), String::new()));
         let sep = if cfg!(windows) { ";" } else { ":" };
         cmd.env(key, format!("{}{sep}{val}", bin.to_string_lossy()));
+    }
+    for (k, v) in freeproxy::env_for(&command) {
+        cmd.env(k, v);
     }
     for (k, v) in env {
         cmd.env(k, v);
@@ -320,7 +324,7 @@ pub fn run() {
             extras::app_dir, extras::claude_hook_settings, extras::run_cmd, extras::claude_usage,
             extras::list_dir, extras::list_files, extras::read_text, extras::write_file, extras::codex_usage,
             extras::http_post_json, extras::open_devtools, extras::hook_url, extras::run_stream, extras::codex_tokens,
-            extras::api_reply, extras::home_dir, extras::remove_file, extras::make_dir, extras::mission_tokens, extras::nvidia_key, extras::nvidia_post, extras::pick_folder, extras::pick_save, extras::new_project_dir, console_ports
+            extras::api_reply, extras::home_dir, extras::remove_file, extras::make_dir, extras::mission_tokens, extras::nvidia_key, extras::nvidia_post, freeproxy::free_mode, freeproxy::claude_probe, extras::pick_folder, extras::pick_save, extras::new_project_dir, console_ports
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

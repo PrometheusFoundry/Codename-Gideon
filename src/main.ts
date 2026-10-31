@@ -21,7 +21,7 @@ import { mountOrchestrator, type OrchHost } from "./orchestrator";
 import { mountMission, mountSubagent, type MissionHost } from "./mission";
 import { runCli } from "./studios";
 import { mountPipeline, loadLocalModels, type PipelineHost } from "./pipeline";
-import { askTier, testModels } from "./router";
+import { askTier, testModels, initFree, syncFree, failover, backToClaude, freeReason } from "./router";
 import { paint, ic } from "./icons";
 import { openMap } from "./mapview";
 import { openCompose } from "./compose";
@@ -1548,6 +1548,7 @@ dlg.querySelector("form")!.onsubmit = async (e) => {
   state.settings = next;
   applyLook();
   save();
+  syncFree();
 };
 
 $("#playVoice").onclick = async () => {
@@ -1909,6 +1910,8 @@ async function desktopNotify(title: string, body: string) {
 }
 
 window.addEventListener("gideon:model-call", (e) => notify(undefined, "Third-party model", `Calling ${(e as CustomEvent<string>).detail}`));
+window.addEventListener("gideon:claude-back", () => notify(undefined, "Claude is back", "Claude is answering again: consoles started from now on use it, and GIDEON moves back when it is between turns.", true));
+listen<{ model: string; why: string }>("free-model", ({ payload: { model, why } }) => notify(undefined, "Third-party model", `${why ? why + ". " : ""}Claude Code is using ${model}`, !!why));
 
 /** A console (or the app) asks for attention: ring the node, count it unread, list it, and alert the desktop. */
 function notify(nodeId: string | undefined, title: string, body: string, alert = false) {
@@ -2672,6 +2675,10 @@ function missionHost(b: Board, o: Node): MissionHost {
     running: (id) => !!live.get(id)?.running,
     resume: (id, fresh) => { const n = nodeOf(id); if (n) startConsole(b, n, !fresh); },
     vault: () => String(settings().vaultPath ?? "").trim(),
+    freeReason,
+    failover,
+    setFree: async (on) => { state.settings = { ...state.settings, freeOnly: on }; save(); if (on) await syncFree(); else await backToClaude(); },
+    routes: () => { const s = settings(); return `${s.routeFallback} first; if it fails, haiku → ${s.routeLight}, sonnet → ${s.routeGeneral}, opus and fable → ${s.routeStrong}`; },
   };
 }
 
@@ -3413,6 +3420,7 @@ document.addEventListener("keydown", (e) => {
 (async () => {
   paint();
   try {
+    await initFree(settings).catch(() => {});
     const raw = await invoke<string>("load_state");
     if (raw) state = JSON.parse(raw);
   } catch (e) {

@@ -5,6 +5,7 @@ import { type Node, el } from "./types";
 import { checkDispatch } from "./outcomes";
 import { appendOutcome } from "./outlog";
 import { orphanCheck } from "./liveness";
+import { claudeDown } from "./router";
 
 // A mission: one Claude Code session is the orchestrator. It plans, delegates to sub-agents it spawns itself on the
 // cheapest model that can do each job, reviews, and reports. Gideon launches it with a lean team, rules that keep
@@ -99,6 +100,9 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
   ].join("\n");
 }
 
+const FREE_MARK = "\n\nFree models:";
+const freeNote = (routes: string) => `${FREE_MARK} you are NOT running on Claude now. Claude is unavailable, so Gideon routes this session to free models: ${routes}. The model names in this contract are only tier names; say which free model did the work and never call it Claude. These models are weaker and rate limited: work in small steps, run at most one sub-agent at a time, verify results by reading files and test output, and tell the user plainly when a task needs Claude.`;
+
 // ---------- types ----------
 export interface SubCard {
   id: string; nodeId?: string; type: string; model: string; description: string; status: "running" | "done";
@@ -151,6 +155,10 @@ export interface MissionHost {
   running(id: string): boolean;
   resume(id: string, fresh?: boolean): void; // restart a stopped console (its resume command, or its start command if fresh)
   vault(): string;            // Obsidian vault for run logs ("" = none)
+  freeReason(): string;       // why claude processes run on free models now ("" = on Claude)
+  failover(why: string): Promise<boolean>; // Claude is unavailable: move to free models, unless the user turned that off
+  setFree(on: boolean): Promise<void>;     // the user's switch: free models only, or back to Claude
+  routes(): string;           // which free model serves which tier, for the orchestrator
 }
 
 /** The report text after a marker line, up to where Claude Code's own UI (spinner, tips, input box) starts. */
@@ -201,7 +209,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
         { title: "Trust this project", kind: "info", okLabel: "Trust it", cancelLabel: "I'll answer" });
     }
     const id = Date.now().toString(36), sessionId = crypto.randomUUID();
-    const dir = await host.appDir(`missions/${id}`);
+    const dir = `${await host.appDir("missions")}/${id}`; // write_file makes the folder, so a refused write leaves nothing behind
     const contractFile = `${dir}/orchestrator.md`;
     // Always-on skills: their SKILL.md text (without frontmatter) joins the orchestrator's system prompt.
     const home = await invoke<string>("home_dir");
@@ -210,7 +218,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       const text = await invoke<string>("read_text", { path: `${home}/.claude/skills/${name}/SKILL.md` }).catch(() => "");
       if (text) always.push({ name, body: text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "") });
     }
-    await invoke("write_file", { path: contractFile, text: contract(d.allowCreate, d.ultracode, d.skills !== false, always) });
+    await invoke("write_file", { path: contractFile, text: contract(d.allowCreate, d.ultracode, d.skills !== false, always) + (host.freeReason() ? freeNote(host.routes()) : "") });
     const roster = JSON.parse(JSON.stringify(ROSTER)) as typeof ROSTER;
     for (const { name } of always) for (const a of SUB_RULES[name]?.agents ?? []) roster[a].prompt += " " + SUB_RULES[name].text;
     const flags = [
@@ -220,6 +228,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       ...(d.lean ? ["--strict-mcp-config"] : []),
     ].join(" ");
     missingSkills = (d.alwaysSkills ?? []).filter((x) => !always.some((a) => a.name === x));
+    onFree = !!host.freeReason();
     const command = `claude --session-id ${sessionId} ${flags}`;
     const resume = `claude --resume ${sessionId} ${flags}`;
     d.current = chat
@@ -245,13 +254,25 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     host.save(); render(); host.edges();
   }
 
+  const onEngine = () => { if (root.isConnected) render(); else window.removeEventListener("gideon:free-mode", onEngine); };
+  window.addEventListener("gideon:free-mode", onEngine);
+
   // ----- deliver the task once the orchestrator is up; keep the token meter fresh; pick up late reports -----
-  let lastTokens = 0, starting = false, resumes = 0, unhookedSince: number | undefined;
+  let lastTokens = 0, starting = false, resumes = 0, unhookedSince: number | undefined, startFails = 0, nextStart = 0;
   const tick = setInterval(() => {
     if (!root.isConnected) return clearInterval(tick);
     // A standing orchestrator chat: start one when the project is on screen, resume it after a relaunch.
-    if (!m() && host.shown() && !starting) { starting = true; start(true).finally(() => (starting = false)); return; }
+    if (!m() && host.shown() && !starting && startFails < 5 && Date.now() >= nextStart) {
+      starting = true;
+      start(true).then(() => { startFails = 0; }, (e) => { // back off 5, 10, 20, 40 s, then stop and say so: this tick runs every second
+        nextStart = Date.now() + 5000 * 2 ** startFails++;
+        if (startFails === 5) host.notify(undefined, "Mission", `GIDEON could not start after 5 tries: ${String(e).slice(0, 200)}`, true);
+      }).finally(() => (starting = false));
+      return;
+    }
     const c = m();
+    // A mission finished on free models and Claude is back: resume it once so Claude can check that work.
+    if (c?.status === "done" && onFree && !host.freeReason() && !relaunching && c.masterId && host.exists(c.masterId)) { relaunch("Claude is back"); return; }
     if (!c || !active()) return;
     const id = c.masterId ?? "";
     // The orchestrator died with the app (or never came up): stop the mission instead of waiting forever.
@@ -265,6 +286,16 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (!id) return;
     if (c.status !== "stopped" && !c.capped) sessionClock(c, id); // wall clock: runs in every active status, the stop never waits for a quiet console
     if (c.capped) return;
+    if (!host.freeReason() && host.running(id) && !relaunching) { // Claude stopped answering: carry on with the free models
+      const why = claudeDown(host.read(id, 30), host.busy(id));
+      if (why) { host.failover(why).then((moved) => moved ? relaunch(`Claude is unavailable (${why})`) : undefined); return; }
+    }
+    if (relaunching) return;
+    // The engine changed while this console ran (Claude came back, or the Settings switch): move at the next quiet moment, never mid-turn or into a prompt.
+    if (onFree !== !!host.freeReason() && host.ready(id) && !host.busy(id) && !c.pending && !/Do you want to proceed\?|requires approval/.test(host.read(id, 40).join("\n"))) {
+      relaunch(onFree ? "Claude is back" : host.freeReason());
+      return;
+    }
     if (c.chat && host.shown() && host.exists(id) && !host.running(id) && resumes < 3) { resumes++; unhookedSince = undefined; host.resume(id, !(c.tokens ?? []).length); return; } // no transcript yet: start fresh on the same session id
     if (c.chat && !c.pending && d.trust && !c.trusted && /Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) {
       c.trusted = true; host.keys(id, "\x1b[B"); setTimeout(() => host.keys(id, "\r"), 300); return;
@@ -303,6 +334,32 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (c.status === "needs-you") c.waited = (c.waited ?? 0) + 1000;
     if (Date.now() - lastTokens > 10000) { lastTokens = Date.now(); updateTokens(); }
   }, 1000);
+
+  /** Move the orchestrator to the engine now in force: same session, same contract plus or minus the free-models note. */
+  let relaunching = false, onFree = !!host.freeReason();
+  async function relaunch(why: string) {
+    const c = m(), id = c?.masterId;
+    if (!c || !id || relaunching) return;
+    relaunching = true;
+    const free = !!host.freeReason(), wasFree = onFree;
+    onFree = free;
+    host.notify(id, free ? "GIDEON moved to free models" : "GIDEON moved back to Claude", free ? `${why}. Now on: ${host.routes()}` : "This session continues on Claude.", true);
+    const file = `${await host.appDir(`missions/${c.id}`)}/orchestrator.md`;
+    const text = await invoke<string>("read_text", { path: file }).catch(() => "");
+    if (text) await invoke("write_file", { path: file, text: text.split(FREE_MARK)[0] + (free ? freeNote(host.routes()) : "") }).catch(() => {});
+    const seen = await invoke<TokenRow[]>("mission_tokens", { sessionId: c.sessionId, configDir: "" }).catch(() => []);
+    host.kill(id);
+    await new Promise((r) => setTimeout(r, 1200)); // the old process must release the console first
+    host.resume(id, !seen.length); // no transcript yet: start fresh on the same session id
+    if (c.status !== "ready" || why.startsWith("Claude")) { // a switch by the user while idle has nothing to continue
+      const task = c.task && !["done", "stopped", "ready"].includes(c.status) ? `Continue this task from where it stopped: ${c.task}` : "If my last message was not answered, answer it now. Otherwise say you are ready, then end with @@DONE.";
+      // The session and its transcript carry over both ways, so each model sees what the other did. Claude checks the free models' work before building on it.
+      const review = !free && wasFree ? " Free models carried this session while Claude was out; their work is above. Check it against the files and test output (git status, git diff, the tests) and fix what is wrong before relying on it." : "";
+      Object.assign(c, { status: "starting", pending: `${why}, so this session now runs on ${free ? "free models" : "Claude"}.${review} ${task}`, sends: 0, acked: false, sentAt: undefined, endedAt: undefined, summary: undefined });
+    }
+    relaunching = false;
+    host.save(); render(); host.edges();
+  }
 
   // ----- the 4-hour session limit, by wall clock: assess at 3h, hand off at 3h15, warn at 3h30 if that never went in, stop at 3h45 -----
   function sessionClock(c: Mission, id: string) {
@@ -425,7 +482,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       }
       return;
     }
-    c.summary = summary;
+    c.summary = onFree ? `A free model's report, not checked by Claude: ${summary}` : summary; // qwen3.5:0.8b reported done with the test still failing (2026-10-31)
     c.status = c.chat ? "ready" : "done";
     c.endedAt = Date.now();
     updateTokens().then(() => {
@@ -568,6 +625,18 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       d.current = undefined; resumes = 0; host.save(); render(); host.edges();
     }, "primary");
     box.append(head);
+    const engine = el("div", "row");
+    const why = host.freeReason();
+    engine.append(el("small", why ? "hint mclock warn grow" : "hint grow", why ? `On free models, not Claude: ${why}. ${host.routes()}.` : "On Claude; moves to free models if Claude is capped or down."));
+    const sw = el("button", "", why ? "Back to Claude" : "Use free models only");
+    sw.title = why ? "Try Claude again: this session continues there." : "Run GIDEON and every Claude Code console started from now on on the free models, never Claude. Also in Settings → Model router.";
+    sw.onclick = async () => {
+      if (active() && host.busy(c.masterId ?? "") && !(await ask("GIDEON is in the middle of a turn. Interrupt it and switch now? It resumes the same session.", { kind: "warning" }))) return;
+      await host.setFree(!why);
+      if (active() && c.masterId && host.exists(c.masterId)) relaunch(why ? "You chose Claude" : "You chose free models only"); else render();
+    };
+    engine.append(sw);
+    box.append(engine);
     if (missingSkills.length) box.append(el("p", "wnote", `Not found in ~/.claude/skills: ${missingSkills.join(", ")}`));
     if (c.summary) box.append(el("p", "wsummary", c.summary));
 

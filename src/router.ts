@@ -87,6 +87,48 @@ export async function askTier(s: Settings, tier: Tier | string, prompt: string, 
   }
 }
 
+// ---------- free mode: every `claude` Gideon starts runs on the router's free models through the Rust translator (freeproxy.rs) ----------
+// What Claude Code itself prints when it cannot go on: limits, login and credit problems, and API errors after its own retries.
+// Anchored to the start of a line, tail only: a model talking about rate limits must not trigger a switch.
+const CLAUDE_DOWN = /^[\s⎿●]*(You've (hit|reached) your|Failed to authenticate|You're out of (extra |usage )|Claude (AI )?usage limit|Credit balance( is)? too low|Invalid API key|Not logged in|Please run \/login|Login expired|Repeated 529|API Error: (401|403|429|5\d\d|Connection|Unable to connect))/;
+// Claude Code's own retries can run for minutes behind a spinner: from the fourth attempt that counts as down too, even mid-turn.
+const CLAUDE_RETRYING = /^\S*\s*(401|403|429|5\d\d)\b.*Retrying in .*attempt ([4-9]|\d\d)\/\d+/;
+export function claudeDown(lines: string[], busy = false) {
+  const hit = lines.filter((l) => l.trim()).slice(-14).map((l) => l.trim()).find((l) => CLAUDE_RETRYING.test(l) || (!busy && CLAUDE_DOWN.test(l)));
+  return hit?.replace(/^[^A-Za-z0-9]+/, "").slice(0, 160) ?? "";
+}
+
+let freeWhy = "", freeSettings: () => Settings = () => ({}) as Settings;
+/** Why free mode is on ("" = Claude). Free models only (Settings) survives a restart; an automatic switch lasts until "Back to Claude" or the next app start, which tries Claude again. */
+export const freeReason = () => (freeSettings().freeOnly ? "Free models only is on" : freeWhy);
+export async function syncFree() {
+  const s = freeSettings(), free = (t: string) => { const m = String(t ?? "").trim(); return m.startsWith("local:") || (m.startsWith("nv:") && enabledNv(s).includes(m.slice(3))) ? m : ""; };
+  await invoke("free_mode", { active: !!freeReason(), light: free(s.routeLight), general: free(s.routeGeneral), strong: free(s.routeStrong), fallback: free(s.routeFallback) }).catch(() => {});
+  window.dispatchEvent(new CustomEvent("gideon:free-mode"));
+}
+export function initFree(s: () => Settings) { freeSettings = s; return syncFree(); }
+/** Claude is unavailable: claude processes started from now on use free models. Refused when the user turned automatic failover off. */
+export async function failover(why: string) {
+  if (freeSettings().failover === false || freeReason()) return false;
+  freeWhy = why;
+  await syncFree();
+  probeLater(5 * 60_000);
+  return true;
+}
+export async function backToClaude() { clearTimeout(probeTimer); freeWhy = ""; await syncFree(); }
+
+/** After a failover, ask Claude whether it is back: at 5 min, then 10, 20 and every 30. Each try is one tiny Haiku call on the plan. */
+let probeTimer: ReturnType<typeof setTimeout> | undefined;
+function probeLater(wait: number) {
+  clearTimeout(probeTimer);
+  probeTimer = setTimeout(async () => {
+    if (!freeWhy || freeSettings().freeOnly) return;
+    if (!(await invoke<boolean>("claude_probe").catch(() => false))) return probeLater(Math.min(wait * 2, 30 * 60_000));
+    await backToClaude();
+    window.dispatchEvent(new CustomEvent("gideon:claude-back"));
+  }, wait);
+}
+
 /** Live check of the router: the NVIDIA catalog, then one tiny call per enabled model, with latency. */
 export async function testModels(s: Settings) {
   const rows: string[] = [];

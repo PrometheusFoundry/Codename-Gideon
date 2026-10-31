@@ -12,14 +12,19 @@ const saveDialog = (o: { defaultPath: string; filters: { name: string; extension
 
 interface CmdOut { code: number; stdout: string; stderr: string }
 const isWin = navigator.userAgent.includes("Windows");
+import { claudeDown, failover } from "./router";
+
 const join = (a: string, b: string) => a.replace(/[\\/]+$/, "") + "/" + b;
 const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 /** Runs the user's own CLI headless (e.g. `claude -p`) in the repo, prompt on stdin. Uses their plan, no API keys. */
 export async function runCli(cwd: string, cli: string, prompt: string) {
-  const r = await invoke<CmdOut>("run_cmd", {
+  const run = () => invoke<CmdOut>("run_cmd", {
     cwd, program: isWin ? "cmd.exe" : "sh", args: isWin ? ["/d", "/s", "/c", cli] : ["-lc", cli], stdin: prompt,
   });
+  let r = await run();
+  const down = r.code && cli.startsWith("claude") ? claudeDown((r.stderr + "\n" + r.stdout).split(/\r?\n/)) : "";
+  if (down && (await failover(down))) r = await run();
   if (r.code) throw new Error((r.stderr || r.stdout).trim().slice(0, 800) || `${cli} exited with ${r.code}`);
   return r.stdout;
 }

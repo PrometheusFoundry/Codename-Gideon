@@ -181,8 +181,7 @@
           <label class="check"><input type="checkbox" name="voice" /> Voice control (push-to-talk with Space and the mic button)</label>
           <label>Spoken voice <select name="ttsVoice">
             <option value="af_heart">Heart (US, female)</option><option value="af_bella">Bella (US, female)</option><option value="af_nicole">Nicole (US, female)</option>
-            <option value="am_michael">Michael (US, male)</option><option value="am_fenrir">Fenrir (US, male)</option>
-            <option value="bf_emma">Emma (UK, female)</option><option value="bm_george">George (UK, male)</option><option value="bm_lewis">Lewis (UK, male)</option>
+            <option value="bf_emma">Emma (UK, female)</option>
             <option value="system">Windows system voice</option></select></label>
           <div class="row"><button type="button" id="playVoice">Play this voice</button><small class="hint grow" id="playVoiceOut"></small></div>
           <label>Model for brain dumps (say "brain dump …", or Ctrl+Shift+K): light, general, strong, nv:&lt;id&gt;, local:&lt;model&gt; or claude-haiku-5-5 <input name="dumpModel" placeholder="light" /></label>
@@ -205,6 +204,8 @@
           <label>Second brain (GIDEON's second opinion, <code>gideon llm brain</code>) <input name="routeBrain" /></label>
           <label>Free fallback when a model fails <input name="routeFallback" placeholder="local:qwen3.5:2b" /></label>
           <label>Enabled NVIDIA models (free endpoints only, comma-separated) <input name="nvidiaModels" /></label>
+          <label class="check"><input type="checkbox" name="freeOnly" /> Free models only: GIDEON and every Claude Code console started from now on use the free fallback, then the tiers above if it fails, never Claude</label>
+          <label class="check"><input type="checkbox" name="failover" /> When Claude is capped or down, move GIDEON to the free models on its own</label>
           <div class="row"><button type="button" id="testModels">Test models</button><small class="hint grow" id="testModelsOut"></small></div>
         </fieldset>
         <fieldset>

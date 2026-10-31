@@ -111,6 +111,23 @@ pub fn has_stream(p: &Path) -> bool {
     s.char_indices().any(|(i, c)| c == ':' && i != 1)
 }
 
+/// MSIX-packaged apps (Claude Desktop, for one) redirect AppData writes into
+/// `%LOCALAPPDATA%\Packages\<pkg>\LocalCache\{Roaming,Local}`, so in a Gideon started from one, files resolve there.
+/// Maps such a path back to the AppData path the app sees, so the allowed roots still match. Lowercased (Windows rules).
+fn unpackage(p: &Path, local: &str, roaming: &str) -> Option<PathBuf> {
+    let n = norm_str(p, true);
+    let base = norm_str(Path::new(local), true);
+    let rest = n.strip_prefix(&format!("{}/packages/", base.trim_end_matches('/')))?;
+    let rest = rest.split_once('/')?.1.strip_prefix("localcache/")?;
+    let (kind, tail) = rest.split_once('/').unwrap_or((rest, ""));
+    let to = match kind {
+        "roaming" => roaming,
+        "local" => local,
+        _ => return None,
+    };
+    Some(PathBuf::from(norm_str(&Path::new(to).join(tail), true)))
+}
+
 /// The real path: the nearest existing ancestor canonicalized (symlinks and junctions resolved), plus the rest.
 pub fn resolve(p: &Path) -> PathBuf {
     let mut cur = p;
@@ -118,6 +135,11 @@ pub fn resolve(p: &Path) -> PathBuf {
     loop {
         if let Ok(mut r) = std::fs::canonicalize(cur) {
             r.extend(tail.iter().rev());
+            if cfg!(windows) {
+                if let (Ok(local), Ok(roaming)) = (std::env::var("LOCALAPPDATA"), std::env::var("APPDATA")) {
+                    return unpackage(&r, &local, &roaming).unwrap_or(r);
+                }
+            }
             return r;
         }
         match (cur.parent(), cur.file_name()) {
@@ -255,6 +277,17 @@ mod tests {
         assert!(check(&root.join("new/dir/a.txt"), &[root.clone()]).is_ok());
         assert!(check(&root.join("link/a.txt"), &[root.clone()]).is_err());
         std::fs::remove_dir_all(&base).unwrap();
+    }
+    #[test]
+    fn msix_redirect() {
+        let (l, a) = (r"C:\Users\u\AppData\Local", r"C:\Users\u\AppData\Roaming");
+        let v = p(r"\\?\C:\Users\u\AppData\Local\Packages\Claude_pzs8\LocalCache\Roaming\com.paddock.app\boards.json");
+        let u = unpackage(&v, l, a).unwrap();
+        assert!(inw(&u.to_string_lossy(), &[r"C:\Users\u\AppData\Roaming\com.paddock.app"]));
+        let v = p(r"C:\Users\u\AppData\Local\Packages\X\LocalCache\Local\Temp\a.txt");
+        assert!(inw(&unpackage(&v, l, a).unwrap().to_string_lossy(), &[r"C:\Users\u\AppData\Local\Temp"]));
+        assert!(unpackage(&p(r"C:\Users\u\AppData\Local\Packages\X\RoamingState\a"), l, a).is_none());
+        assert!(unpackage(&p(r"C:\proj\a"), l, a).is_none());
     }
     #[test]
     fn ids_and_subs() {

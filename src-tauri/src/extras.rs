@@ -12,7 +12,8 @@ type Pending = Arc<Mutex<HashMap<u64, mpsc::Sender<String>>>>;
 
 /// Local, token-protected endpoint on 127.0.0.1:
 /// - /<token>/<console id>/<event>: the agent CLIs' own hooks (body = hook JSON);
-/// - /<token>/api: the control API used by the `gideon` command (body = {cmd, args, caller}).
+/// - /<token>/api: the control API used by the `gideon` command (body = {cmd, args, caller});
+/// - /<token>/free/v1/...: Claude Code's API calls in free mode (freeproxy.rs).
 pub struct HookServer {
     port: u16,
     token: String,
@@ -22,6 +23,9 @@ pub struct HookServer {
 impl HookServer {
     pub fn api_url(&self) -> String {
         format!("http://127.0.0.1:{}/{}/api", self.port, self.token)
+    }
+    pub fn free_url(&self) -> String {
+        format!("http://127.0.0.1:{}/{}/free", self.port, self.token)
     }
 }
 
@@ -63,6 +67,7 @@ fn serve(s: TcpStream, token: &str, app: &AppHandle, pending: &Pending) -> Optio
     let (mut s, path, body) = read_request(s)?;
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     match parts[..] {
+        [t, "free", "v1", ref rest @ ..] if t == token => crate::freeproxy::serve(app, s, rest, &body),
         [t, "api"] if t == token => {
             // Hand the call to the UI (which owns the board) and wait for its answer.
             let rid = RID.fetch_add(1, Ordering::Relaxed);
@@ -260,7 +265,7 @@ fn read_request(s: TcpStream) -> Option<(TcpStream, String, Vec<u8>)> {
             len = v.trim().parse().unwrap_or(0);
         }
     }
-    let mut body = vec![0u8; len.min(256 * 1024)];
+    let mut body = vec![0u8; len.min(32 * 1024 * 1024)]; // Claude Code's API calls in free mode carry the whole conversation
     r.read_exact(&mut body).ok()?;
     Some((s, path, body))
 }
@@ -565,7 +570,7 @@ pub fn hook_url(hooks: State<HookServer>, id: String, event: String) -> Result<S
 }
 
 /// Commands we start are top-level sessions, even if Gideon was launched from inside Claude Code.
-fn strip_claude_session_env(c: &mut std::process::Command) {
+pub fn strip_claude_session_env(c: &mut std::process::Command) {
     for (k, _) in std::env::vars() {
         if k == "CLAUDECODE" || k.starts_with("CLAUDE_CODE_") {
             c.env_remove(k);
@@ -584,9 +589,11 @@ pub struct CmdOut {
 #[tauri::command]
 pub async fn run_cmd(cwd: String, program: String, args: Vec<String>, stdin: Option<String>) -> Result<CmdOut, String> {
     use std::process::Stdio;
+    let cli_text = args.last().filter(|_| program == "cmd.exe" || program == "sh").unwrap_or(&program).clone();
     let mut c = std::process::Command::new(program);
     c.args(args).current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     strip_claude_session_env(&mut c);
+    c.envs(crate::freeproxy::env_for(&cli_text));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -804,7 +811,7 @@ pub async fn http_post_json(app: AppHandle, url: String, key: String, body: Stri
 /// and every call is recorded (model, status, time, token usage) in <app data>/llm-usage.jsonl.
 static NV_CALLS: Mutex<std::collections::VecDeque<std::time::Instant>> = Mutex::new(std::collections::VecDeque::new());
 
-fn nvidia_api_key() -> Option<String> {
+pub fn nvidia_api_key() -> Option<String> {
     std::env::var("NVIDIA_API_KEY").ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty())
 }
 
@@ -819,51 +826,65 @@ pub async fn nvidia_post(app: AppHandle, path: String, body: Option<String>, tim
         return Err("Only models and chat/completions are allowed.".into());
     }
     let key = nvidia_api_key().ok_or("NVIDIA_API_KEY is not set for Gideon.")?;
-    let log = app_subdir(&app, "").ok().map(|d| d.join("llm-usage.jsonl"));
-    tauri::async_runtime::spawn_blocking(move || {
-        let url = format!("https://integrate.api.nvidia.com/v1/{path}");
-        let model = body.as_deref().and_then(|b| serde_json::from_str::<serde_json::Value>(b).ok())
-            .and_then(|v| v["model"].as_str().map(String::from)).unwrap_or_default();
-        let t0 = std::time::Instant::now();
-        let mut out = Err(String::new());
-        for attempt in 0..2 {
-            loop {
-                let mut q = NV_CALLS.lock().unwrap();
-                while q.front().is_some_and(|t| t.elapsed().as_secs() >= 60) { q.pop_front(); }
-                if q.len() < 35 { q.push_back(std::time::Instant::now()); break; }
-                let wait = std::time::Duration::from_secs(60).saturating_sub(q.front().unwrap().elapsed());
-                drop(q);
-                std::thread::sleep(wait.max(std::time::Duration::from_millis(200)));
+    let log = usage_log(&app);
+    tauri::async_runtime::spawn_blocking(move || nv_blocking(log, key, path, body, timeout_secs)).await.map_err(|e| e.to_string())?
+}
+
+pub fn usage_log(app: &AppHandle) -> Option<PathBuf> {
+    app_subdir(app, "").ok().map(|d| d.join("llm-usage.jsonl"))
+}
+
+fn log_line(log: Option<PathBuf>, provider: &str, model: &str, ok: bool, t0: std::time::Instant, usage: &serde_json::Value) {
+    let Some(log) = log else { return };
+    let line = serde_json::json!({ "at": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
+        "provider": provider, "model": model, "ok": ok, "ms": t0.elapsed().as_millis() as u64, "usage": usage });
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) { let _ = writeln!(f, "{line}"); }
+}
+
+pub fn log_llm(app: &AppHandle, provider: &str, model: &str, ok: bool, t0: std::time::Instant, usage: &serde_json::Value) {
+    log_line(usage_log(app), provider, model, ok, t0, usage);
+}
+
+/// One NVIDIA call on the shared budget. NVIDIA's free tier also rejects bursts well under the per-minute budget (seen with 33k-token prompts, 2026-10-31), so a 429 backs off up to 75 s.
+pub fn nv_blocking(log: Option<PathBuf>, key: String, path: String, body: Option<String>, timeout_secs: Option<u64>) -> Result<String, String> {
+    let url = format!("https://integrate.api.nvidia.com/v1/{path}");
+    let model = body.as_deref().and_then(|b| serde_json::from_str::<serde_json::Value>(b).ok())
+        .and_then(|v| v["model"].as_str().map(String::from)).unwrap_or_default();
+    let t0 = std::time::Instant::now();
+    let mut out = Err(String::new());
+    for attempt in 0..5 {
+        loop {
+            let mut q = NV_CALLS.lock().unwrap();
+            while q.front().is_some_and(|t| t.elapsed().as_secs() >= 60) { q.pop_front(); }
+            if q.len() < 35 { q.push_back(std::time::Instant::now()); break; }
+            let wait = std::time::Duration::from_secs(60).saturating_sub(q.front().unwrap().elapsed());
+            drop(q);
+            std::thread::sleep(wait.max(std::time::Duration::from_millis(200)));
+        }
+        let timeout = std::time::Duration::from_secs(timeout_secs.unwrap_or(120));
+        let auth = format!("Bearer {key}");
+        let res = match &body {
+            Some(b) => ureq::post(&url).set("Content-Type", "application/json").set("Authorization", &auth).timeout(timeout).send_string(b),
+            None => ureq::get(&url).set("Authorization", &auth).timeout(timeout).call(),
+        };
+        out = match res {
+            Ok(r) => r.into_string().map_err(|e| e.to_string()),
+            Err(ureq::Error::Status(429, r)) if attempt < 4 => {
+                let secs = r.header("Retry-After").and_then(|s| s.parse::<u64>().ok()).unwrap_or(5 << attempt).min(60);
+                std::thread::sleep(std::time::Duration::from_secs(secs));
+                continue;
             }
-            let timeout = std::time::Duration::from_secs(timeout_secs.unwrap_or(120));
-            let auth = format!("Bearer {key}");
-            let res = match &body {
-                Some(b) => ureq::post(&url).set("Content-Type", "application/json").set("Authorization", &auth).timeout(timeout).send_string(b),
-                None => ureq::get(&url).set("Authorization", &auth).timeout(timeout).call(),
-            };
-            out = match res {
-                Ok(r) => r.into_string().map_err(|e| e.to_string()),
-                Err(ureq::Error::Status(429, r)) if attempt == 0 => {
-                    let secs = r.header("Retry-After").and_then(|s| s.parse::<u64>().ok()).unwrap_or(20).min(60);
-                    std::thread::sleep(std::time::Duration::from_secs(secs));
-                    continue;
-                }
-                Err(ureq::Error::Status(code, r)) => Err(format!("NVIDIA {code}: {}", r.into_string().unwrap_or_default().chars().take(400).collect::<String>())),
-                Err(e) => Err(e.to_string()),
-            };
-            break;
-        }
-        let out = out.map_err(|e| e.replace(&key, "[key]"));
-        if let (Some(log), false) = (log, model.is_empty()) {
-            let usage = out.as_ref().ok().and_then(|r| serde_json::from_str::<serde_json::Value>(r).ok()).map(|v| v["usage"].clone()).unwrap_or_default();
-            let line = serde_json::json!({ "at": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
-                "provider": "nvidia", "model": model, "ok": out.is_ok(), "ms": t0.elapsed().as_millis() as u64, "usage": usage });
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) { let _ = writeln!(f, "{line}"); }
-        }
-        out
-    })
-    .await
-    .map_err(|e| e.to_string())?
+            Err(ureq::Error::Status(code, r)) => Err(format!("NVIDIA {code}: {}", r.into_string().unwrap_or_default().chars().take(400).collect::<String>())),
+            Err(e) => Err(e.to_string()),
+        };
+        break;
+    }
+    let out = out.map_err(|e| e.replace(&key, "[key]"));
+    if !model.is_empty() {
+        let usage = out.as_ref().ok().and_then(|r| serde_json::from_str::<serde_json::Value>(r).ok()).map(|v| v["usage"].clone()).unwrap_or_default();
+        log_line(log, "nvidia", &model, out.is_ok(), t0, &usage);
+    }
+    out
 }
 
 #[tauri::command]
@@ -887,9 +908,11 @@ struct StreamDone {
 #[tauri::command]
 pub fn run_stream(app: AppHandle, id: String, cwd: String, program: String, args: Vec<String>, stdin: String) -> Result<(), String> {
     use std::process::Stdio;
+    let cli_text = args.last().filter(|_| program == "cmd.exe" || program == "sh").unwrap_or(&program).clone();
     let mut c = std::process::Command::new(program);
     c.args(args).current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     strip_claude_session_env(&mut c);
+    c.envs(crate::freeproxy::env_for(&cli_text));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

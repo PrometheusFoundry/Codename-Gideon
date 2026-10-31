@@ -6,7 +6,12 @@
 > Supersedes: the 2026-10-23 handoff (written at 0.9.3).
 > Vault summary: C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md
 
-## Latest: safety floor part 2, 0.9.18 (2026-10-31, audit thread)
+## Latest: free mode, Gideon without Claude (2026-10-31, not yet installed)
+
+- Mission console moves by itself to free models when Claude is capped, logged out or down, and back to Opus when a small check finds Claude answering; Opus then reviews the free work. Order, tests and limits: `docs/free-mode.md`.
+- NOT RUN: real Opus resuming a mixed session (the CLI login here is expired). qwen3.5:0.8b cannot do real work: see the note.
+
+## Earlier: safety floor part 2, 0.9.18 (2026-10-31, audit thread)
 
 - **Lockdown (B1, most of it):** CSP and `withGlobalTauri: false` (`src-tauri/tauri.conf.json`). The dialog permission is cut to `ask` and `message`; folder and save pickers moved to Rust (`pick_folder`, `pick_save`, `new_project_dir`), which grant what the user picked. File commands are scoped in Rust (`src-tauri/src/scope.rs`, `extras.rs`) to the startup board folders and vault, app data, `~/.paddock`, `~/.claude`, `~/.codex`, temp and the dialog grants. Paths are checked as written and as resolved on disk, and credential files are denied. `http_post_json` reaches only local Ollama or the startup planner URL's https host, with no redirects. The API token comes from `getrandom`.
 - **Documents:** placed docs (`gideon html`) and Graphify pages load through the new `gdoc` protocol (`serve_doc`), which serves UTF-8 with a sandbox CSP header. The inline scripts and CDNs in agent docs keep working under the app CSP. `src/guard.ts` (`safeToken`, `safeUrl`, `insideRoot`, `docUrl`) guards model text before it reaches a command line.

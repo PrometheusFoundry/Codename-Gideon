@@ -1,9 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyError, askTier } from "../src/router.ts";
+import { classifyError, askTier, claudeDown } from "../src/router.ts";
 
 const S = (o: Record<string, string> = {}) => ({ routeLight: "nv:a/b", routeGeneral: "claude-sonnet", routeStrong: "claude-opus", routeFallback: "local:qwen", nvidiaModels: "a/b", ...o }) as never;
 const claudeSpy = () => { const calls: string[] = []; return { calls, fn: async (m: string) => { calls.push(m); return "claude-ok"; } }; };
+
+test("claudeDown: Claude Code's own failure lines count, talk about limits does not", () => {
+  for (const l of ["You've hit your session limit · resets 3pm", "  ⎿  You've reached your weekly limit", "● API Error: 529 Overloaded", "⎿  API Error: 401 Invalid API key · Please run /login", "Credit balance too low · Add funds", "Please run /login", "API Error: Connection error.", "Failed to authenticate: OAuth session expired and could not be refreshed"])
+    assert.ok(claudeDown(["● ok", l, "───", "> "]), l);
+  for (const l of ["● The rate limit is 35 calls a minute and you've hit your limit", "I saw API Error: 429 in the log", "API Error: 400 duplicate tool_use ID", "● Fixed the 429 handling"])
+    assert.equal(claudeDown([l]), "", l);
+  assert.equal(claudeDown(["You've hit your limit"], true), "", "mid-turn text is not trusted");
+  assert.equal(claudeDown(["✻ 401 fake · Retrying in 2s · attempt 3/10"], true), "", "the first retries are Claude Code's own");
+  assert.ok(claudeDown(["✻ 529 Overloaded · Retrying in 20s · attempt 4/10"], true));
+  assert.equal(claudeDown(["You've hit your limit", ...Array(20).fill("later output")]), "", "only the tail counts");
+});
 
 test("classifyError table", () => {
   const t: [string, string][] = [

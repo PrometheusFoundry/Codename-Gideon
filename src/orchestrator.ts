@@ -528,7 +528,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
     task.value = d.task;
     task.rows = 3;
     task.disabled = phase === "running" || phase === "planning";
-    task.oninput = () => { d.task = task.value; host.save(); };
+    task.oninput = () => { d.task = task.value; host.save(); planBtn.disabled = compareBtn.disabled = !d.task.trim(); };
     const opts = el("div", "row");
     const sel = (name: string, values: [string, string][], cur: string, set: (v: string) => void) => {
       const s = el("select");
@@ -550,11 +550,9 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
       b.onclick = on;
       return b;
     };
-    opts.append(
-      btn(phase === "planning" ? "Planning…" : d.plan ? "Re-plan" : "Plan", d.plan ? "" : "primary", () => { d.compare = false; plan(); }, phase === "planning" || phase === "running" || !d.task.trim()),
-      btn("Compare", "", () => compare().then(render), phase === "planning" || phase === "running" || !d.task.trim()),
-      btn("Run", "primary", start, phase !== "planned"),
-    );
+    const planBtn = btn(phase === "planning" ? "Planning…" : d.plan ? "Re-plan" : "Plan", d.plan ? "" : "primary", () => { d.compare = false; plan(); }, phase === "planning" || phase === "running" || !d.task.trim());
+    const compareBtn = btn("Compare", "", () => compare().then(render), phase === "planning" || phase === "running" || !d.task.trim());
+    opts.append(planBtn, compareBtn, btn("Run", "primary", start, phase !== "planned"));
     head.append(task, opts);
 
     const parts: HTMLElement[] = [head];

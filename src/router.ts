@@ -4,20 +4,21 @@ import type { Settings } from "./types";
 // Gideon's model router: light / general / strong work goes to the model Settings names for that tier.
 // Models are "nv:<NVIDIA Build id>" (free endpoints, key read by the Rust core only), "local:<Ollama name>", or a Claude
 // model run headless (`claude -p`). NVIDIA models must be in the user's enabled list; there is never a paid fallback.
+// "brain" is the second brain: a free model GIDEON consults for a second opinion. It only advises (text in, text out).
 
-export type Tier = "light" | "general" | "strong";
-export const TIERS: Tier[] = ["light", "general", "strong"];
+export type Tier = "light" | "general" | "strong" | "brain";
+export const TIERS: Tier[] = ["light", "general", "strong", "brain"];
 export const isExternal = (m: string) => m.startsWith("local:") || m.startsWith("nv:");
 
 const enabledNv = (s: Settings) => String(s.nvidiaModels ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-export const routeFor = (s: Settings, tier: Tier) => String({ light: s.routeLight, general: s.routeGeneral, strong: s.routeStrong }[tier] ?? "").trim();
+export const routeFor = (s: Settings, tier: Tier) => String({ light: s.routeLight, general: s.routeGeneral, strong: s.routeStrong, brain: s.routeBrain }[tier] ?? "").trim();
 export const nvidiaReady = () => invoke<boolean>("nvidia_key").catch(() => false);
 let nvEnabled: string[] = [];
 /** NVIDIA models offered in model pickers: only the enabled ones, and only when NVIDIA_API_KEY is set. */
 export async function loadNvidiaModels(s: Settings) { nvEnabled = (await nvidiaReady()) ? enabledNv(s) : []; return nvEnabled; }
 export const nvidiaModels = () => nvEnabled;
 /** Tell the app a third-party model is being called (main.ts shows it in the notification bell). */
-const announce = (model: string) => window.dispatchEvent(new CustomEvent("gideon:model-call", { detail: model }));
+export const announce = (model: string) => window.dispatchEvent(new CustomEvent("gideon:model-call", { detail: model }));
 
 /** Is Ollama up with this model pulled? /api/show answers without loading the model. */
 export const ollamaHas = (model: string) =>
@@ -26,19 +27,24 @@ export const ollamaHas = (model: string) =>
 /** One prompt to a local Ollama model (no tools: everything it needs is in the prompt). */
 export async function ollama(model: string, prompt: string) {
   announce(`local:${model}`);
-  const body = JSON.stringify({ model, stream: false, think: false, messages: [{ role: "user", content: prompt }], options: { num_ctx: 16384 } });
-  const raw = await invoke<string>("http_post_json", { url: "http://localhost:11434/api/chat", key: "", body, timeoutSecs: 900 });
+  const call = (num_ctx: number) => invoke<string>("http_post_json", { url: "http://localhost:11434/api/chat", key: "",
+    body: JSON.stringify({ model, stream: false, think: false, messages: [{ role: "user", content: prompt }], options: { num_ctx } }), timeoutSecs: 900 });
+  // With about 2 GB of commit memory free, llama-server crashes loading 16384 (500, GGML_ASSERT mem_buffer) and 4096 loads (2026-10-31).
+  const raw = await call(16384).catch((e) => { if (!/llama-server process has terminated|mem_buffer/.test(String(e))) throw e; return call(4096); });
   return String(JSON.parse(raw).message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }
 
 /** One prompt to an NVIDIA Build free endpoint. Reasoning text (reasoning_content) is dropped, never taken as the answer. */
-export async function nvidia(s: Settings, model: string, prompt: string, maxTokens = 4096) {
+export async function nvidia(s: Settings, model: string, prompt: string, maxTokens = 8192) {
   if (!enabledNv(s).includes(model)) throw new Error(`NVIDIA model ${model} is not enabled (Settings → Model router).`);
   announce(`nv:${model}`);
   // Reasoning off: with it on, lightning/minimax/super-vl spent the whole budget thinking and returned nothing on a code review (2026-10-24).
   const body = JSON.stringify({ model, messages: [{ role: "user", content: prompt }], max_tokens: maxTokens, temperature: 0.2, stream: false, chat_template_kwargs: { enable_thinking: false } });
   const raw = await invoke<string>("nvidia_post", { path: "chat/completions", body, timeoutSecs: 600 });
-  return String(JSON.parse(raw).choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  const text = String(JSON.parse(raw).choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  // Minimax and gpt-oss reason even with thinking off (3.5k tokens on a 2k-token review); a budget spent that way must not pass as an answer.
+  if (!text) throw new Error(`NVIDIA ${model} returned an empty answer.`);
+  return text;
 }
 
 /** Run a text-only prompt on any external model string ("nv:…" or "local:…"). */
@@ -90,7 +96,7 @@ export async function testModels(s: Settings) {
       .then((r) => new Set<string>((JSON.parse(r).data ?? []).map((m: { id: string }) => m.id))).catch((e) => String(e));
     for (const m of enabledNv(s)) {
       const t0 = performance.now();
-      const ok = await nvidia(s, m, "Reply with exactly: OK", 16).then((x) => `ok "${x.slice(0, 20)}"`).catch((e) => `failed: ${String(e).slice(0, 140)}`);
+      const ok = await nvidia(s, m, "Reply with exactly: OK", 512).then((x) => `ok "${x.slice(0, 20)}"`).catch((e) => `failed: ${String(e).slice(0, 140)}`);
       rows.push(`nv:${m} — ${typeof listed === "string" ? "catalog unreachable" : listed.has(m) ? "in catalog" : "NOT in catalog"} — ${ok} — ${Math.round(performance.now() - t0)} ms`);
     }
   }

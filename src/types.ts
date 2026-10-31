@@ -87,7 +87,7 @@ export interface Saved { version: 1; active: string; boards: Board[]; profiles?:
   settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; activity?: boolean; inspector?: boolean; sessionStart?: number; neuralProject?: string };
   templates?: { name: string; nodes: Node[]; links: Link[] }[]; automations?: any[];
   projectNames?: Record<string, string> /* display name per project folder */;
-  agile?: { cards: AgileCard[] } }
+  agile?: { cards: AgileCard[]; moved?: Record<string, { col: string; from: string; at: number }> /* board card id: dragged by the user */ } }
 
 /** What node modules may use from the app, so they don't import main.ts. */
 export interface Ctx {

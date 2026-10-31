@@ -6,6 +6,9 @@ import { type Ctx, type Node, el, uid } from "./types";
 interface Card { id: string; text: string }
 interface Column { id: string; title: string; cards: Card[] }
 
+/** Opens a URL in the default browser. Not explorer.exe: it can ignore a URL and open the Documents folder instead. */
+export const openInBrowser = (url: string) => safeUrl(url) ? invoke("run_cmd", { cwd: ".", program: "rundll32.exe", args: ["url.dll,FileProtocolHandler", url], stdin: null }) : Promise.reject(new Error("Not a plain http(s) URL."));
+
 export function mountKanban(body: HTMLElement, n: Node, ctx: Ctx) {
   const d: { columns: Column[] } = (n.data ??= {
     columns: ["To do", "Doing", "Done"].map((title) => ({ id: uid(), title, cards: [] })),
@@ -210,7 +213,7 @@ export function mountWeb(body: HTMLElement, n: Node, ctx: Ctx) {
   inspect.onclick = () => invoke("open_devtools");
   const ext = el("button", "", "Open");
   ext.title = "Open in your default browser";
-  ext.onclick = () => safeUrl(d.url) && invoke("run_cmd", { cwd: ".", program: "explorer.exe", args: [d.url], stdin: null });
+  ext.onclick = () => void openInBrowser(d.url).catch(() => {});
   bar.append(url, reload, ext, inspect);
   body.append(bar, frame);
   // A document an agent placed (gideon html) renders in place; typing a URL turns the tile back into a preview.

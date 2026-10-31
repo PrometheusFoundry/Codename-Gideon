@@ -141,28 +141,62 @@ const ACTIONS = `{"type":"spawn","agent":"claude|codex|gemini|opencode|aider|cop
 {"type":"resume_all"}
 {"type":"layout"}`;
 
-export async function plan(command: string, snapshot: object, s: Settings, cwd: string): Promise<Plan> {
-  const prompt = `You control Gideon, a desktop board of coding-agent terminals. Turn the user's spoken command into actions.
-Board snapshot: ${JSON.stringify(snapshot)}
-User command: ${JSON.stringify(command)}
+// Short memory of the spoken conversation, so you can talk to Gideon back and forth. Kept in this window only.
+const talk: { you: string; gideon: string }[] = [];
+
+/** Ollama's OpenAI-style endpoint on this computer: free, offline, nothing leaves the machine. */
+async function askLocal(model: string, prompt: string) {
+  announce(`${model} (local, Ollama)`);
+  const res = await invoke<string>("http_post_json", {
+    url: "http://localhost:11434/v1/chat/completions", key: "",
+    body: JSON.stringify({ model, temperature: 0.3, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }),
+  });
+  return String(JSON.parse(res).choices?.[0]?.message?.content ?? "");
+}
+
+export async function plan(command: string, snapshot: object, s: Settings, cwd: string, spoken = false): Promise<Plan> {
+  const recent = talk.length ? `Conversation so far (oldest first): ${JSON.stringify(talk)}\n` : "";
+  const prompt = `You are Gideon, a friendly female assistant who runs a desktop board of coding-agent terminals. The user speaks to you.
+${recent}Board snapshot: ${JSON.stringify(snapshot)}
+User said: ${JSON.stringify(command)}
 Allowed actions (JSON objects):
 ${ACTIONS}
-Rules: only include actions the user asked for. Use console titles exactly as in the snapshot. "reply" is one short, friendly sentence that will be spoken aloud, in the user's language.
+Rules: if the user gives a command for the board, include only the actions they asked for, using console titles exactly as in the snapshot, and make "reply" one short sentence.
+If the user is just talking or asking a question, answer it yourself in "reply" (at most three short sentences, warm and natural, no lists or markdown) and leave "actions" empty.
+"reply" is spoken aloud, in the user's language.
 Respond with only this JSON and nothing else: {"reply": "...", "actions": [...]}`;
-  let text: string;
-  if (s.plannerEngine === "http") {
-    announce(`${s.plannerModel} at ${s.plannerUrl}`);
-    const res = await invoke<string>("http_post_json", {
-      url: s.plannerUrl.replace(/\/+$/, "") + "/chat/completions", key: s.plannerKey,
-      body: JSON.stringify({ model: s.plannerModel, temperature: 0, messages: [{ role: "user", content: prompt }] }),
-    });
-    text = JSON.parse(res).choices?.[0]?.message?.content ?? "";
-  } else {
-    text = await runCli(cwd, s.plannerCli, prompt);
+  let text = "";
+  // Spoken input goes to the local voice brain first (e.g. local:qwen3.5:0.8b); if Ollama is off or the answer
+  // isn't usable, the normal planner below takes over.
+  const local = spoken && /^local:/.test(s.voiceBrain ?? "") ? s.voiceBrain.slice(6) : "";
+  if (local) text = await askLocal(local, prompt).catch(() => "");
+  let p = parse(text);
+  if (!p) {
+    if (s.plannerEngine === "http") {
+      announce(`${s.plannerModel} at ${s.plannerUrl}`);
+      const res = await invoke<string>("http_post_json", {
+        url: s.plannerUrl.replace(/\/+$/, "") + "/chat/completions", key: s.plannerKey,
+        body: JSON.stringify({ model: s.plannerModel, temperature: 0, messages: [{ role: "user", content: prompt }] }),
+      });
+      text = JSON.parse(res).choices?.[0]?.message?.content ?? "";
+    } else {
+      text = await runCli(cwd, s.plannerCli, prompt);
+    }
+    p = parse(text);
+    if (!p) throw new Error(`The planner did not answer in JSON: ${text.slice(0, 120)}`);
   }
-  const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-  const p = JSON.parse(json) as Plan;
-  return { reply: String(p.reply ?? ""), actions: Array.isArray(p.actions) ? p.actions : [] };
+  if (spoken) { talk.push({ you: command, gideon: p.reply }); talk.splice(0, talk.length - 6); }
+  return p;
+}
+
+/** Pulls the JSON plan out of a model answer (small local models may add <think> blocks or chatter around it). */
+function parse(text: string): Plan | null {
+  const t = text.replace(/<think>[\s\S]*?<\/think>/gi, "");
+  try {
+    const p = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+    if (typeof p?.reply !== "string" && !Array.isArray(p?.actions)) return null;
+    return { reply: String(p.reply ?? ""), actions: Array.isArray(p.actions) ? p.actions : [] };
+  } catch { return null; }
 }
 
 /** Start downloading the neural voice early (e.g. when you press the mic). */

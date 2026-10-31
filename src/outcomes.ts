@@ -3,7 +3,7 @@
 export const MAX_LOG_BYTES = 1536 * 1024;
 export const needsRotate = (size: number, add: number) => size + add > MAX_LOG_BYTES;
 
-export const PERSONA: Record<string, string> = { Explore: "ORACLE", "quick-edit": "FORGE", coder: "FORGE", tester: "SENTINEL", reviewer: "SENTINEL", architect: "ATLAS", "general-purpose": "GIDEON" };
+export const PERSONA: Record<string, string> = { Explore: "ORACLE", "quick-edit": "FORGE", coder: "FORGE", tester: "SENTINEL", reviewer: "SENTINEL", architect: "ATLAS", researcher: "ORACLE", "general-purpose": "GIDEON" };
 
 /** Inspect an Agent/Task tool input. Warns, never blocks, never throws. */
 export function checkDispatch(input: unknown, roster: Record<string, { model: string }>) {

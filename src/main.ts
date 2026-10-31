@@ -16,6 +16,7 @@ import { mountKanban, mountChecklist, mountText, mountCalendar, mountWeb, mountI
 import { mountCode, mountFile, mountVault, mountDoc, mountDiagram, mountFigure } from "./studios";
 import { Ink } from "./ink";
 import { mountGraphify } from "./graphify";
+import { mountFloorplan } from "./floorplan";
 import { mountAgents } from "./agents";
 import { mountOrchestrator, type OrchHost } from "./orchestrator";
 import { mountMission, mountSubagent, type MissionHost } from "./mission";
@@ -83,6 +84,7 @@ const ITEMS: { kind: Kind; title: string; hint: string }[] = [
   { kind: "doc", title: "Document studio", hint: "docs from the repo, PDF" },
   { kind: "diagram", title: "Diagram studio", hint: "diagrams from the repo" },
   { kind: "graphify", title: "Graphify", hint: "knowledge graph of the repo" },
+  { kind: "floorplan", title: "Floorplan", hint: "plain-English map of the app" },
 ];
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -463,7 +465,7 @@ function mountBoard(b: Board) {
 const SIZES: Record<Kind, [number, number]> = {
   console: [640, 400], note: [280, 220], git: [420, 380], usage: [460, 320], kanban: [760, 420], checklist: [300, 300],
   text: [520, 110], calendar: [560, 460], web: [720, 480], image: [400, 300], memory: [420, 340], code: [820, 520],
-  file: [600, 460], vault: [860, 540], doc: [720, 600], diagram: [760, 560], figure: [600, 420], graphify: [980, 660],
+  file: [600, 460], vault: [860, 540], doc: [720, 600], diagram: [760, 560], figure: [600, 420], graphify: [980, 660], floorplan: [980, 660],
   agents: [1000, 640], orchestrator: [900, 700], mission: [760, 560], subagent: [300, 230], automations: [620, 520], pipeline: [720, 760],
 };
 
@@ -606,6 +608,7 @@ function mountNode(b: Board, n: Node, start: boolean) {
     case "diagram": mountDiagram(body, n, ctx); break;
     case "figure": mountFigure(body, n); break;
     case "graphify": mountGraphify(body, n, ctx); break;
+    case "floorplan": mountFloorplan(body, n, ctx); break;
     case "agents": mountAgents(body, n, {
       cwd: b.cwd,
       openFile: (path, title) => addNode({ kind: "file", title, data: { path } }),

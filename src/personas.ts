@@ -39,7 +39,7 @@ export const PERSONA = Object.fromEntries(PERSONAS.map((p) => [p.id, p])) as Rec
 const RULES: [RegExp, string][] = [
   [/gideon|mission|orchestrat/i, "gideon"],
   // Spec v2.0 (option B): SENTINEL runs the `reviewer` sub-agent; SCOUT, MNEMOSYNE and KEEPER folded into ORACLE, SCRIBE and RELEASE.
-  [/^reviewer$/i, "sentinel"], [/scout/i, "oracle"], [/mnemosyne|vault/i, "scribe"], [/keeper/i, "release"],
+  [/^reviewer$/i, "sentinel"], [/^researcher$/i, "oracle"], [/scout/i, "oracle"], [/mnemosyne|vault/i, "scribe"], [/keeper/i, "release"],
   [/recover|phoenix|rollback|incident|restore|retry/i, "phoenix"],
   [/secur|aegis|privacy|threat|vuln/i, "aegis"],
   [/review|critic|approv|audit|adversar/i, "critic"],

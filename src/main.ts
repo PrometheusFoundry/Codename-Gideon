@@ -29,6 +29,7 @@ import { openCompose } from "./compose";
 import { quickOpen } from "./quickopen";
 import { mountCommand, type CommandApi } from "./command";
 import { Recorder, transcribe, speak, warmVoice, plan, brainDump, previewVoice, type Plan } from "./voice";
+import { chirp, chirpFor, greet } from "./chirp";
 import { type Board, type Ctx, type Kind, type Link, type LinkType, type Node, type Profile, type Saved, type Settings, DEFAULT_SETTINGS, uid, esc } from "./types";
 import { safeToken, safeUrl, insideRoot } from "./guard";
 import { SearchAddon } from "@xterm/addon-search";
@@ -1705,7 +1706,7 @@ async function runCommand(text: string, spoken: boolean): Promise<string> {
     return consoles().map((n) => `${n.title}: ${live.get(n.id)?.status ?? "?"}`).join(" · ") || "No consoles.";
   }
   const s = settings();
-  if (s.plannerEngine === "off") {
+  if (s.plannerEngine === "off" && !(spoken && s.voiceBrain)) {
     return "Try: spawn 2 claude · tell team api: run the tests · tell all: commit your work · next · status · resume all · stop codex · note … · tidy · kanban · git. (Turn on the planner in Settings for free-form commands.)";
   }
   return runPlanner(text, spoken);
@@ -1730,12 +1731,12 @@ async function runPlanner(text: string, spoken: boolean) {
   let p: Plan;
   try {
     cmdOut.textContent = "Planning…";
-    p = await plan(text, boardSummary(), settings(), b.cwd);
+    p = await plan(text, boardSummary(), settings(), b.cwd, spoken);
   } catch (e) {
     return `Planner failed: ${String(e).slice(0, 300)}`;
   }
   const done = await executePlan(p);
-  if (spoken && settings().speak) speak(p.reply, settings().ttsVoice);
+  if (spoken && settings().speak) { chirp("blip"); speak(p.reply, settings().ttsVoice); }
   return [p.reply, done].filter(Boolean).join("  —  ");
 }
 
@@ -1854,7 +1855,7 @@ async function runBrainDump(said: string, status: (m: string) => void) {
   const tasks = r?.tasks ?? 0;
   const reply = r ? `Got it. ${tasks} task${tasks === 1 ? "" : "s"}${saved ? ", saved to your vault" : ""}.` : `Saved your brain dump${saved ? " to the vault" : ""}. I'll sort it when a model is free.`;
   status(reply);
-  if (s.speak) speak(reply, s.ttsVoice);
+  if (s.speak) { chirp(r ? "done" : "question"); speak(reply, s.ttsVoice); }
   if (r) retryDumps();
 }
 /** The queue: re-sort any dump still marked unsorted (a model was down or capped when it was recorded). */
@@ -1923,7 +1924,11 @@ function notify(nodeId: string | undefined, title: string, body: string, alert =
   const looking = !!n && focused === n.id && document.hasFocus();
   notifs.unshift({ id: uid(), node: n?.id, title, body: text, at: Date.now(), read: looking });
   logEvent(`${title}: ${text}`, n?.id, /fail|error/i.test(title + text) ? "error" : "info");
-  if (settings().announce && settings().voice && /done|fail|waiting|needs|question/i.test(title + " " + text)) speak(`${title}. ${text.slice(0, 140)}`, settings().ttsVoice);
+  if (settings().announce && settings().voice && /done|fail|waiting|needs|question/i.test(title + " " + text)) {
+    const c = chirpFor(title + " " + text);
+    if (c) chirp(c);
+    speak(`${title}. ${text.slice(0, 140)}`, settings().ttsVoice);
+  }
   notifs.splice(100);
   if (n && !looking) {
     unread.set(n.id, (unread.get(n.id) ?? 0) + 1);
@@ -3423,7 +3428,6 @@ document.addEventListener("keydown", (e) => {
 (async () => {
   paint();
   try {
-    await initFree(settings).catch(() => {});
     const raw = await invoke<string>("load_state");
     if (raw) state = JSON.parse(raw);
   } catch (e) {
@@ -3431,6 +3435,7 @@ document.addEventListener("keydown", (e) => {
     message(`Your saved boards (boards.json in the app data folder) could not be read, so Gideon will not save ` +
       `changes this session to avoid overwriting them.\n\n${e}`, { kind: "error" });
   }
+  await initFree(settings).catch(() => {}); // after the load: before it, a saved "Free models only" looked on in the UI while consoles ran on Claude
   // Loops never restart by themselves after a relaunch.
   state.boards.forEach((b) => b.nodes.forEach((n) => n.loop && (n.loop.on = false)));
   scrollDir = await invoke<string>("app_dir", { sub: "scrollback" });
@@ -3454,5 +3459,6 @@ document.addEventListener("keydown", (e) => {
   });
   $("#gideonBtn").onclick = () => gideon?.show();
   gideon.show(); // GIDEON is the landing view; "Boards" or Home returns to the projects
+  if (settings().voice) greet();
   
 })();

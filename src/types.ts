@@ -33,6 +33,7 @@ export interface Settings {
   speak: boolean;
   ttsVoice: string;      // Kokoro voice id, or "system" for the Windows voice
   dumpModel: string;     // sorts brain dumps: a router tier (light|general|strong), nv:<id>, local:<ollama> or a Claude model
+  voiceBrain: string;    // answers what you say out loud: local:<ollama model> (free, on this PC), or empty to use the planner
   gpu: boolean;
   desktopNotify: boolean;
   shell: "powershell" | "pwsh" | "cmd"; // plain shell consoles on Windows; agents always start through cmd.exe
@@ -57,7 +58,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   autoApprove: false, plannerEngine: "cli", plannerCli: "claude -p", plannerUrl: "https://api.groq.com/openai/v1",
   plannerModel: "openai/gpt-oss-120b", plannerKey: "", studioCli: "claude -p", voiceModel: "Xenova/whisper-base", speak: true,
-  ttsVoice: "af_heart", dumpModel: "light", // free NVIDIA tier, then the local fallback: works when Claude is capped
+  ttsVoice: "af_heart", dumpModel: "light", voiceBrain: "local:qwen3.5:0.8b", // free NVIDIA tier, then the local fallback: works when Claude is capped
   gpu: true, desktopNotify: true, shell: "powershell", background: "dots", fontSize: "13", voice: true, announce: true, maxWorkers: 4, maxRetries: 2,
   // Matrix 2026-10-24 (docs/gideon-directive-assessment.md §5): bolt-e4b 0.2-0.5 s, minimax-m3.1-flash 0.2-0.7 s, lightning 2-5 s, all PASS
   // (text, classify, JSON, tools). super-vl answers as private/nvidia/nemotron-3.5-super-120b-a12b, gpt-oss-20b 7-13 s: kept as options only.

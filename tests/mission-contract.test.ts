@@ -9,6 +9,10 @@ const floorplan = readFileSync(new URL("../src/floorplan.ts", import.meta.url), 
 test("contract carries the floorplan, apply and paid-action rules", () => {
   for (const s of ["Never run scripts/apply-baseline.sh with --apply", "floorplan/graph.json", "never run scripts from a project's floorplan/", "Paid actions:", "aegis-threat-model"]) assert.ok(mission.includes(s), s);
 });
+test("private diffs stay off free models unless the user allows it", () => {
+  assert.ok(mission.includes("send a private diff to gideon llm only if the user has said"));
+  assert.ok(!mission.includes("gideon llm strong with the diff"));
+});
 test("researcher is read-only and apply-baseline --apply is disallowed", () => {
   const researcher = mission.match(/^\s+researcher: \{[\s\S]*?tools: \[(.*?)\]/m);
   assert.ok(researcher, "researcher on the roster");

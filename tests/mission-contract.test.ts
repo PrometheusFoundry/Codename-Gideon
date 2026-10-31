@@ -15,6 +15,9 @@ test("researcher is read-only and apply-baseline --apply is disallowed", () => {
   assert.equal(researcher[1], '"Read", "Grep", "Glob", "WebSearch", "WebFetch", "Skill"');
   assert.ok(mission.includes('--disallowedTools ${arg("Bash(*apply-baseline*--apply*)")}'));
 });
+test("floorplan can be added from the rail", () => {
+  assert.ok(readFileSync(new URL("../index.html", import.meta.url), "utf8").includes('data-add="floorplan"'));
+});
 test("floorplan view executes nothing from the repo", () => {
   assert.ok(!floorplan.includes("run_cmd") && !floorplan.includes("query.mjs"));
 });

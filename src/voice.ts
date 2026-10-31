@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Settings } from "./types";
 import { runCli } from "./studios";
 import { announce, askTier } from "./router";
+import { looksLikeCommand, chatPrompt, chatReply } from "./voicechat";
 
 // ---------- on-device speech to text ----------
 // Whisper runs in the app (ONNX/WASM). The model downloads from Hugging Face on first use and is cached;
@@ -144,14 +145,15 @@ const ACTIONS = `{"type":"spawn","agent":"claude|codex|gemini|opencode|aider|cop
 // Short memory of the spoken conversation, so you can talk to Gideon back and forth. Kept in this window only.
 const talk: { you: string; gideon: string }[] = [];
 
-/** Ollama's OpenAI-style endpoint on this computer: free, offline, nothing leaves the machine. */
+/** Ollama's native endpoint on this computer: free, offline, nothing leaves the machine. Only it takes think:false:
+ *  with thinking on, qwen3.5:0.8b took 17-30 s and sometimes returned nothing; off, about 2.5 s (2026-10-31). */
 async function askLocal(model: string, prompt: string) {
   announce(`${model} (local, Ollama)`);
   const res = await invoke<string>("http_post_json", {
-    url: "http://localhost:11434/v1/chat/completions", key: "",
-    body: JSON.stringify({ model, temperature: 0.3, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }),
+    url: "http://localhost:11434/api/chat", key: "",
+    body: JSON.stringify({ model, stream: false, think: false, format: "json", options: { temperature: 0.3, num_ctx: 4096, num_predict: 160 }, messages: [{ role: "user", content: prompt }] }),
   });
-  return String(JSON.parse(res).choices?.[0]?.message?.content ?? "");
+  return String(JSON.parse(res).message?.content ?? "");
 }
 
 export async function plan(command: string, snapshot: object, s: Settings, cwd: string, spoken = false): Promise<Plan> {
@@ -166,11 +168,11 @@ If the user is just talking or asking a question, answer it yourself in "reply" 
 "reply" is spoken aloud, in the user's language.
 Respond with only this JSON and nothing else: {"reply": "...", "actions": [...]}`;
   let text = "";
-  // Spoken input goes to the local voice brain first (e.g. local:qwen3.5:0.8b); if Ollama is off or the answer
-  // isn't usable, the normal planner below takes over.
-  const local = spoken && /^local:/.test(s.voiceBrain ?? "") ? s.voiceBrain.slice(6) : "";
-  if (local) text = await askLocal(local, prompt).catch(() => "");
-  let p = parse(text);
+  // Spoken chat goes to the local voice brain first (e.g. local:qwen3.5:0.8b). Commands, Ollama being off and unusable
+  // answers go to the normal planner below.
+  const local = spoken && /^local:/.test(s.voiceBrain ?? "") && !looksLikeCommand(command) ? s.voiceBrain.slice(6) : "";
+  const said = local ? chatReply(await askLocal(local, chatPrompt(recent, command)).catch(() => "")) : "";
+  let p = said ? { reply: said, actions: [] } : parse(text);
   if (!p) {
     if (s.plannerEngine === "http") {
       announce(`${s.plannerModel} at ${s.plannerUrl}`);

@@ -100,9 +100,14 @@ fn clip(s: &str, max: usize) -> String {
 /// Anthropic request to OpenAI chat messages. Thinking blocks are dropped: their signatures mean nothing to another model.
 fn to_chat(req: &Value) -> Vec<Value> {
     let mut out = vec![];
-    let sys = text_of(&req["system"]);
+    // Claude Code also sends hook context as system-role messages: 50k chars here. They are not the user speaking.
+    let mut sys = text_of(&req["system"]);
+    for m in req["messages"].as_array().into_iter().flatten().filter(|m| m["role"] == "system") {
+        sys += &format!("\n\n{}", text_of(&m["content"]));
+    }
+    let sys = sys.trim();
     if !sys.is_empty() { out.push(json!({ "role": "system", "content": sys })); }
-    for m in req["messages"].as_array().into_iter().flatten() {
+    for m in req["messages"].as_array().into_iter().flatten().filter(|m| m["role"] != "system") {
         let role = m["role"].as_str().unwrap_or("user");
         let blocks = m["content"].as_array().cloned().unwrap_or_default();
         if role == "assistant" {
@@ -200,6 +205,8 @@ fn shrink(req: &Value, ctx: usize) -> (Vec<Value>, Vec<Value>) {
     let mut tools = to_functions(req, 200);
     tools.retain(|t| LOCAL_TOOLS.contains(&t["function"]["name"].as_str().unwrap_or_default()));
     for t in &mut tools {
+        let first = t["function"]["description"].as_str().unwrap_or_default().lines().next().unwrap_or_default().to_string();
+        t["function"]["description"] = json!(first);
         if let Some(props) = t["function"]["parameters"]["properties"].as_object_mut() {
             props.retain(|k, _| !k.starts_with('-') && k != "multiline" && k != "head_limit" && k != "offset" && k != "dangerouslyDisableSandbox" && k != "run_in_background");
             for p in props.values_mut() { if let Some(o) = p.as_object_mut() { o.remove("description"); } }
@@ -299,6 +306,14 @@ fn did_nothing(req: &Value, reply: &Value) -> bool {
     req["tools"].as_array().is_some_and(|t| !t.is_empty()) && reply["stop_reason"] != "tool_use"
 }
 
+/// Qwen can fix a bug and then repeat the same Write and Bash calls for minutes (2026-10-31). A call it has already made twice in this conversation counts as stuck.
+fn is_stuck(req: &Value, reply: &Value) -> bool {
+    let past: Vec<&Value> = req["messages"].as_array().into_iter().flatten().filter(|m| m["role"] == "assistant")
+        .flat_map(|m| m["content"].as_array().into_iter().flatten()).filter(|c| c["type"] == "tool_use").collect();
+    reply["content"].as_array().into_iter().flatten().filter(|c| c["type"] == "tool_use")
+        .any(|c| past.iter().filter(|p| p["name"] == c["name"] && p["input"] == c["input"]).count() >= 2)
+}
+
 fn answer(app: &AppHandle, req: &Value) -> Result<Value, (u16, String)> {
     let routes = ROUTES.lock().unwrap().clone().unwrap_or_default();
     let list = candidates(&routes, req["model"].as_str().unwrap_or_default());
@@ -309,6 +324,7 @@ fn answer(app: &AppHandle, req: &Value) -> Result<Value, (u16, String)> {
         let r = match m.strip_prefix("nv:") { Some(id) => nvidia(app, id, req), None => ollama(app, m.trim_start_matches("local:"), req) };
         match r {
             Ok(v) if m.starts_with("local:") && i + 1 < list.len() && did_nothing(req, &v) => { why = format!("{m} answered without doing the work"); held = Some(v); }
+            Ok(v) if m.starts_with("local:") && i + 1 < list.len() && is_stuck(req, &v) => { why = format!("{m} is repeating itself"); held = Some(v); }
             Ok(v) => return Ok(v),
             Err(e) if too_long(&e) => return Err((400, format!("prompt is too long: {}", clip(&e, 300)))), // Claude Code compacts on this
             Err(e) => why = format!("{m} failed ({})", clip(&e, 200)),
@@ -373,6 +389,12 @@ mod tests {
             { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t1", "is_error": true, "content": [{ "type": "text", "text": "gone" }] }, { "type": "text", "text": "more" }] },
             { "role": "assistant", "content": [{ "type": "thinking", "thinking": "only thinking" }] },
         ] });
+        let mut with_hook = req.clone();
+        with_hook["messages"].as_array_mut().unwrap().insert(1, json!({ "role": "system", "content": [{ "type": "text", "text": "hook context" }] }));
+        let hooked = to_chat(&with_hook);
+        assert_eq!(hooked.len(), 5);
+        assert_eq!(hooked[0]["content"], "sys\n\nhook context");
+        assert_eq!(hooked[1]["content"], "fix it");
         let c = to_chat(&req);
         assert_eq!(c.len(), 5);
         assert_eq!(c[0]["content"], "sys");
@@ -432,6 +454,16 @@ mod tests {
         assert!(did_nothing(&req, &text));
         assert!(!did_nothing(&req, &call));
         assert!(!did_nothing(&json!({ "messages": [] }), &text), "no tools offered");
+    }
+
+    #[test]
+    fn a_call_made_twice_before_counts_as_stuck() {
+        let call = json!({ "type": "tool_use", "id": "a", "name": "Bash", "input": { "command": "python t.py" } });
+        let turn = json!({ "role": "assistant", "content": [{ "type": "tool_use", "id": "b", "name": "Bash", "input": { "command": "python t.py" } }] });
+        let reply = json!({ "content": [call] });
+        assert!(!is_stuck(&json!({ "messages": [turn] }), &reply));
+        assert!(is_stuck(&json!({ "messages": [turn, turn] }), &reply));
+        assert!(!is_stuck(&json!({ "messages": [turn, turn] }), &json!({ "content": [{ "type": "tool_use", "name": "Bash", "input": { "command": "ls" } }] })));
     }
 
     #[test]

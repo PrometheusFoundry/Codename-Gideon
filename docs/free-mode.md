@@ -19,13 +19,24 @@ Decision (Mubeen, 2026-10-31): Opus is the main model, Qwen on this PC is second
 | Real expired CLI login: "Login expired" moves GIDEON | VERIFIED |
 | NVIDIA nemotron lightning: fix a bug, run the test | VERIFIED, 7 calls, about 2 s each, 30k-token prompts |
 | Claude returns: same session resumes and reviews | VERIFIED with a stand-in (minimax behind the fake URL): it found the wrong diagnosis and fixed it |
-| Real Opus resuming a mixed session | NOT RUN, the CLI login is expired |
+| Real Opus resuming a mixed session | VERIFIED: it read the session, including the free models' tool calls, and answered |
+| Saved "Free models only" after a restart | VERIFIED after a fix: 7 turns, 0 on Claude. Before the fix the panel said free while real Opus ran |
 | Qwen error or missing model moves to NVIDIA | VERIFIED |
 | NVIDIA broken: Qwen's reply stands | VERIFIED on one text reply |
-| Qwen out of memory on a real load | NOT RUN (same path as any Ollama error; the retry at 4096 has no live test) |
+| Qwen crashing for real (llama-server terminated, with other work on the PC) | VERIFIED: each request moved to NVIDIA and the mission finished |
+| Qwen repeating itself moves to NVIDIA | Unit test only |
 
 ## Limits of qwen3.5:0.8b
 
-Fast (about 1 s per call) but it cannot be trusted with work. On a one-line bug: 3 runs printed a command as text and changed nothing; a mission run diagnosed the wrong function and changed nothing; another mission run read the file, ran shell commands and ended as done with the test still failing. Because of that, a report from a free model is labelled as unchecked. Reporting done with a failing test is not caught until Claude returns.
+Results before a fix on 2026-10-31 (Claude Code's hook text was reaching it as the user's words) are not a fair measure, so these are the runs after it.
+
+| Test | qwen3.5:0.8b | qwen3.5:2b |
+|---|---|---|
+| One-line bug through the real CLI, 5 runs | 5 of 5, about 21 s | 3 of 5, 2 timed out at 150 s |
+| Three small tasks with a bare tool loop, 6 runs | 3 of 6 | 3 of 6, about 3 times slower |
+
+Mubeen's order keeps 0.8b: the larger model did not do better. `qwen3.5:2b` stays installed, unused.
+
+It handles one small, clear step. A full mission run fixed the bug, then repeated the same Write and Bash calls for minutes without finishing, so a call already made twice now moves that request to NVIDIA. Treat its reports as unchecked until Claude returns: the status panel labels them so. Real work in free mode is mostly NVIDIA's.
 
 Claude Code still sends about 30k tokens per NVIDIA call, and NVIDIA's free tier answers 429 to bursts, so expect 1 to 2 minutes for a small fix and slow going in parallel.

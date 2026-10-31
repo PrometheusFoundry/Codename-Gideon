@@ -6,6 +6,7 @@ import { checkDispatch } from "./outcomes";
 import { appendOutcome } from "./outlog";
 import { orphanCheck } from "./liveness";
 import { claudeDown } from "./router";
+import { isAsking } from "./stall";
 
 // A mission: one Claude Code session is the orchestrator. It plans, delegates to sub-agents it spawns itself on the
 // cheapest model that can do each job, reviews, and reports. Gideon launches it with a lean team, rules that keep
@@ -303,7 +304,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     }
     if (relaunching) return;
     // The engine changed while this console ran (Claude came back, or the Settings switch): move at the next quiet moment, never mid-turn or into a prompt.
-    if (onFree !== !!host.freeReason() && host.ready(id) && !host.busy(id) && !c.pending && !/Do you want to proceed\?|requires approval/.test(host.read(id, 40).join("\n"))) {
+    if (onFree !== !!host.freeReason() && host.ready(id) && !host.busy(id) && !c.pending && !isAsking(host.read(id, 40).join("\n"))) {
       relaunch(onFree ? "Claude is back" : host.freeReason());
       return;
     }
@@ -339,7 +340,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     }
     if (c.status === "needs-you" && Date.now() - (c.checkedAt ?? 0) > 3000) { c.checkedAt = Date.now(); checkReport(false); }
     // A Claude Code permission prompt is the user's to answer: show "needs you", and never type into it.
-    const asking = /Do you want to proceed\?|requires approval/.test(host.read(id, 40).join("\n"));
+    const asking = isAsking(host.read(id, 40).join("\n"));
     if (asking && c.status === "running") { c.status = "needs-you"; host.notify(id, "Mission", "A permission prompt is waiting for you in the GIDEON console", true); render(); }
     if (c.status === "needs-you" && !asking && host.busy(id)) { c.status = "running"; render(); } // answered: back to work
     if (c.status === "needs-you") c.waited = (c.waited ?? 0) + 1000;
@@ -374,7 +375,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
 
   // ----- the 4-hour session limit, by wall clock: assess at 3h, hand off at 3h15, warn at 3h30 if that never went in, stop at 3h45 -----
   function sessionClock(c: Mission, id: string) {
-    const asking = /Do you want to proceed\?|requires approval/.test(host.read(id, 40).join("\n"));
+    const asking = isAsking(host.read(id, 40).join("\n"));
     const r = clockStep(Date.now(), c.sessionAt ?? c.startedAt, c.clock ?? 0, host.ready(id) && !asking && (c.status === "running" || c.status === "ready")); // messages go in only between turns, never into a prompt
     if (r.action === "none") return;
     c.clock = r.step;

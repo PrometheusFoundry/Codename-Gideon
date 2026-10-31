@@ -5,6 +5,7 @@ import { reportAfter } from "./mission";
 import { appendOutcome } from "./outlog";
 import { mergeDecision } from "./approval";
 import { overLimit, startOrNow } from "./sessionclock";
+import { isAsking } from "./stall";
 import { askExternal, isExternal, loadNvidiaModels, nvidiaModels } from "./router";
 import type { Settings } from "./types";
 
@@ -26,6 +27,7 @@ export interface PipelineHost {
   kill(id: string): void;
   onTurnDone(cb: (id: string) => void): () => void;
   notify(title: string, body: string): void;
+  needs(id: string, title: string, body: string): void; // raise needs-you on a console, even if it is focused
   focus(id: string): void;
   edges(): void;
   appDir(sub: string): Promise<string>;
@@ -136,7 +138,7 @@ ${d.request.trim()}`);
     await invoke("write_file", { path: contract, text: [
       "You are the builder in a Gideon review pipeline, working in your own git worktree.",
       "Implement the spec you are given. Keep the change as small as the spec allows; match the codebase's style.",
-      "Run the project's relevant tests or build. Commit all your changes with a clear message (never push, never touch other branches).",
+      "Run the project's relevant tests or build as the plain command (for example npm test): no bash -c, no echo, no cd, no chaining, no 2>&1; report the exit status Claude Code shows for it (an error with the exit code on failure; no error means exit 0). Commit all your changes with a clear message (never push, never touch other branches).",
       "End your final message with a line that is exactly @@DONE, then 2-4 sentences: what changed and the test result.",
       "Four reviewers (security, UX, UI design, code) then read your diff; if they ask for changes you will get their issues to fix.",
     ].join("\n") });
@@ -153,7 +155,7 @@ ${d.request.trim()}`);
 
   const doneCount = (id: string) => host.read(id, 400).filter((l) => /^@@DONE\b/.test(l.replace(/^[\s│┃|⎿●>]+/, "").trim())).length;
 
-  let trustedAt = 0;
+  let trustedAt = 0, asking = false;
   // Deliver the builder's pending message once its console is ready; answer Claude Code's folder-trust prompt.
   const tick = setInterval(() => {
     if (!root.isConnected) return clearInterval(tick);
@@ -169,6 +171,12 @@ ${d.request.trim()}`);
       host.notify("Pipeline needs you", "The builder was stopped at the 4-hour limit.");
       return;
     }
+    // A Claude Code permission prompt is the user's to answer: show needs-you, never type into it.
+    if (isAsking(host.read(id, 40).join("\n"))) {
+      if (!asking) { asking = true; host.needs(id, "Pipeline needs you", "The builder is waiting at a permission prompt"); }
+      return;
+    }
+    asking = false;
     // Turn-end events can be missed (a board switch, a hook that never fired): a new @@DONE on a quiet console also counts.
     if (!run.pending) { if (host.ready(id) && doneCount(id) > run.doneSeen && Date.now() - (run.sentAt ?? 0) > 5000) builderDone(id); return; }
     if (/Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) { if (Date.now() - trustedAt < 3000) return; trustedAt = Date.now(); host.keys(id, "\x1b[B"); setTimeout(() => host.keys(id, "\r"), 300); return; }

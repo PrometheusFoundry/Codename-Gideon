@@ -20,9 +20,12 @@ Tauri 2 (Rust core, portable-pty/ConPTY), xterm.js, vanilla TypeScript + Vite. N
 - Installer: `npx tauri build`. Check at least 3 GB free commit memory first (UNVERIFIED how best to read it; Task Manager > Performance > Memory).
 
 ## Install safety (in order)
-1. Back up `%APPDATA%\com.paddock.app` to `%USERPROFILE%\.paddock`.
-2. From Git Bash: `MSYS_NO_PATHCONV=1 "<setup.exe>" /S /UPDATE`
-3. Verify `boards.json` still has 5 boards (as of 2026-10-25).
+Sessions started from Claude Desktop run inside its MSIX package, so anything they write under AppData lands in `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache` instead. That includes installs, backups and `pip`/`npm -g` tools. Read and write the real folders only from a process launched outside the package, such as a scheduled task.
+1. Back up the REAL `%APPDATA%\com.paddock.app` to `%USERPROFILE%\.paddock` (a robocopy run through the same scheduled-task trick as step 2).
+2. Install outside the package, using a one-shot scheduled task (Task Scheduler starts it, so it is not redirected). Run this from Git Bash:
+   `MSYS_NO_PATHCONV=1 schtasks /create /tn GideonInstall /tr "\"<setup.exe>\" /S /UPDATE" /sc once /st 00:00 /f && MSYS_NO_PATHCONV=1 schtasks /run /tn GideonInstall`
+   When it finishes, delete the task: `MSYS_NO_PATHCONV=1 schtasks /delete /tn GideonInstall /f`.
+3. Verify that the real `%APPDATA%\com.paddock.app\boards.json` still has its boards, and that `%LOCALAPPDATA%\Gideon\gideon.exe` has a new timestamp. If a copy of either appears under the Packages path, the step ran inside the package.
 
 ## Rules
 - Never commit unless asked. Merges are local; never push.

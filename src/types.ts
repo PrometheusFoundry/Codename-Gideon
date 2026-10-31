@@ -45,6 +45,7 @@ export interface Settings {
   maxWorkers: number | string; // visible workers one orchestrator may run at once
   maxRetries: number | string; // fix-and-escalate attempts per Team worker before it needs you
   routeLight: string; routeGeneral: string; routeStrong: string; // model router tiers: nv:<id>, local:<ollama>, or a Claude model
+  routeBrain: string;    // second brain: the model GIDEON asks for a second opinion, same forms as the tiers
   routeFallback: string; // free model used when a tier's model fails (never a paid one)
   nvidiaModels: string;  // NVIDIA Build models the router may use, comma-separated (free endpoints only)
   langflowLinks: string; // Langflow workflows shown in GIDEON, one "Name: url" per line
@@ -60,6 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // (text, classify, JSON, tools). super-vl answers as private/nvidia/nemotron-3.5-super-120b-a12b, gpt-oss-20b 7-13 s: kept as options only.
   // deepseek-v4.1-flash and glm-5.3-flash timed out at 60 s.
   routeLight: "nv:nvidia/nemotron-3.5-bolt-e4b", routeGeneral: "nv:minimaxai/minimax-m3.1-flash", routeStrong: "nv:nvidia/nemotron-3.5-lightning-30b-a3b",
+  routeBrain: "nv:minimaxai/minimax-m3.1-flash", // sharpest free model on a real code review, 2026-10-31 trial (AGENTS.md)
   routeFallback: "local:qwen3.5:0.8b", // PASS all four local cases 2026-10-24 (docs/olmatrix.mjs); qwen3.5:2b is no longer installed
   nvidiaModels: "nvidia/nemotron-3.5-bolt-e4b, minimaxai/minimax-m3.1-flash, nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b, openai/gpt-oss-20b",
   langflowLinks: "",
@@ -78,7 +80,7 @@ export const DEFAULT_SETTINGS: Settings = {
 export interface AgileCard { id: string; title: string; notes: string; project: string /* board id or "" */; assignee: string /* tier, agent or "auto" */;
   priority: "P1" | "P2" | "P3"; status: "backlog" | "sent" | "done"; createdAt: number; sentAt?: number; missionNode?: string }
 export interface Saved { version: 1; active: string; boards: Board[]; profiles?: Profile[]; presets?: Preset[];
-  settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; activity?: boolean; inspector?: boolean; sessionStart?: number };
+  settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; activity?: boolean; inspector?: boolean; sessionStart?: number; neuralProject?: string };
   templates?: { name: string; nodes: Node[]; links: Link[] }[]; automations?: any[];
   projectNames?: Record<string, string> /* display name per project folder */;
   agile?: { cards: AgileCard[] } }

@@ -17,6 +17,14 @@ test("classifyError table", () => {
   for (const [m, k] of t) assert.equal(classifyError(m), k, m);
 });
 
+test("second brain: uses routeBrain, and falls back to the free model", async () => {
+  const s = S({ routeBrain: "nv:c/d" });
+  assert.deepEqual(await askTier(s, "brain", "hi", claudeSpy().fn, { external: async (_s, m) => m }), { model: "nv:c/d", text: "nv:c/d" });
+  const r = await askTier(s, "brain", "hi", claudeSpy().fn, { external: async (_s, m) => { if (m === "nv:c/d") throw new Error("NVIDIA c/d returned an empty answer."); return "fb"; } });
+  assert.equal(r.model, "local:qwen");
+  await assert.rejects(askTier(S(), "brain", "hi", claudeSpy().fn), /No model set for brain/);
+});
+
 test("primary ok: no fallback", async () => {
   const r = await askTier(S(), "light", "hi", claudeSpy().fn, { external: async () => "ok" });
   assert.deepEqual(r, { model: "nv:a/b", text: "ok" });

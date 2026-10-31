@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Settings } from "./types";
 import { runCli } from "./studios";
-import { askTier } from "./router";
+import { announce, askTier } from "./router";
 
 // ---------- on-device speech to text ----------
 // Whisper runs in the app (ONNX/WASM). The model downloads from Hugging Face on first use and is cached;
@@ -69,7 +69,7 @@ function loadTts() {
   return tts;
 }
 // ponytail: word-list language guess; good enough to pick English vs French, swap for a detector if more languages matter.
-const french = (t: string) => /[àâçéèêëîïôûùüÿœ]/i.test(t) || (t.match(/(le|la|les|des|est|et|je|vous|une|pour|avec|dans|pas|sur)/gi)?.length ?? 0) >= 2;
+const french = (t: string) => /[àâçéèêëîïôûùüÿœ]/i.test(t) || (t.match(/\b(le|la|les|des|est|et|je|vous|une|pour|avec|dans|pas|sur)\b/gi)?.length ?? 0) >= 2;
 
 function systemVoice(text: string, lang: string) {
   if (!("speechSynthesis" in window)) return;
@@ -99,6 +99,12 @@ export async function speak(text: string, voice = "af_heart") {
   }
 }
 
+/** Settings preview: waits for the neural voice instead of falling back, so you hear the one you picked. */
+export async function previewVoice(voice: string) {
+  if (voice !== "system") await loadTts();
+  await speak("Hi, I'm Gideon. This is how I'll sound when I answer you.", voice);
+}
+
 // ---------- planner ----------
 export interface PlanAction { type: string; [k: string]: any }
 export interface Plan { reply: string; actions: PlanAction[] }
@@ -124,6 +130,7 @@ Rules: only include actions the user asked for. Use console titles exactly as in
 Respond with only this JSON and nothing else: {"reply": "...", "actions": [...]}`;
   let text: string;
   if (s.plannerEngine === "http") {
+    announce(`${s.plannerModel} at ${s.plannerUrl}`);
     const res = await invoke<string>("http_post_json", {
       url: s.plannerUrl.replace(/\/+$/, "") + "/chat/completions", key: s.plannerKey,
       body: JSON.stringify({ model: s.plannerModel, temperature: 0, messages: [{ role: "user", content: prompt }] }),

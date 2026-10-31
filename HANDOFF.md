@@ -6,11 +6,20 @@
 > Supersedes: the 2026-10-23 handoff (written at 0.9.3).
 > Vault summary: C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md
 
+## Latest: safety floor part 2, 0.9.18 (2026-10-31, audit thread)
+
+- **Lockdown (B1, most of it):** CSP and `withGlobalTauri: false` (`src-tauri/tauri.conf.json`). The dialog permission is cut to `ask` and `message`; folder and save pickers moved to Rust (`pick_folder`, `pick_save`, `new_project_dir`), which grant what the user picked. File commands are scoped in Rust (`src-tauri/src/scope.rs`, `extras.rs`) to the startup board folders and vault, app data, `~/.paddock`, `~/.claude`, `~/.codex`, temp and the dialog grants. Paths are checked as written and as resolved on disk, and credential files are denied. `http_post_json` reaches only local Ollama or the startup planner URL's https host, with no redirects. The API token comes from `getrandom`.
+- **Documents:** placed docs (`gideon html`) and Graphify pages load through the new `gdoc` protocol (`serve_doc`), which serves UTF-8 with a sandbox CSP header. The inline scripts and CDNs in agent docs keep working under the app CSP. `src/guard.ts` (`safeToken`, `safeUrl`, `insideRoot`, `docUrl`) guards model text before it reaches a command line.
+- **Hard cap (B3):** a capped mission's console is killed 1.5 s after the ESC. Pipeline builders, orchestrator workers and API workers are killed at 3h45 wall clock. `killConsole` = `pty_kill` + `markExited`.
+- **Verified in the cloud copy:** `npx tsc --noEmit` 0, `npm test` 86/86, vite build OK, `scope.rs` tests 7/7, `cargo check --target x86_64-pc-windows-msvc` OK (TLS feature of ureq and icons stubbed for the check only). An independent review's majors are fixed. NOT RUN: tauri build, install, any runtime check.
+- **Check after install:** voice model download (CSP), Graphify view (charset), `gideon html` docs with scripts, web nodes and Open, new project (new and existing folders), open folder, studio exports (save dialog), vault writes, the console for CSP violations.
+- **Known limits:** a vault path, planner URL or board folder changed in Settings is in scope only after a restart (folders opened through the dialogs work at once). An http planner other than Ollama on 11434 is refused. `run_cmd`/`pty_*` stay unrestricted (see SECURITY.md gap 1). The orchestrator worker cap is per attempt.
 ## Latest: Master Orchestration v2.0 roster (2026-10-25, v2.0 thread)
 - Done: 17-agent roster, option B (Mubeen: "b"). `AGENTS.md` rewritten for SAFO, DISPATCH, TRANSCRIBER; INTEGRATOR, RELEASE, EVOLVE added; SCOUT, MNEMOSYNE, KEEPER folded into ORACLE, SCRIBE, RELEASE. New "Rules for every agent" section (brief fields, report to GIDEON, self-assessment).
 - Outside the repo: `~/.claude/agents/` dispatch.md rewritten; safo, transcriber, integrator, release, evolve added; oracle and scribe extended. Vault: `Agent Registry.md`, `Decisions.md`, new `Methodologies.md`, `Templates/Task note.md`, `Templates/Self-assessment.md`.
 - Verified: `npx tsc --noEmit` exit 0; `npm test` 92/92 pass; `npm run check` 1 fail, a broken `[[Patterns]]` link in vault `Decisions.md` that was already there (Patterns.md is written by the first run log).
-- Not done, needs approval: v2.0 task states (BACKLOG, TRIAGED, REVIEW, BLOCKED, DEFERRED) in `src/taskstate.ts` and the board; automatic vault task notes per task; retrieval into prompts. New agents are Claude agent files only, not in `ROSTER`.
+- Added 2026-10-31 (approved by Mubeen, uncommitted, ships in 0.9.18): v2.0 task states in `src/taskstate.ts`, `phaseFor` and a `phase` on every card in `src/agile.ts`, a status badge on Agile cards (`src/command.ts`, `src/styles.css`), tests in `tests/taskstate.test.ts` and `tests/agile.test.ts`. The badge is NOT VERIFIED in the app until 0.9.18 is installed. `taskstate.ts` states are not yet wired into Mission or the orchestrator; the board phase comes from `phaseFor`.
+- Not done, needs approval: automatic vault task notes per task; retrieval into prompts. New agents are Claude agent files only, not in `ROSTER`.
 - Detail: `docs/master-orchestration-v2.md`.
 
 ## Earlier: safety floor part 1 (2026-10-25, audit thread)

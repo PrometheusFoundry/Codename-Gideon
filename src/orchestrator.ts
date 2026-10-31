@@ -1,8 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
+import { safeToken } from "./guard";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { type Node, el } from "./types";
 import { inventory, type Inventory } from "./agents";
 import { reportAfter } from "./mission";
+import { overLimit } from "./sessionclock";
 
 // ---------- types ----------
 interface CmdOut { code: number; stdout: string; stderr: string }
@@ -32,6 +34,7 @@ export interface OrchHost {
   spawnWorker(w: { title: string; command: string; cwd: string; sessionId: string; index: number; count: number; role: string; label: string }): Node | undefined;
   resumeWorker(nodeId: string): void;
   removeNode(id: string): void;
+  kill(id: string): void;                // end the console but keep the node and its scrollback
   exists(id: string): boolean;
   maxRetries(): number;                  // total fix-and-escalate attempts per worker (Settings → Limits)
   ready(id: string): boolean;          // the agent has started and is waiting for input
@@ -210,7 +213,8 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
       const ex = (await git(["rev-parse", "--git-path", "info/exclude"], run.repo)).stdout.trim();
       const exPath = /^[a-z]:|^\//i.test(ex) ? ex : `${run.repo}/${ex}`;
       const cur = await invoke<string>("read_text", { path: exPath }).catch(() => "");
-      if (!/^\.paddock\/$/m.test(cur)) await invoke("write_file", { path: exPath, text: cur.replace(/\n?$/, "\n") + ".paddock/\n" });
+      // A linked worktree's exclude file lives in the main repo's .git, which may be outside Gideon's folders: skip it then.
+      if (!/^\.paddock\/$/m.test(cur)) await invoke("write_file", { path: exPath, text: cur.replace(/\n?$/, "\n") + ".paddock/\n" }).catch(() => {});
     }
     log(isolated ? `Run ${run.id} started from ${run.base.slice(0, 8)}; each worker gets its own worktree.`
       : "Not a git repository with a commit: workers share the project folder (no isolation, no review diffs).");
@@ -287,6 +291,8 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
       }
     }
     r.sessionId = crypto.randomUUID();
+    if (!safeToken(r.model)) { log(`${w.id}: model "${String(r.model).slice(0, 40)}" is not a plain id; using sonnet.`); r.model = "sonnet"; }
+    if (!/^(claude|codex|gemini)$/.test(w.agent)) { log(`${w.id}: unknown agent "${String(w.agent).slice(0, 40)}"; using claude.`); w.agent = "claude"; }
     let cmd = `claude --session-id ${r.sessionId} --model ${r.model} --permission-mode ${d.permission}`;
     if (w.subagent) cmd += ` --agent ${q(w.subagent)}`;
     if (w.tools.length) cmd += ` --allowedTools ${w.tools.map(q).join(" ")}`;
@@ -318,6 +324,17 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
     for (const r of Object.values(d.run.workers)) {
       if (!r.nodeId) continue;
       const id = r.nodeId;
+      // The 4-hour wall-clock cap: stop it, keep the node, and do not retry or escalate.
+      if (["starting", "working", "needs-you"].includes(r.state) && overLimit(r.startedAt, Date.now())) {
+        host.kill(id);
+        r.state = "failed";
+        r.pending = undefined;
+        r.summary = r.note = "Stopped at the 4-hour limit";
+        log(`${r.id}: stopped at the 4-hour limit.`);
+        host.notify(id, r.id, "Stopped at the 4-hour limit");
+        host.save(); render(); schedule();
+        continue;
+      }
       if (r.pending && ["starting", "needs-you"].includes(r.state)) {
         // Claude Code's first-run question for a new folder; the user opted in per project. Checked before
         // anything else, so a task is never typed into that prompt.

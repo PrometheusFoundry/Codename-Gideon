@@ -1,11 +1,12 @@
 use std::collections::{HashMap, HashSet};
-use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::scope;
 
 type Pending = Arc<Mutex<HashMap<u64, mpsc::Sender<String>>>>;
 
@@ -41,10 +42,10 @@ struct HookEvent {
 pub fn start_hook_server(app: AppHandle) -> HookServer {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind hook server");
     let port = listener.local_addr().unwrap().port();
-    // Per-launch secret so other local processes can't fake agent status.
-    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
-    let token = format!("{:016x}", h.finish());
+    // Per-launch secret so other local processes can't fake agent status: 128 random bits from the OS, as 32 hex chars.
+    let mut raw = [0u8; 16];
+    getrandom::getrandom(&mut raw).expect("OS random number generator");
+    let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
     let pending: Pending = Arc::default();
     let server = HookServer { port, token: token.clone(), pending: pending.clone() };
     write_cli(&app, &server.api_url());
@@ -97,12 +98,14 @@ pub fn api_reply(hooks: State<HookServer>, rid: u64, json: String) {
 }
 
 #[tauri::command]
-pub fn make_dir(path: String) -> Result<(), String> {
+pub fn make_dir(app: AppHandle, path: String) -> Result<(), String> {
+    check_path(&app, &path)?;
     std::fs::create_dir_all(&path).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn remove_file(path: String) -> Result<(), String> {
+pub fn remove_file(app: AppHandle, path: String) -> Result<(), String> {
+    check_path(&app, &path)?;
     std::fs::remove_file(&path).map_err(|e| e.to_string())
 }
 
@@ -262,6 +265,254 @@ fn read_request(s: TcpStream) -> Option<(TcpStream, String, Vec<u8>)> {
     Some((s, path, body))
 }
 
+/// Folders the user picked in this session through the Rust-side dialogs (`pick_folder`, `pick_save`). Nothing else fills it.
+#[derive(Default)]
+pub struct Granted(pub Mutex<HashSet<PathBuf>>);
+
+/// boards.json parsed, or None when it is missing or unreadable.
+fn state_json(app: &AppHandle) -> Option<serde_json::Value> {
+    let path = app.path().app_data_dir().ok()?.join("boards.json");
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+/// Folders named by a boards.json document: each board's cwd and floor root, its consoles' own cwds, and settings.vaultPath.
+fn roots_from_state(v: &serde_json::Value) -> Vec<PathBuf> {
+    let mut out = vec![];
+    let mut add = |x: &serde_json::Value| {
+        if let Some(s) = x.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            out.push(PathBuf::from(s));
+        }
+    };
+    for b in v["boards"].as_array().into_iter().flatten() {
+        add(&b["cwd"]);
+        add(&b["root"]);
+        for n in b["nodes"].as_array().into_iter().flatten() {
+            add(&n["cwd"]);
+        }
+    }
+    add(&v["settings"]["vaultPath"]);
+    out
+}
+
+/// Board folders and the vault as boards.json named them when Gideon started. Taken once, so a later `save_state`
+/// from the webview cannot widen its own file scope; folders opened since then arrive through the Rust dialogs.
+pub struct StartupRoots(pub Vec<PathBuf>);
+
+pub fn startup_roots(app: &AppHandle) -> StartupRoots {
+    let v = state_json(app);
+    let mut roots = v.as_ref().map(roots_from_state).unwrap_or_default();
+    let vault_set = v.as_ref().and_then(|v| v["settings"]["vaultPath"].as_str()).is_some_and(|s| !s.trim().is_empty());
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
+    if !vault_set && !home.is_empty() {
+        roots.push(Path::new(&home).join("Documents").join("Obsidian Vault")); // DEFAULT_SETTINGS.vaultPath
+    }
+    StartupRoots(roots)
+}
+
+/// Everything a webview file command may touch: board folders, the vault, Gideon's and the agent CLIs' own
+/// folders, the temp dir, and the folders granted by dialogs this session. A vault path changed in Settings applies after a restart.
+fn allowed_roots(app: &AppHandle) -> Vec<PathBuf> {
+    let mut roots = app.state::<StartupRoots>().0.clone();
+    if let Ok(d) = app.path().app_data_dir() {
+        roots.push(d);
+    }
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
+    if !home.is_empty() {
+        for d in [".paddock", ".claude", ".codex"] {
+            roots.push(Path::new(&home).join(d));
+        }
+    }
+    roots.push(std::env::temp_dir());
+    roots.extend(app.state::<Granted>().0.lock().unwrap().iter().cloned());
+    roots
+}
+
+fn check_path(app: &AppHandle, path: &str) -> Result<(), String> {
+    scope::check(Path::new(path), &allowed_roots(app))
+}
+
+/// The planner URL as boards.json named it when Gideon started; http_post_json only reaches its host.
+/// A planner URL changed in Settings applies after a restart, like the file roots.
+pub struct StartupPlanner(pub String);
+
+pub fn startup_planner(app: &AppHandle) -> StartupPlanner {
+    let url = state_json(app)
+        .and_then(|v| v.pointer("/settings/plannerUrl").and_then(|u| u.as_str().map(String::from)))
+        .filter(|u| !u.trim().is_empty())
+        .unwrap_or_else(|| "https://api.groq.com/openai/v1".into()); // DEFAULT_SETTINGS.plannerUrl
+    StartupPlanner(url)
+}
+
+/// Creates `<location>/<folder>` for a new project and grants it. Silent only when the location is already an
+/// allowed folder (the usual case: the remembered projects folder picked through Browse) and the new folder is empty;
+/// otherwise the user confirms the full path in a Rust dialog, so the webview cannot grant itself a folder.
+/// Returns false when that folder already had files (the caller opens it instead of seeding it).
+#[tauri::command]
+pub async fn new_project_dir(app: AppHandle, location: String, folder: String) -> Result<bool, String> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    if folder.is_empty() || folder == "." || folder == ".." || folder.contains(['/', '\\', ':']) {
+        return Err(format!("invalid folder name: {folder}"));
+    }
+    let loc = Path::new(&location);
+    if !loc.is_absolute() {
+        return Err("Choose a full folder path for the location.".into());
+    }
+    let path = loc.join(&folder);
+    let climbs = loc.components().any(|c| c == std::path::Component::ParentDir);
+    if climbs || scope::has_stream(&path) || scope::is_denied(&path) || scope::is_denied(&scope::resolve(&path)) {
+        return Err(format!("path outside Gideon's allowed folders: {}", path.display()));
+    }
+    // A folder that exists but can't be listed counts as not empty.
+    let empty = match std::fs::read_dir(&path) {
+        Ok(mut d) => d.next().is_none(),
+        Err(_) => !path.exists(),
+    };
+    let known = check_path(&app, &location).is_ok();
+    if !empty || !known {
+        let text = if empty {
+            format!("Create the project folder {}?", path.display())
+        } else {
+            format!("{} already exists and isn't empty. Open it as a project instead?", path.display())
+        };
+        let ok = app
+            .dialog()
+            .message(text)
+            .title("New project")
+            .kind(MessageDialogKind::Info)
+            .buttons(MessageDialogButtons::OkCancel)
+            .blocking_show();
+        if !ok {
+            return Err("cancelled".into());
+        }
+    }
+    std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+    app.state::<Granted>().0.lock().unwrap().insert(path);
+    Ok(empty)
+}
+
+/// Serves files from the allowed folders to iframes as `gdoc://localhost/<path>` (`http://gdoc.localhost/` on Windows),
+/// with a UTF-8 charset and a `sandbox` CSP, so a page gets scripts but no app origin and no reach into other files.
+/// Unlike srcdoc, these pages do not inherit the app's CSP, so agent documents keep their inline scripts and CDNs.
+pub fn serve_doc(app: &AppHandle, uri_path: &str) -> tauri::http::Response<Vec<u8>> {
+    let rel = percent_decode(uri_path.trim_start_matches('/'));
+    let path = if cfg!(windows) { rel } else { format!("/{rel}") };
+    // Sandboxed pages have an opaque origin, so their own fetches and module scripts need CORS. Only Graphify's
+    // generated output allows it; placed documents stay unable to read any file.
+    let graphify = scope::normalize(Path::new(&path)).to_string_lossy().to_lowercase().split('/').any(|c| c == "graphify-out");
+    let resp = |status: u16, ctype: &str, body: Vec<u8>| {
+        let mut r = tauri::http::Response::builder()
+            .status(status)
+            .header("Content-Type", ctype)
+            .header("Content-Security-Policy", "sandbox allow-scripts allow-popups")
+            .header("X-Content-Type-Options", "nosniff");
+        if graphify {
+            r = r.header("Access-Control-Allow-Origin", "*");
+        }
+        r.body(body).unwrap()
+    };
+    if let Err(e) = check_path(app, &path) {
+        return resp(403, "text/plain; charset=utf-8", e.into_bytes());
+    }
+    match std::fs::metadata(&path) {
+        Ok(m) if m.is_file() && m.len() <= 50 * 1024 * 1024 => {}
+        Ok(_) => return resp(404, "text/plain; charset=utf-8", b"not a file".to_vec()),
+        Err(e) => return resp(404, "text/plain; charset=utf-8", e.to_string().into_bytes()),
+    }
+    let ext = Path::new(&path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ctype = match ext.as_str() {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" | "map" => "application/json; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "wasm" => "application/wasm",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "txt" | "md" | "csv" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    };
+    match std::fs::read(&path) {
+        Ok(b) => resp(200, ctype, b),
+        Err(e) => resp(404, "text/plain; charset=utf-8", e.to_string().into_bytes()),
+    }
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Some(v) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Only the MCP server lists of `~/.claude.json` (global and per project); account data stays in Rust.
+fn claude_json_mcp(path: &str) -> Result<String, String> {
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut projects = serde_json::Map::new();
+    for (k, p) in v["projects"].as_object().into_iter().flatten() {
+        if let Some(m) = p.get("mcpServers") {
+            projects.insert(k.clone(), serde_json::json!({ "mcpServers": m }));
+        }
+    }
+    Ok(serde_json::json!({ "mcpServers": v.get("mcpServers").cloned().unwrap_or_default(), "projects": projects }).to_string())
+}
+
+/// `~/.claude.json` holds the user's MCP servers; it sits in home (not a root), so it gets a read-only exception.
+fn is_claude_json(path: &str) -> bool {
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
+    !home.is_empty() && scope::normalize(Path::new(path)) == scope::normalize(&Path::new(&home).join(".claude.json"))
+}
+
+/// Folder picker that runs in Rust: the webview cannot choose its own scope. The choice becomes an allowed root.
+#[tauri::command]
+pub async fn pick_folder(app: AppHandle, title: Option<String>) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut d = app.dialog().file();
+    if let Some(t) = title {
+        d = d.set_title(t);
+    }
+    let path = d.blocking_pick_folder()?.into_path().ok()?;
+    app.state::<Granted>().0.lock().unwrap().insert(path.clone());
+    Some(path.to_string_lossy().into_owned())
+}
+
+/// Save dialog that runs in Rust. `filter_name`/`extensions` narrow the file type; the chosen file (only) becomes writable.
+#[tauri::command]
+pub async fn pick_save(app: AppHandle, default_path: Option<String>, filter_name: Option<String>, extensions: Option<Vec<String>>) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut d = app.dialog().file();
+    if let Some(p) = default_path.as_deref().filter(|p| !p.is_empty()) {
+        let p = Path::new(p);
+        if let Some(dir) = p.parent().filter(|d| d.is_dir()) {
+            d = d.set_directory(dir);
+        }
+        if let Some(name) = p.file_name() {
+            d = d.set_file_name(name.to_string_lossy());
+        }
+    }
+    if let Some(exts) = extensions.as_ref().filter(|e| !e.is_empty()) {
+        let exts: Vec<&str> = exts.iter().map(String::as_str).collect();
+        d = d.add_filter(filter_name.unwrap_or_default(), &exts);
+    }
+    let path = d.blocking_save_file()?.into_path().ok()?;
+    app.state::<Granted>().0.lock().unwrap().insert(path.clone());
+    Some(path.to_string_lossy().into_owned())
+}
+
 fn app_subdir(app: &AppHandle, sub: &str) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join(sub);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -270,6 +521,9 @@ fn app_subdir(app: &AppHandle, sub: &str) -> Result<PathBuf, String> {
 
 #[tauri::command]
 pub fn app_dir(app: AppHandle, sub: String) -> Result<String, String> {
+    if !scope::valid_sub(&sub) {
+        return Err(format!("invalid folder name: {sub}"));
+    }
     Ok(app_subdir(&app, &sub)?.to_string_lossy().into())
 }
 
@@ -277,6 +531,9 @@ pub fn app_dir(app: AppHandle, sub: String) -> Result<String, String> {
 /// state and session id. The user's own ~/.claude settings are never touched.
 #[tauri::command]
 pub fn claude_hook_settings(app: AppHandle, hooks: State<HookServer>, id: String) -> Result<String, String> {
+    if !scope::valid_id(&id) {
+        return Err(format!("invalid console id: {id}"));
+    }
     let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
     let cmd = |ev: &str| {
         serde_json::json!([{ "matcher": "", "hooks": [{ "type": "command", "timeout": 5,
@@ -300,8 +557,11 @@ pub fn claude_hook_settings(app: AppHandle, hooks: State<HookServer>, id: String
 
 /// URL a CLI's notify hook can POST to for this console (used for Codex's `notify`).
 #[tauri::command]
-pub fn hook_url(hooks: State<HookServer>, id: String, event: String) -> String {
-    format!("http://127.0.0.1:{}/{}/{id}/{event}", hooks.port, hooks.token)
+pub fn hook_url(hooks: State<HookServer>, id: String, event: String) -> Result<String, String> {
+    if !scope::valid_id(&id) || !scope::valid_id(&event) {
+        return Err("invalid console id or event".into());
+    }
+    Ok(format!("http://127.0.0.1:{}/{}/{id}/{event}", hooks.port, hooks.token))
 }
 
 /// Commands we start are top-level sessions, even if Gideon was launched from inside Claude Code.
@@ -424,7 +684,8 @@ pub struct Entry {
 
 /// One folder level for the code tree: folders first, then files, both by name.
 #[tauri::command]
-pub fn list_dir(path: String) -> Result<Vec<Entry>, String> {
+pub fn list_dir(app: AppHandle, path: String) -> Result<Vec<Entry>, String> {
+    check_path(&app, &path)?;
     let mut v: Vec<Entry> = std::fs::read_dir(&path)
         .map_err(|e| e.to_string())?
         .flatten()
@@ -440,7 +701,10 @@ pub fn list_dir(path: String) -> Result<Vec<Entry>, String> {
 
 /// Every file under `root` with extension `ext` ("*" for all), as paths relative to root.
 #[tauri::command]
-pub fn list_files(root: String, ext: String) -> Vec<String> {
+pub fn list_files(app: AppHandle, root: String, ext: String) -> Vec<String> {
+    if check_path(&app, &root).is_err() {
+        return vec![];
+    }
     fn walk(dir: &Path, root: &Path, ext: &str, out: &mut Vec<String>) {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let p = e.path();
@@ -462,7 +726,11 @@ pub fn list_files(root: String, ext: String) -> Vec<String> {
 }
 
 #[tauri::command]
-pub fn read_text(path: String) -> Result<String, String> {
+pub fn read_text(app: AppHandle, path: String) -> Result<String, String> {
+    if is_claude_json(&path) {
+        return claude_json_mcp(&path);
+    }
+    check_path(&app, &path)?;
     let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
     if meta.len() > 2 * 1024 * 1024 {
         return Err("File is larger than 2 MB".into());
@@ -475,7 +743,8 @@ pub fn read_text(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn write_file(path: String, text: Option<String>, bytes: Option<Vec<u8>>) -> Result<(), String> {
+pub fn write_file(app: AppHandle, path: String, text: Option<String>, bytes: Option<Vec<u8>>) -> Result<(), String> {
+    check_path(&app, &path)?;
     if let Some(dir) = Path::new(&path).parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
@@ -509,9 +778,14 @@ pub async fn codex_usage(home: String) -> Option<serde_json::Value> {
 
 /// POST JSON to an OpenAI-compatible endpoint from Rust, so the webview's CORS rules don't apply.
 #[tauri::command]
-pub async fn http_post_json(url: String, key: String, body: String, timeout_secs: Option<u64>) -> Result<String, String> {
+pub async fn http_post_json(app: AppHandle, url: String, key: String, body: String, timeout_secs: Option<u64>) -> Result<String, String> {
+    if !scope::post_url_allowed(&url, &app.state::<StartupPlanner>().0) {
+        return Err("URL not allowed: only local Ollama (localhost:11434) or the planner URL's https host".into());
+    }
     tauri::async_runtime::spawn_blocking(move || {
-        let mut req = ureq::post(&url).set("Content-Type", "application/json").timeout(std::time::Duration::from_secs(timeout_secs.unwrap_or(60)));
+        // No redirects: an allowed host must not be able to bounce the request (and the API key) elsewhere.
+        let agent = ureq::AgentBuilder::new().redirects(0).build();
+        let mut req = agent.post(&url).set("Content-Type", "application/json").timeout(std::time::Duration::from_secs(timeout_secs.unwrap_or(60)));
         if !key.is_empty() {
             req = req.set("Authorization", &format!("Bearer {key}"));
         }

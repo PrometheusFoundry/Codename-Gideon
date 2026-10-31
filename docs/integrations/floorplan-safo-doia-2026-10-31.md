@@ -51,9 +51,9 @@ Left out, and why:
 - "You do not wait": GIDEON's `gideon check --wait` flow relies on waiting, and it is short and bounded.
 - Generated agents in a project: still a second registry beside `ROSTER`.
 
-**Two DoIA rules Gideon knowingly does not follow. These are Mubeen's to change:**
-1. "An unpaid tier gets public material only" and "security review never on an unpaid tier." Gideon sends private diffs to free NVIDIA models for the cross-family review. Free-tier terms are UNVERIFIED (see `AGENTS.md`), so those prompts may be retained or read by the provider.
-2. "A 429 is final." Gideon's router falls back once to a free model on a rate limit. It never falls back to a paid tier or to Claude.
+Data class (decided 2026-10-31; Mubeen said "do whats best"): DoIA says an unpaid tier gets public material only. Free NVIDIA terms are UNVERIFIED (see `AGENTS.md`), so the risky-change review now runs on a fresh opus reviewer, and a private diff goes to `gideon llm` only if Mubeen has said that project's code may go there. This gives up the cross-family check, and the review counts against the Claude plan, but it only fires on changes to network, parsing, credentials, hooks, subprocess or logging code. The other `gideon llm` uses (text-only work, second brain) are still told only to leave out secrets. In free mode everything still goes to free models.
+
+One DoIA rule Gideon knowingly does not follow: "A 429 is final." Gideon's router falls back once to a free model on a rate limit. It never falls back to a paid tier or to Claude.
 
 ## SAFO
 

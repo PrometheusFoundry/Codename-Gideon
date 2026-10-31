@@ -1,7 +1,7 @@
 // Tests for src/agile.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { phaseFor, deriveBoard, metrics, parseOutcomes, fmtAge, shortModel, toolSummary, pipeProgress, agentSummary, elapsed, type Input } from "../src/agile.ts";
+import { phaseFor, deriveBoard, metrics, moveCard, parseOutcomes, fmtAge, shortModel, toolSummary, pipeProgress, agentSummary, elapsed, WORK_DONE_TTL, type Input, type Move } from "../src/agile.ts";
 
 const base = (o: Partial<Input> = {}): Input => ({ now: 10_000_000, backlog: [], nodes: [], pipelines: [], outcomes: [], ...o });
 const col = (i: Input, id: string) => deriveBoard(i).find((c) => c.id === id)!.cards;
@@ -40,7 +40,36 @@ test("backlog cards sort by priority and only backlog/done are draggable-less de
   const mk = (id: string, priority: string) => ({ id, title: id, notes: "", project: "", assignee: "auto", priority, status: "backlog" as const, createdAt: 1 });
   const i = base({ backlog: [mk("c", "P3"), mk("a", "P1")], nodes: [node({ status: "working" })] });
   assert.deepEqual(col(i, "backlog").map((c) => c.title), ["a", "c"]);
-  assert.equal(col(i, "progress")[0].draggable, false);
+  assert.equal(col(i, "progress")[0].draggable, true);
+});
+
+test("a dragged card stays in its new column until its live state changes", () => {
+  const now = 10_000_000, item = (status: string) => ({ id: "w", title: "Review", project: "p", status, agent: "Claude", model: "", at: 1 });
+  const moved: Record<string, Move> = {};
+  const i = base({ now, work: [item("review")], moved });
+  moveCard(moved, col(i, "review")[0], "done", now);
+  const d = col(i, "done")[0];
+  assert.equal(d.id, "w:w"); assert.equal(d.moved, true); assert.equal(d.phase, "COMPLETED"); assert.equal(d.exec!.state, "completed"); assert.equal(col(i, "review").length, 0);
+
+  moveCard(moved, d, "needs", now); // a second drag keeps the live column
+  assert.equal(moved["w:w"].from, "review"); assert.equal(col(i, "needs")[0].id, "w:w");
+  moveCard(moved, col(i, "needs")[0], "review", now); // back home clears it
+  assert.deepEqual(moved, {});
+
+  moveCard(moved, col(i, "review")[0], "done", now);
+  assert.equal(col({ ...i, work: [item("working")] }, "progress")[0].moved, undefined); // live state changed: the move is gone for good
+  assert.deepEqual(moved, {});
+
+  moveCard(moved, col(i, "review")[0], "done", now); // a card moved to Done ages off the board like any finished row
+  assert.equal(col({ ...i, now: now + WORK_DONE_TTL + 1 }, "done").length, 0);
+});
+
+test("a dragged agent card keeps its real state; outcome logs cannot be dragged", () => {
+  const moved: Record<string, Move> = { "n:n1": { col: "done", from: "progress", at: 5 } };
+  const c = col(base({ nodes: [node({ status: "working" })], moved }), "done")[0];
+  assert.equal(c.exec!.state, "running"); assert.equal(c.phase, "COMPLETED"); assert.equal(c.moved, true);
+  const log = col(base({ outcomes: [{ at: 1, kind: "review", role: "x", model: "", verdict: "pass", project: "" }] }), "done")[0];
+  assert.equal(log.draggable, false);
 });
 
 test("parseOutcomes tolerates bad, blank and non-object lines", () => {

@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { esc, uid, type AgileCard, type Saved, type Settings } from "./types";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, parseOutcomes, parseWork, fmtAge, shortModel, toolSummary, type Card, type ExecState, type Input, type OutcomeIn, type WorkIn } from "./agile";
+import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, moveCard, parseOutcomes, parseWork, fmtAge, shortModel, toolSummary, type Card, type Col, type ExecState, type Input, type OutcomeIn, type WorkIn } from "./agile";
 import { ROSTER } from "./mission";
+import { openInBrowser } from "./nodes";
 import { nvidiaReady, ollamaHas } from "./router";
 import { CODE_EXT, buildGraph, vaultNoteFor, type NFile, type NGraph } from "./neural";
 import { mountNeural, type NeuralView } from "./neuralview";
@@ -83,6 +84,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   let neural: NeuralView | null = null, nStatus = "", matrix: MatrixView | null = null;
   const nGraphs = new Map<string, { g: NGraph; abs: string[]; at: number }>(), nLoading = new Set<string>();
   const cardsStore = () => (ctx.state().agile ??= { cards: [] }).cards;
+  const movesStore = () => ((ctx.state().agile ??= { cards: [] }).moved ??= {});
   const projLabel = (cwd: string) => ctx.state().projectNames?.[cwd] ?? (cwd.split(/[\\/]/).filter(Boolean).pop() || cwd);
   const boardLabel = (id: string) => { const b = ctx.state().boards.find((x) => x.id === id); return b ? projLabel(b.cwd) : ""; };
   function snapshot(): Input {
@@ -111,7 +113,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       }
     }
     const backlog = cardsStore().map((k) => ({ ...k, project: boardLabel(k.project) }));
-    return { now: Date.now(), sessionStart: ui().sessionStart, backlog, nodes, pipelines, outcomes, work };
+    return { now: Date.now(), sessionStart: ui().sessionStart, backlog, nodes, pipelines, outcomes, work, moved: movesStore() };
   }
   const agileCols = () => deriveBoard(snapshot());
   const passes = (c: Card) => (!fProj || c.project === fProj) && (!fAgent || c.agent === fAgent) && (!fModel || (c.exec?.models ?? [c.model]).some((m) => shortModel(m) === fModel)) && (!fState || c.exec?.state === fState);
@@ -302,12 +304,13 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   function banner() {
     const ph = phase(), e = elapsed();
-    if (ph !== "low" && ph !== "handoff" && ph !== "over") return "";
+    if ((ph !== "low" && ph !== "handoff" && ph !== "over") || dismissed.has("banner:" + ph)) return "";
+    const close = `<button class="gdX2" data-act="dismiss" data-id="banner:${ph}" title="Close" aria-label="Close">${svg("close", 14)}</button>`;
     const mins = Math.max(0, Math.ceil((SESSION - e) / 60000));
     const low = `<div class="gdBanLow">${svg("clock", 22)}<div><b>${ph === "over" ? "Session time is up" : "Session Time Low"}</b><small>${ph === "over" ? "The 4-hour session has ended." : `You have ${mins} minute${mins === 1 ? "" : "s"} remaining in this 4-hour session.`}</small></div></div>`;
-    if (ph === "low") return low;
+    if (ph === "low") return low + close;
     const cur = tasks().find((t) => t.status === "Running" || t.status === "Waiting for approval");
-    return low + `<div class="gdBanHand"><div>${svg("doc", 20)}</div><div class="grow"><b>Handoff Summary</b><small>Current task: ${esc(cur ? `${cur.title} (${cur.status.toLowerCase()})` : "none running")}</small><small>Next step: read HANDOFF.md, then continue in a new session.</small></div><button data-act="handoff">View HANDOFF.md ${svg("ext", 13)}</button></div>`;
+    return low + `<div class="gdBanHand"><div>${svg("doc", 20)}</div><div class="grow"><b>Handoff Summary</b><small>Current task: ${esc(cur ? `${cur.title} (${cur.status.toLowerCase()})` : "none running")}</small><small>Next step: read HANDOFF.md, then continue in a new session.</small></div><button data-act="handoff">View HANDOFF.md ${svg("ext", 13)}</button></div>` + close;
   }
   function knowledge() {
     const vault = String(ctx.settings().vaultPath ?? "").trim();
@@ -413,8 +416,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       ? (c.col === "backlog" ? `<button data-act="runcard" data-id="${esc(c.backlogId)}">Run</button><button data-act="plancard" data-id="${esc(c.backlogId)}">Plan</button>` : "") +
         `<button data-act="editcard" data-id="${esc(c.backlogId)}">Edit</button>` + (c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "") + `<button class="del" title="Delete" aria-label="Delete" data-act="delcard" data-id="${esc(c.backlogId)}">${svg("trash", 13)}</button>`
       : c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : c.url ? `<button data-url="${esc(c.url)}">Open thread</button>` : "";
-    return `<article class="gdK${c.fail ? " bad" : ""}" ${c.draggable && c.backlogId ? `draggable="true" data-drag="${esc(c.backlogId)}"` : ""}><i class="gdBar2 src-${src}"></i>
-      <div class="gdKTop"><span class="gdChip">${c.source}</span>${c.phase ? `<span class="gdChip ph-${c.phase.toLowerCase()}" title="Status from live data">${c.phase.replace("_", " ")}</span>` : ""}${c.priority ? `<span class="gdChip pr">${esc(c.priority)}</span>` : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
+    return `<article class="gdK${c.fail ? " bad" : ""}" ${c.draggable ? `draggable="true" data-drag="${esc(c.id)}"` : ""}><i class="gdBar2 src-${src}"></i>
+      <div class="gdKTop"><span class="gdChip">${c.source}</span>${c.phase ? `<span class="gdChip ph-${c.phase.toLowerCase()}" title="${c.moved ? "Moved here by you" : "Status from live data"}">${c.phase.replace("_", " ")}</span>` : ""}${c.priority ? `<span class="gdChip pr">${esc(c.priority)}</span>` : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
       <b class="gdKTitle">${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ""}${agentRow}${multi}${exec}${prog}
       <small class="mut">${esc(c.project || "Any project")}</small>${acts ? `<div class="gdKActs">${acts}</div>` : ""}</article>`;
   }
@@ -566,16 +569,21 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     refresh();
   });
   root.addEventListener("dragstart", (e) => { const d = (e.target as HTMLElement).closest<HTMLElement>("[data-drag]"); if (d) { dragging = true; e.dataTransfer?.setData("text/plain", d.dataset.drag!); } });
-  root.addEventListener("dragend", () => { dragging = false; refresh(); });
-  root.addEventListener("dragover", (e) => { const c = (e.target as HTMLElement).closest<HTMLElement>("[data-col]")?.dataset.col; if (dragging && (c === "backlog" || c === "done")) e.preventDefault(); });
+  const dropMark = (on?: Element | null) => root.querySelectorAll(".gdCol.drop").forEach((x) => x !== on && x.classList.remove("drop"));
+  root.addEventListener("dragend", () => { dragging = false; dropMark(); refresh(); });
+  root.addEventListener("dragover", (e) => { const c = (e.target as HTMLElement).closest<HTMLElement>("[data-col]"); dropMark(c); if (dragging && c) { e.preventDefault(); c.classList.add("drop"); } });
   root.addEventListener("drop", (e) => {
-    const c = (e.target as HTMLElement).closest<HTMLElement>("[data-col]")?.dataset.col, id = e.dataTransfer?.getData("text/plain");
-    const k = cardsStore().find((x) => x.id === id);
-    dragging = false;
-    if (!k || (c !== "backlog" && c !== "done")) return refresh();
+    const c = (e.target as HTMLElement).closest<HTMLElement>("[data-col]")?.dataset.col as Col | undefined, id = e.dataTransfer?.getData("text/plain");
+    const card = filtered().find((x) => x.id === id), k = card?.backlogId ? cardsStore().find((x) => x.id === card.backlogId) : undefined;
+    dragging = false; dropMark();
+    if (!card || !c) return refresh();
     e.preventDefault();
-    k.status = c === "done" ? "done" : "backlog";
-    if (c === "backlog") { delete k.sentAt; delete k.missionNode; }
+    // Backlog and Done are a backlog card's own statuses. Any other drop only changes where the card shows: it never starts an agent.
+    if (k && (c === "backlog" || c === "done")) {
+      k.status = c === "done" ? "done" : "backlog";
+      if (c === "backlog") { delete k.sentAt; delete k.missionNode; }
+      delete movesStore()[card.id];
+    } else moveCard(movesStore(), card, c, Date.now());
     ctx.save(); refresh();
   });
   root.addEventListener("click", async (e) => {
@@ -590,9 +598,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const go = q("[data-go]")?.dataset.go;
     if (go) return ctx.goTo(go);
     const url = q("[data-url]")?.dataset.url;
-    if (url && /^https:\/\//.test(url)) return void invoke("run_cmd", { cwd: ".", program: "explorer.exe", args: [url], stdin: null }).catch(() => ctx.showText("Thread link", url));
+    if (url && /^https:\/\//.test(url)) return void openInBrowser(url).catch(() => ctx.showText("Thread link", url));
     const flow = q("[data-flow]")?.dataset.flow;
-    if (flow !== undefined) { const w = links()[+flow]; if (w && /^https?:\/\//.test(w.url)) invoke("run_cmd", { cwd: ".", program: "explorer.exe", args: [w.url], stdin: null }).catch(() => ctx.showText(w.name, w.url)); return; }
+    if (flow !== undefined) { const w = links()[+flow]; if (w) openInBrowser(w.url).catch(() => ctx.showText(w.name, w.url)); return; }
     const note = q("[data-note]")?.dataset.note;
     if (note !== undefined && Array.isArray(notes)) {
       const f = notes[+note], vault = String(ctx.settings().vaultPath ?? "").trim();

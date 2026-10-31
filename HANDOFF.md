@@ -6,7 +6,14 @@
 > Supersedes: the 2026-10-23 handoff (written at 0.9.3).
 > Vault summary: C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md
 
-## Latest: Floorplan added, SAFO and DoIA refreshed (2026-10-31, installed as 0.9.23)
+## Latest: Agile board fixes (2026-10-31, installed as 0.9.24)
+
+- "Open thread" and every other Open link now use `rundll32 url.dll,FileProtocolHandler` (`openInBrowser` in `src/nodes.ts`). `explorer.exe <url>` opened the Documents folder on this machine. Do not go back to it.
+- Any card except outcome logs drags to any column. A drag is stored in `agile.moved` and holds until the card's live state changes column; it never starts or stops an agent. Backlog and Done on a backlog card still set its real status.
+- The yellow session bar has a close button. It comes back at the next stage (low, handoff, over) and after a restart.
+- Checked on the installed app over the debug port with simulated drag events: drag and back, bar close, Open thread reached Brave. NOT RUN: a drag with the real mouse, and a move surviving a restart. Backup: `~/.paddock/appdata-20261031-pre0924`.
+
+## Earlier: Floorplan added, SAFO and DoIA refreshed (2026-10-31, installed as 0.9.23)
 
 - 0.9.23: risky-change reviews use a fresh opus reviewer; private diffs reach free models only if Mubeen allows it for that project. Floorplan plugin 0.6.0 installed; a real map of pipe-test renders under the gdoc sandbox header (checked in a browser, not in the node). Backup: `~/.paddock/appdata-20261031-pre0923`.
 

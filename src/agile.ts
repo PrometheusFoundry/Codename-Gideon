@@ -16,12 +16,14 @@ export interface PipeIn { id: string; title: string; project: string; stage: str
   verdicts?: Record<string, string>; approver?: string; startedAt?: number }
 export interface OutcomeIn { at: number; kind: string; role: string; model: string; verdict: string; tokens?: number; mission?: string; note?: string; project: string }
 export interface WorkIn { id: string; title: string; project: string; status: string; agent: string; model: string; url?: string; note?: string; startedAt?: number; at: number }
-export interface Input { now: number; sessionStart?: number; backlog: BacklogIn[]; nodes: NodeIn[]; pipelines: PipeIn[]; outcomes: OutcomeIn[]; work?: WorkIn[] }
+/** A card the user dragged: it sits in `col` for as long as its live state stays in `from`. */
+export interface Move { col: string; from: string; at: number }
+export interface Input { now: number; sessionStart?: number; backlog: BacklogIn[]; nodes: NodeIn[]; pipelines: PipeIn[]; outcomes: OutcomeIn[]; work?: WorkIn[]; moved?: Record<string, Move> }
 
 export interface Card {
   id: string; col: Col; source: Source; title: string; agent: string; model: string; project: string; at: number;
   fail?: boolean; nodeId?: string; backlogId?: string; priority?: string; notes?: string; draggable: boolean; detail?: string;
-  exec?: Exec; owner?: string; sent?: boolean; url?: string; phase?: Phase;
+  exec?: Exec; owner?: string; sent?: boolean; url?: string; phase?: Phase; moved?: boolean;
 }
 
 const PIPE_COL: Record<string, Col> = { spec: "progress", building: "progress", fixing: "progress", reviewing: "review", approving: "review", human: "needs", approved: "needs", merged: "done", failed: "done", stopped: "done" };
@@ -87,7 +89,7 @@ function workCard(w: WorkIn, now: number): Card | undefined {
   if (col === "done" && now - w.at > WORK_DONE_TTL) return undefined;
   const state: ExecState = fail ? "failed" : /cancel|drop/.test(w.status) ? "cancelled" : WORK_STATE[col];
   const activity = stale ? `No update for ${fmtAge(now - w.at)}` : w.note ?? (col === "needs" ? "Waiting for you" : col === "review" ? "Ready for your review" : "");
-  return { id: "w:" + w.id, col, source: "Claude", title: w.title, agent: w.agent, model: w.model, project: w.project, at: w.at, fail, draggable: false, phase: phaseFor(col, { fail, cancelled: /cancel|drop/.test(w.status), hint: w.status }), url: w.url, detail: stale ? "Stale" : undefined,
+  return { id: "w:" + w.id, col, source: "Claude", title: w.title, agent: w.agent, model: w.model, project: w.project, at: w.at, fail, draggable: true, phase: phaseFor(col, { fail, cancelled: /cancel|drop/.test(w.status), hint: w.status }), url: w.url, detail: stale ? "Stale" : undefined,
     exec: { kind: "external", agent: w.agent, model: w.model, models: w.model ? [w.model] : [], state, activity, startedAt: w.startedAt, endedAt: col === "done" ? w.at : undefined, agents: [], running: 0, done: 0, subs: [], stages: [], stoppable: false } };
 }
 
@@ -157,6 +159,12 @@ export function agentSummary(cards: Card[]) {
   return `Agents: ${c("running")} running · ${c("waiting")} waiting · ${c("failed")} failed` + (c("queued") ? ` · ${c("queued")} queued` : "") + (c("exited") ? ` · ${c("exited")} exited` : "");
 }
 
+/** Record a drag. `from` stays the card's live column across repeat drags; dragging it back there clears the move. */
+export function moveCard(moved: Record<string, Move>, c: Pick<Card, "id" | "col">, col: Col, now: number) {
+  const from = moved[c.id]?.from ?? c.col;
+  if (col === from) delete moved[c.id]; else moved[c.id] = { col, from, at: now };
+}
+
 export function deriveBoard(inp: Input): { id: Col; title: string; cards: Card[] }[] {
   const cards: Card[] = [];
   const nodeById = new Map(inp.nodes.map((n) => [n.id, n]));
@@ -175,7 +183,7 @@ export function deriveBoard(inp: Input): { id: Col; title: string; cards: Card[]
       else exec = { kind: "sent", agent: b.assignee && b.assignee !== "auto" ? b.assignee : "GIDEON", model: "", models: [], state: "queued", activity: "Sent; no Mission node found", startedAt: b.sentAt, agents: [], running: 0, done: 0, subs: [], stages: [], stoppable: false };
     }
     cards.push({ id: "b:" + b.id, col, source: "Backlog", title: b.title, agent: b.assignee || "auto", model: mn?.model ?? "", project: b.project, at: b.sentAt ?? b.createdAt,
-      backlogId: b.id, nodeId: b.missionNode, priority: b.priority, notes: b.notes, draggable: col === "backlog" || col === "done" || col === "progress", exec, owner: b.status === "backlog" ? "You" : undefined, sent: b.sentAt !== undefined, phase: phaseFor(col, { backlogOwner: b.status === "backlog", cancelled: exec?.state === "cancelled" }) });
+      backlogId: b.id, nodeId: b.missionNode, priority: b.priority, notes: b.notes, draggable: true, exec, owner: b.status === "backlog" ? "You" : undefined, sent: b.sentAt !== undefined, phase: phaseFor(col, { backlogOwner: b.status === "backlog", cancelled: exec?.state === "cancelled" }) });
   }
   for (const n of inp.nodes) {
     if (hidden.has(n.id)) continue;
@@ -188,14 +196,23 @@ export function deriveBoard(inp: Input): { id: Col; title: string; cards: Card[]
     else if (n.status === "exited") col = "done";
     if (!col) continue;
     const exec = execForNode(n);
-    cards.push({ id: "n:" + n.id, col, source: n.kind === "mission" ? "Mission" : "Worker", title: n.title, agent: n.agent, model: n.model, project: n.project, at: n.at, fail, nodeId: n.id, draggable: false, exec, phase: phaseFor(col, { fail, cancelled: exec.state === "cancelled" }) });
+    cards.push({ id: "n:" + n.id, col, source: n.kind === "mission" ? "Mission" : "Worker", title: n.title, agent: n.agent, model: n.model, project: n.project, at: n.at, fail, nodeId: n.id, draggable: true, exec, phase: phaseFor(col, { fail, cancelled: exec.state === "cancelled" }) });
   }
   for (const p of inp.pipelines) {
     const col = PIPE_COL[p.stage];
     if (!col) continue;
-    cards.push({ id: "p:" + p.id, col, source: "Pipeline", title: p.title, agent: "Pipeline", model: p.model ?? "", project: p.project, at: p.at, fail: p.stage === "failed" || p.stage === "stopped", nodeId: p.id, detail: PIPE_LABEL[p.stage], draggable: false, exec: execForPipe(p), phase: phaseFor(col, { fail: p.stage === "failed", cancelled: p.stage === "stopped", hint: p.stage }) });
+    cards.push({ id: "p:" + p.id, col, source: "Pipeline", title: p.title, agent: "Pipeline", model: p.model ?? "", project: p.project, at: p.at, fail: p.stage === "failed" || p.stage === "stopped", nodeId: p.id, detail: PIPE_LABEL[p.stage], draggable: true, exec: execForPipe(p), phase: phaseFor(col, { fail: p.stage === "failed", cancelled: p.stage === "stopped", hint: p.stage }) });
   }
   for (const w of inp.work ?? []) { const c = workCard(w, inp.now); if (c) cards.push(c); }
+  for (let i = cards.length - 1; i >= 0; i--) {
+    const c = cards[i], m = inp.moved?.[c.id];
+    if (!m) continue;
+    if (m.from !== c.col) { delete inp.moved![c.id]; continue; } // the live state changed, so it wins again
+    if (c.source === "Claude" && m.col === "done" && inp.now - m.at > WORK_DONE_TTL) { cards.splice(i, 1); continue; }
+    c.col = m.col as Col; c.moved = true; c.at = Math.max(c.at, m.at); c.phase = phaseFor(c.col, { fail: c.fail });
+    // A Claude thread has no live signal of its own here, so the move sets what the card shows. Other agents keep their real state.
+    if (c.exec?.kind === "external") { c.detail = undefined; Object.assign(c.exec, { state: WORK_STATE[c.col], activity: "Moved here by you", endedAt: c.col === "done" ? m.at : undefined }); }
+  }
   const logs = [...inp.outcomes].sort((a, b) => b.at - a.at).slice(0, 40);
   logs.forEach((o, i) => cards.push({ id: `l:${i}:${o.at}`, col: "done", source: "Log", title: o.note || [o.kind, o.role].filter(Boolean).join(" · ") || "Outcome", agent: o.role || o.kind, model: o.model, project: o.project, at: o.at,
     fail: isFail(o.verdict), detail: o.verdict || undefined, draggable: false, phase: phaseFor("done", { fail: isFail(o.verdict) }) }));

@@ -1,5 +1,5 @@
 export type Kind = "console" | "note" | "git" | "usage" | "kanban" | "checklist" | "text" | "calendar" | "web" | "image"
-  | "memory" | "code" | "file" | "vault" | "doc" | "diagram" | "figure" | "graphify" | "agents" | "orchestrator" | "mission" | "subagent" | "automations" | "pipeline";
+  | "memory" | "code" | "file" | "vault" | "doc" | "diagram" | "figure" | "graphify" | "floorplan" | "agents" | "orchestrator" | "mission" | "subagent" | "automations" | "pipeline";
 
 export interface Loop { prompt: string; every: number /* minutes; 0 = after each finished turn */; until: string; max: number;
   runs: number; on: boolean; match?: string /* regex: fire when new output matches */ }

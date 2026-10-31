@@ -1,0 +1,20 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// mission.ts imports Tauri and the DOM, so it is checked as text.
+const mission = readFileSync(new URL("../src/mission.ts", import.meta.url), "utf8");
+const floorplan = readFileSync(new URL("../src/floorplan.ts", import.meta.url), "utf8");
+
+test("contract carries the floorplan, apply and paid-action rules", () => {
+  for (const s of ["Never run scripts/apply-baseline.sh with --apply", "floorplan/graph.json", "never run scripts from a project's floorplan/", "Paid actions:", "aegis-threat-model"]) assert.ok(mission.includes(s), s);
+});
+test("researcher is read-only and apply-baseline --apply is disallowed", () => {
+  const researcher = mission.match(/^\s+researcher: \{[\s\S]*?tools: \[(.*?)\]/m);
+  assert.ok(researcher, "researcher on the roster");
+  assert.equal(researcher[1], '"Read", "Grep", "Glob", "WebSearch", "WebFetch", "Skill"');
+  assert.ok(mission.includes('--disallowedTools ${arg("Bash(*apply-baseline*--apply*)")}'));
+});
+test("floorplan view executes nothing from the repo", () => {
+  assert.ok(!floorplan.includes("run_cmd") && !floorplan.includes("query.mjs"));
+});

@@ -6,10 +6,13 @@
 > Supersedes: the 2026-10-23 handoff (written at 0.9.3).
 > Vault summary: C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md
 
-## Latest: Floorplan added, SAFO and DoIA refreshed (2026-10-31, installed as 0.9.20)
+## Latest: Floorplan added, SAFO and DoIA refreshed (2026-10-31, installed as 0.9.22)
 
-- 0.9.20 also carries the voice brain, free-mode fixes and the Team run Plan button fix. Backup: `~/.paddock/appdata-20261031-pre0920`. Boards unchanged by the install (byte compare). NOT RUN: Floorplan node on screen, voice brain and free-mode fixes in the installed copy.
-- Next build: a pipeline builder sat 12 minutes on a permission prompt for `npm test 2>&1; echo "EXIT=$?"` with no needs-you alert; a Team run node briefly shows "needs you" while its worker is finishing.
+- 0.9.22 also carries the voice brain, free-mode fixes, the Team run Plan button fix, needs-you on a pipeline permission prompt, and no false needs-you on Team run. Backup: `~/.paddock/appdata-20261031-pre0922`.
+- Checked in the installed app: the Floorplan node shows a test page sandboxed (no storage, no parent access); a saved "Free models only" survives a restart and a `claude` started afterwards loaded `qwen3.5:0.8b`.
+- Voice brain: small local models only chat. On the full action prompt `qwen3.5:0.8b` and `2b` returned wrong JSON or promised actions they did not send, so anything that looks like a board command goes to the planner (`src/voicechat.ts`). Model calls measured at about 2.5 s; the full path from a real microphone is NOT RUN.
+- NOT RUN live: the two status fixes (unit tests only), a real Floorplan map (the plugin install was refused by the permission check, so Mubeen must run or allow it).
+- A console started with no xterm attached stalls on ConPTY's cursor query, and a `.cmd` launcher never returns from `claude` without `call`. Both matter only when probing with `pty_spawn` directly.
 
 - Floorplan board node, `researcher` sub-agent, and new contract rules. Record, blockers and Mubeen's install commands: `docs/integrations/floorplan-safo-doia-2026-10-31.md`.
 - SAFO and DoIA's installer are expected to fail on native Windows (POSIX-only `fcntl` and `os.O_*`); read from source, not run. Do not apply SAFO's baseline to Gideon until it has CI with those check names.

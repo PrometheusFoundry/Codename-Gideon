@@ -82,7 +82,7 @@ Recommendation: do not apply it to Gideon until the repo has CI with those check
 
 ## Verification
 
-See the commit message and the thread report for the gates run on this change. Not run: anything from the three upstream repos, the Floorplan node in the running app, a live mission with the new rules, and the `--disallowedTools` pattern against a real command.
+`npx tsc --noEmit` exit 0, `npm test` exit 0 (112 pass), `npm run check -- repo` 0 fail. Independent Sonnet review: findings fixed. Installed as 0.9.20. Not run: anything from the three upstream repos, the Floorplan node in the running app, a live mission with the new rules, and the `--disallowedTools` pattern against a real command.
 
 ## Rollback
 

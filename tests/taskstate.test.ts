@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TASK_STATES, TERMINAL, TRANSITIONS, canTransition, fromWState, fromMissionStatus, fromPipelineStage, findCycle, WSTATES, MISSION_STATUSES, PIPELINE_STAGES } from "../src/taskstate.ts";
+import { TASK_STATES, TERMINAL, TRANSITIONS, canTransition, fromWState, fromMissionStatus, fromPipelineStage, findCycle, phaseOf, WSTATES, MISSION_STATUSES, PIPELINE_STAGES } from "../src/taskstate.ts";
 
 test("legal and illegal transitions", () => {
   assert.ok(canTransition("received", "analyzing"));
@@ -27,4 +27,12 @@ test("findCycle", () => {
   assert.deepEqual(findCycle({ a: ["b"], b: ["c"], c: ["a"] }), ["a", "b", "c", "a"]);
   assert.equal(findCycle({ a: ["b", "c"], b: ["c"], c: [] }), null);
   assert.equal(findCycle({ a: ["x"] }), null);
+});
+
+test("v2.0 lifecycle states and phases", () => {
+  for (const [a, b] of [["backlog", "triaged"], ["triaged", "planning"], ["running", "review"], ["review", "verifying"], ["review", "running"], ["verifying", "completed"], ["running", "blocked"], ["blocked", "running"], ["backlog", "deferred"], ["deferred", "backlog"]] as const) assert.ok(canTransition(a, b), `${a}>${b}`);
+  assert.ok(!canTransition("backlog", "completed")); assert.ok(!canTransition("deferred", "running")); assert.ok(!canTransition("review", "completed"));
+  for (const s of TASK_STATES) assert.ok(phaseOf(s), s);
+  assert.equal(phaseOf("queued"), "READY"); assert.equal(phaseOf("running"), "IN_PROGRESS"); assert.equal(phaseOf("blocked"), "BLOCKED"); assert.equal(phaseOf("review"), "REVIEW");
+  assert.equal(phaseOf("verifying"), "VERIFICATION"); assert.equal(phaseOf("completed"), "COMPLETED"); assert.equal(phaseOf("failed"), "FAILED"); assert.equal(phaseOf("awaiting_approval"), "AWAITING_APPROVAL");
 });

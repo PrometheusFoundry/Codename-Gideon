@@ -1,24 +1,35 @@
 // Canonical task state model: one vocabulary for orchestrator workers, Mission, and the pipeline. Pure (no DOM/tauri).
 
-export const TASK_STATES = ["received", "analyzing", "planning", "awaiting_approval", "queued", "delegating", "running", "verifying", "completed", "failed", "cancelled", "paused"] as const;
+export const TASK_STATES = ["received", "backlog", "triaged", "review", "blocked", "deferred", "analyzing", "planning", "awaiting_approval", "queued", "delegating", "running", "verifying", "completed", "failed", "cancelled", "paused"] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 export const TERMINAL: readonly TaskState[] = ["completed", "failed", "cancelled"];
 export const isTerminal = (s: TaskState) => TERMINAL.includes(s);
 
 const T: Record<TaskState, TaskState[]> = {
-  received: ["analyzing", "cancelled", "failed"],
+  received: ["analyzing", "backlog", "cancelled", "failed"],
+  backlog: ["triaged", "deferred", "cancelled"],
+  triaged: ["planning", "deferred", "cancelled"],
+  deferred: ["backlog", "cancelled"],
+  review: ["verifying", "running", "failed"],
+  blocked: ["running", "queued", "cancelled", "failed"],
   analyzing: ["planning", "running", "failed", "cancelled", "paused"],
   planning: ["awaiting_approval", "queued", "failed", "cancelled", "paused"],
   awaiting_approval: ["queued", "planning", "cancelled", "paused", "failed"],
   queued: ["delegating", "running", "cancelled", "paused", "failed"],
   delegating: ["running", "queued", "failed", "cancelled", "paused"],
-  running: ["verifying", "completed", "awaiting_approval", "failed", "cancelled", "paused"],
+  running: ["verifying", "completed", "review", "blocked", "awaiting_approval", "failed", "cancelled", "paused"],
   verifying: ["completed", "running", "failed", "cancelled", "paused"],
   paused: ["analyzing", "planning", "awaiting_approval", "queued", "delegating", "running", "verifying", "cancelled", "failed"],
   completed: [], failed: [], cancelled: [],
 };
 export const TRANSITIONS: Readonly<Record<TaskState, readonly TaskState[]>> = T;
 export const canTransition = (from: TaskState, to: TaskState) => T[from].includes(to);
+
+/** Master Orchestration v2.0 dashboard phase, derived from a TaskState. */
+export type Phase = "READY" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "VERIFICATION" | "COMPLETED" | "FAILED" | "AWAITING_APPROVAL" | "BACKLOG" | "DEFERRED" | "CANCELLED";
+const PHASE: Record<TaskState, Phase> = { received: "BACKLOG", backlog: "BACKLOG", triaged: "READY", analyzing: "READY", planning: "READY", queued: "READY", delegating: "IN_PROGRESS", running: "IN_PROGRESS",
+  awaiting_approval: "AWAITING_APPROVAL", review: "REVIEW", verifying: "VERIFICATION", completed: "COMPLETED", failed: "FAILED", cancelled: "CANCELLED", paused: "BLOCKED", blocked: "BLOCKED", deferred: "DEFERRED" };
+export const phaseOf = (s: TaskState): Phase => PHASE[s];
 
 // ---------- mappings from the existing enums ----------
 export const WSTATES = ["waiting", "starting", "working", "needs-you", "blocked", "verifying", "verified", "failed", "merged", "discarded", "paused"] as const;

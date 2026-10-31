@@ -1,7 +1,7 @@
 // Tests for src/agile.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deriveBoard, metrics, parseOutcomes, fmtAge, shortModel, toolSummary, pipeProgress, agentSummary, elapsed, type Input } from "../src/agile.ts";
+import { phaseFor, deriveBoard, metrics, parseOutcomes, fmtAge, shortModel, toolSummary, pipeProgress, agentSummary, elapsed, type Input } from "../src/agile.ts";
 
 const base = (o: Partial<Input> = {}): Input => ({ now: 10_000_000, backlog: [], nodes: [], pipelines: [], outcomes: [], ...o });
 const col = (i: Input, id: string) => deriveBoard(i).find((c) => c.id === id)!.cards;
@@ -128,4 +128,18 @@ test("work ledger: statuses map to columns, junk rows are skipped, old done rows
   const e = col(i, "progress").find((c) => c.id === "w:e")!; assert.equal(e.detail, "Stale"); assert.match(e.exec!.activity, /No update/);
   assert.equal(metrics(i).wip, 4); assert.equal(metrics(i).needs, 1);
   assert.deepEqual(parseWork("not json"), []); assert.deepEqual(parseWork(""), []);
+});
+
+test("phaseFor separates the v2.0 dashboard statuses", () => {
+  assert.equal(phaseFor("backlog", {}), "READY"); assert.equal(phaseFor("backlog", { backlogOwner: true }), "BACKLOG"); assert.equal(phaseFor("backlog", { hint: "deferred" }), "DEFERRED");
+  assert.equal(phaseFor("progress", {}), "IN_PROGRESS");
+  assert.equal(phaseFor("needs", { hint: "blocked" }), "BLOCKED"); assert.equal(phaseFor("needs", { hint: "needs-you" }), "AWAITING_APPROVAL");
+  assert.equal(phaseFor("review", { hint: "review" }), "REVIEW"); assert.equal(phaseFor("review", { hint: "verifying" }), "VERIFICATION"); assert.equal(phaseFor("review", { hint: "reviewing" }), "VERIFICATION");
+  assert.equal(phaseFor("done", {}), "COMPLETED"); assert.equal(phaseFor("done", { fail: true }), "FAILED"); assert.equal(phaseFor("done", { cancelled: true }), "CANCELLED");
+});
+test("deriveBoard sets the phase on every card, including pipeline cards", () => {
+  const cols = deriveBoard(base({ nodes: [node({})], pipelines: [{ id: "p", title: "P", project: "p", stage: "reviewing", at: 1 } as Input["pipelines"][number], { id: "q", title: "Q", project: "p", stage: "failed", at: 1 } as Input["pipelines"][number]] }));
+  const all = cols.flatMap((c) => c.cards);
+  assert.ok(all.length >= 3); for (const c of all) assert.ok(c.phase, c.id);
+  assert.equal(all.find((c) => c.id === "n:n1")!.phase, "IN_PROGRESS"); assert.equal(all.find((c) => c.id === "p:p")!.phase, "VERIFICATION"); assert.equal(all.find((c) => c.id === "p:q")!.phase, "FAILED");
 });

@@ -1,5 +1,6 @@
 // Pure derivation for the GIDEON agile board. No imports, erasable TS only. Everything shown is derived from a plain snapshot
 // that command.ts builds from existing app data; the only new state is the small backlog.
+import type { Phase } from "./taskstate.ts";
 export type Col = "backlog" | "progress" | "needs" | "review" | "done";
 export const COLS: { id: Col; title: string }[] = [
   { id: "backlog", title: "Backlog" }, { id: "progress", title: "In progress" }, { id: "needs", title: "Needs you" },
@@ -20,7 +21,7 @@ export interface Input { now: number; sessionStart?: number; backlog: BacklogIn[
 export interface Card {
   id: string; col: Col; source: Source; title: string; agent: string; model: string; project: string; at: number;
   fail?: boolean; nodeId?: string; backlogId?: string; priority?: string; notes?: string; draggable: boolean; detail?: string;
-  exec?: Exec; owner?: string; sent?: boolean; url?: string;
+  exec?: Exec; owner?: string; sent?: boolean; url?: string; phase?: Phase;
 }
 
 const PIPE_COL: Record<string, Col> = { spec: "progress", building: "progress", fixing: "progress", reviewing: "review", approving: "review", human: "needs", approved: "needs", merged: "done", failed: "done", stopped: "done" };
@@ -50,10 +51,21 @@ export function parseOutcomes(text: string, project: string): OutcomeIn[] {
 // Work that runs outside Gideon (Claude project threads, cloud sessions) is listed in a small JSON file the agents write:
 // { "items": [{ "id", "title", "project", "status", "agent", "model", "url", "note", "startedAt", "updatedAt" }] }.
 const WORK_COL: Record<string, Col> = { queued: "backlog", backlog: "backlog", todo: "backlog", working: "progress", running: "progress", "in-progress": "progress",
-  needs: "needs", "needs-you": "needs", blocked: "needs", waiting: "needs", review: "review", "in-review": "review", done: "done", failed: "done", cancelled: "done", dropped: "done" };
+  triaged: "backlog", deferred: "backlog", needs: "needs", "needs-you": "needs", "awaiting-approval": "needs", awaiting_approval: "needs", blocked: "needs", waiting: "needs", review: "review", "in-review": "review", verifying: "review", verification: "review", done: "done", failed: "done", cancelled: "done", dropped: "done" };
 const WORK_STATE: Record<Col, ExecState> = { backlog: "queued", progress: "running", needs: "waiting", review: "waiting", done: "completed" };
 /** Live work rows older than this are shown as stale; finished rows older than DONE_TTL are hidden. */
 export const WORK_STALE = 6 * 3600000, WORK_DONE_TTL = 3 * 86400000;
+/** Dashboard phase from what the card already knows; never invents a state. `hint` is the underlying status text (work status or pipeline stage). */
+export function phaseFor(col: Col, o: { fail?: boolean; cancelled?: boolean; hint?: string; backlogOwner?: boolean }): Phase {
+  const h = o.hint ?? "";
+  switch (col) {
+    case "backlog": return o.backlogOwner || /^(backlog|todo)$/.test(h) ? "BACKLOG" : h === "deferred" ? "DEFERRED" : "READY";
+    case "progress": return "IN_PROGRESS";
+    case "needs": return h === "blocked" ? "BLOCKED" : "AWAITING_APPROVAL";
+    case "review": return /verif|reviewing|approving/.test(h) ? "VERIFICATION" : "REVIEW";
+    default: return o.fail ? "FAILED" : o.cancelled ? "CANCELLED" : "COMPLETED";
+  }
+}
 /** Parse the work ledger. Tolerates junk: bad rows are skipped, unknown statuses are dropped; never throws. */
 export function parseWork(text: string): WorkIn[] {
   let j: any;
@@ -75,7 +87,7 @@ function workCard(w: WorkIn, now: number): Card | undefined {
   if (col === "done" && now - w.at > WORK_DONE_TTL) return undefined;
   const state: ExecState = fail ? "failed" : /cancel|drop/.test(w.status) ? "cancelled" : WORK_STATE[col];
   const activity = stale ? `No update for ${fmtAge(now - w.at)}` : w.note ?? (col === "needs" ? "Waiting for you" : col === "review" ? "Ready for your review" : "");
-  return { id: "w:" + w.id, col, source: "Claude", title: w.title, agent: w.agent, model: w.model, project: w.project, at: w.at, fail, draggable: false, url: w.url, detail: stale ? "Stale" : undefined,
+  return { id: "w:" + w.id, col, source: "Claude", title: w.title, agent: w.agent, model: w.model, project: w.project, at: w.at, fail, draggable: false, phase: phaseFor(col, { fail, cancelled: /cancel|drop/.test(w.status), hint: w.status }), url: w.url, detail: stale ? "Stale" : undefined,
     exec: { kind: "external", agent: w.agent, model: w.model, models: w.model ? [w.model] : [], state, activity, startedAt: w.startedAt, endedAt: col === "done" ? w.at : undefined, agents: [], running: 0, done: 0, subs: [], stages: [], stoppable: false } };
 }
 
@@ -163,7 +175,7 @@ export function deriveBoard(inp: Input): { id: Col; title: string; cards: Card[]
       else exec = { kind: "sent", agent: b.assignee && b.assignee !== "auto" ? b.assignee : "GIDEON", model: "", models: [], state: "queued", activity: "Sent; no Mission node found", startedAt: b.sentAt, agents: [], running: 0, done: 0, subs: [], stages: [], stoppable: false };
     }
     cards.push({ id: "b:" + b.id, col, source: "Backlog", title: b.title, agent: b.assignee || "auto", model: mn?.model ?? "", project: b.project, at: b.sentAt ?? b.createdAt,
-      backlogId: b.id, nodeId: b.missionNode, priority: b.priority, notes: b.notes, draggable: col === "backlog" || col === "done" || col === "progress", exec, owner: b.status === "backlog" ? "You" : undefined, sent: b.sentAt !== undefined });
+      backlogId: b.id, nodeId: b.missionNode, priority: b.priority, notes: b.notes, draggable: col === "backlog" || col === "done" || col === "progress", exec, owner: b.status === "backlog" ? "You" : undefined, sent: b.sentAt !== undefined, phase: phaseFor(col, { backlogOwner: b.status === "backlog", cancelled: exec?.state === "cancelled" }) });
   }
   for (const n of inp.nodes) {
     if (hidden.has(n.id)) continue;
@@ -175,17 +187,18 @@ export function deriveBoard(inp: Input): { id: Col; title: string; cards: Card[]
     else if (n.status === "needs") col = "needs";
     else if (n.status === "exited") col = "done";
     if (!col) continue;
-    cards.push({ id: "n:" + n.id, col, source: n.kind === "mission" ? "Mission" : "Worker", title: n.title, agent: n.agent, model: n.model, project: n.project, at: n.at, fail, nodeId: n.id, draggable: false, exec: execForNode(n) });
+    const exec = execForNode(n);
+    cards.push({ id: "n:" + n.id, col, source: n.kind === "mission" ? "Mission" : "Worker", title: n.title, agent: n.agent, model: n.model, project: n.project, at: n.at, fail, nodeId: n.id, draggable: false, exec, phase: phaseFor(col, { fail, cancelled: exec.state === "cancelled" }) });
   }
   for (const p of inp.pipelines) {
     const col = PIPE_COL[p.stage];
     if (!col) continue;
-    cards.push({ id: "p:" + p.id, col, source: "Pipeline", title: p.title, agent: "Pipeline", model: p.model ?? "", project: p.project, at: p.at, fail: p.stage === "failed" || p.stage === "stopped", nodeId: p.id, detail: PIPE_LABEL[p.stage], draggable: false, exec: execForPipe(p) });
+    cards.push({ id: "p:" + p.id, col, source: "Pipeline", title: p.title, agent: "Pipeline", model: p.model ?? "", project: p.project, at: p.at, fail: p.stage === "failed" || p.stage === "stopped", nodeId: p.id, detail: PIPE_LABEL[p.stage], draggable: false, exec: execForPipe(p), phase: phaseFor(col, { fail: p.stage === "failed", cancelled: p.stage === "stopped", hint: p.stage }) });
   }
   for (const w of inp.work ?? []) { const c = workCard(w, inp.now); if (c) cards.push(c); }
   const logs = [...inp.outcomes].sort((a, b) => b.at - a.at).slice(0, 40);
   logs.forEach((o, i) => cards.push({ id: `l:${i}:${o.at}`, col: "done", source: "Log", title: o.note || [o.kind, o.role].filter(Boolean).join(" · ") || "Outcome", agent: o.role || o.kind, model: o.model, project: o.project, at: o.at,
-    fail: isFail(o.verdict), detail: o.verdict || undefined, draggable: false }));
+    fail: isFail(o.verdict), detail: o.verdict || undefined, draggable: false, phase: phaseFor("done", { fail: isFail(o.verdict) }) }));
   const prio = (c: Card) => (c.priority ?? "P2");
   return COLS.map((c) => ({ ...c, cards: cards.filter((x) => x.col === c.id).sort((a, b) => c.id === "backlog" ? prio(a).localeCompare(prio(b)) || a.at - b.at : b.at - a.at) }));
 }

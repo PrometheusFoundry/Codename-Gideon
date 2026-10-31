@@ -4,6 +4,12 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, parseOutcomes, parseWork, fmtAge, shortModel, toolSummary, type Card, type ExecState, type Input, type OutcomeIn, type WorkIn } from "./agile";
 import { ROSTER } from "./mission";
 import { nvidiaReady, ollamaHas } from "./router";
+import { CODE_EXT, buildGraph, vaultNoteFor, type NFile, type NGraph } from "./neural";
+import { mountNeural, type NeuralView } from "./neuralview";
+import { NODE_W, NODE_H, crewView, deriveFlow, deriveHives, toLangflow, type Hive } from "./hive";
+import { mountMatrix, type MatrixView } from "./matrix";
+import { PERSONA } from "./personas";
+import { sprite } from "./sprites";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
 // every value shown comes from that state, and anything not known is said plainly ("Not checked", "Unknown", ...).
@@ -72,7 +78,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const root = document.getElementById("gideon")!;
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
   const dismissed = new Set<string>();
-  let outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false;
+  let outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false, hiveProj = "";
+  // Knowledge: one neural graph per project (a project = a board folder). Built on demand, kept until Rescan.
+  let neural: NeuralView | null = null, nStatus = "", matrix: MatrixView | null = null;
+  const nGraphs = new Map<string, { g: NGraph; abs: string[]; at: number }>(), nLoading = new Set<string>();
   const cardsStore = () => (ctx.state().agile ??= { cards: [] }).cards;
   const projLabel = (cwd: string) => ctx.state().projectNames?.[cwd] ?? (cwd.split(/[\\/]/).filter(Boolean).pop() || cwd);
   const boardLabel = (id: string) => { const b = ctx.state().boards.find((x) => x.id === id); return b ? projLabel(b.cwd) : ""; };
@@ -173,7 +182,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       if (!m) return;
       (by[m.startsWith("nv:") ? "NVIDIA" : m.startsWith("local:") ? "Ollama" : "Claude"] ??= { tiers: [] }).tiers.push({ tier, id: m.replace(/^(nv|local):/, "") });
     };
-    add(st.routeLight, "Light"); add(st.routeGeneral, "General"); add(st.routeStrong, "Strong"); add(st.routeFallback, "Fallback");
+    add(st.routeLight, "Light"); add(st.routeGeneral, "General"); add(st.routeStrong, "Strong"); add(st.routeBrain, "Second brain"); add(st.routeFallback, "Fallback");
     by.Claude ??= { tiers: [] };
     by.NVIDIA ??= { tiers: [] };
     return by;
@@ -197,7 +206,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       notesFor = vault;
       notes = await invoke<string[]>("list_files", { root: `${vault}/Gideon`, ext: "md" }).then((l) => (l.length ? l : "none" as const)).catch(() => "none" as const);
     }
-    if (page === "overview" || page === "agile") await loadOutcomes();
+    if (page === "overview" || page === "agile" || page === "workflows") await loadOutcomes();
     refresh();
   }
 
@@ -244,6 +253,35 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (!l.length) return card("Workflows", "", empty("No Langflow workflows configured. Add them in Settings, one per line as Name: url."));
     return card("Workflows", `${l.length} configured`, `<div class="gdTable">${l.map((w, i) => `<button class="gdTr gdFlow gdRow" data-flow="${i}" title="${esc(w.url)}"><span class="gdCell"><b>${esc(w.name)}</b><small>Langflow</small></span><span class="gdPill dim">Not checked</span><span class="mut">${svg("ext", 14)}</span></button>`).join("")}</div>`);
   }
+  // ----- workflows: honeycomb of agents per project + the auto-built flow -----
+  const hives = () => deriveHives(filtered(), [...new Set(ctx.state().boards.map((b) => projLabel(b.cwd)))], ROSTER, Date.now());
+  const pickHive = (hs: Hive[]) => hs.find((h) => h.project === hiveProj) ?? hs.find((h) => h.project === (board() ? projLabel(board()!.cwd) : "")) ?? hs[0];
+  // Command Matrix: the header (project filter) is a patched panel; the canvas lives in a fixed host and is fed through matrix.set().
+  function hiveBar() {
+    const hs = hives(), crew = Object.values(crewView(hs, hiveProj)), act = crew.filter((m) => m.state === "running").length, wait = crew.filter((m) => m.state === "waiting").length;
+    const chip = (v: string, label: string, n: number) => `<button class="gdMxChip${hiveProj === v ? " on" : ""}" data-hive="${esc(v)}">${esc(label)}${n ? `<i>${n}</i>` : ""}</button>`;
+    return `<h3>Command Matrix</h3><span class="gdCount">${act} working${wait ? ` · ${wait} need${wait === 1 ? "s" : ""} you` : ""}</span><span class="grow"></span>
+      ${chip("", "All projects", hs.reduce((n, h) => n + h.active, 0))}${hs.map((h) => chip(h.project, h.project, h.active)).join("")}`;
+  }
+  const pushCrew = () => matrix?.set(crewView(hives(), hiveProj), ago);
+  function flowPanel() {
+    const sel = pickHive(hives());
+    if (!sel) return "";
+    const f = deriveFlow(sel, filtered(), Date.now()), at = (id: string) => f.nodes.find((n) => n.id === id)!;
+    const path = (a: string, b: string) => { const p = at(a), q = at(b), x1 = p.x + NODE_W, y1 = p.y + NODE_H / 2, x2 = q.x, y2 = q.y + NODE_H / 2, m = (x1 + x2) / 2; return `M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`; };
+    const edges = f.edges.map((e) => `<path class="${e.live ? "live" : ""}" d="${path(e.from, e.to)}"/>`).join("");
+    const nodes = f.nodes.map((n) => `<button class="gdFNode k-${n.kind} s-${n.state}" style="left:${n.x}px;top:${n.y}px;width:${NODE_W}px;height:${NODE_H}px"${n.cardId ? ` data-inspect="${esc(n.cardId)}"` : ""} title="${esc(`${n.label}\n${n.sub}`)}">${n.who ? sprite(PERSONA[n.who], n.state, 34) : "<i></i>"}<span class="t"><b>${esc(n.label)}</b><small>${esc(n.sub)}</small></span></button>`).join("");
+    return card(`Flow · ${esc(sel.project)}`, "Built automatically from live state", `<div class="gdFlowWrap"><div class="gdFlowCanvas" style="width:${f.width}px;height:${f.height}px"><svg width="${f.width}" height="${f.height}" aria-hidden="true">${edges}</svg>${nodes}</div></div>
+      <div class="gdBtns"><button class="gdBtn" data-act="lfexport" title="Save this flow as a Langflow JSON file you can import">${svg("ext", 14)} Export to Langflow</button></div>`);
+  }
+  async function exportFlow() {
+    const sel = pickHive(hives()), home = await invoke<string>("home_dir").catch(() => "");
+    if (!sel || !home) return ctx.showText("Export to Langflow", "Nothing to export: no project, or the home folder could not be read.");
+    const path = `${home}/.paddock/flows/${sel.project.replace(/[^\w.-]+/g, "-")}.langflow.json`;
+    const json = JSON.stringify(toLangflow(sel.project, deriveFlow(sel, filtered(), Date.now()), Date.now()), null, 2);
+    await invoke("write_file", { path, text: json }).then(() => ctx.showText("Export to Langflow", `Saved ${path}\n\nIn Langflow: New Flow > Import, then pick this file. It imports as a map of notes (tasks, GIDEON, agents, verify, outcome); it does not run in Langflow.`))
+      .catch((e) => ctx.showText("Export to Langflow", `Could not save ${path}: ${e}`));
+  }
   function roster() {
     const subs = allNodes().filter(({ n }) => n.kind === "subagent" && n.data?.status === "running").map(({ n }) => n.data);
     const t = tasks().find((x) => x.sub === "Mission" && x.status !== "Completed" && x.status !== "Stopped");
@@ -277,6 +315,68 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (notes === undefined || notesFor !== vault) return card("Knowledge", "", empty("Loading notes…"));
     if (notes === "none") return card("Knowledge", "", empty(`No Gideon/ notes found in ${vault}.`));
     return card("Knowledge", `${notes.length} note${notes.length === 1 ? "" : "s"}`, `<div class="gdTable">${notes.map((f, i) => `<button class="gdTr gdFlow gdRow" data-note="${i}"><span class="gdCell"><b>${esc(f.replace(/\.md$/i, ""))}</b><small>Gideon/${esc(f)}</small></span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`);
+  }
+  const neuralProjects = () => [...new Set(ctx.state().boards.map((b) => b.cwd).filter(Boolean))];
+  const neuralProject = () => { const ps = neuralProjects(), want = ui().neuralProject; return want && ps.includes(want) ? want : board()?.cwd && ps.includes(board()!.cwd) ? board()!.cwd : ps[0] ?? ""; };
+  function neuralBar() {
+    const ps = neuralProjects(), cur = neuralProject(), got = nGraphs.get(cur);
+    if (!ps.length) return `<h3>Neural map</h3>`;
+    const st = got ? `${got.g.nodes.length} neurons · ${got.g.stats.links} links · ${got.g.stats.similar} similar` : (nLoading.has(cur) || nStatus.startsWith("Could not") ? nStatus : "") || "Not mapped yet";
+    const key = (c: string, l: string) => `<span class="gdNKey"><i style="background:${c}"></i>${l}</span>`;
+    return `<h3>Neural map</h3><label class="gdFilter">Project<select data-nproj>${ps.map((c) => `<option value="${esc(c)}" ${c === cur ? "selected" : ""}>${esc(projLabel(c))}</option>`).join("")}</select></label>
+      <span class="gdCount">${esc(st)}</span><span class="grow"></span>
+      ${key("#ffc460", "Vault")}${key("#ffe8c8", "Docs")}${key("#3ee2ce", "Code")}${key("#ff705c", "Tests")}<span class="gdNKey mut">bright = real links, faint = similar topics</span>
+      <button class="gdMini" data-act="nfit" title="Fit the whole map (or double-click it)">Fit</button><button class="gdMini" data-act="nrescan" title="Read the project again">Rescan</button>`;
+  }
+  async function showGraph() {
+    const cwd = neuralProject(), got = nGraphs.get(cwd);
+    if (got) return void neural?.set(got.g, projLabel(cwd));
+    neural?.set(null);
+    if (!cwd || nLoading.has(cwd)) return;
+    nStatus = "";
+    nLoading.add(cwd);
+    try {
+      const built = await buildFor(cwd);
+      nGraphs.set(cwd, built);
+      nStatus = "";
+      if (neuralProject() === cwd) neural?.set(built.g, projLabel(cwd));
+    } catch (e) { nStatus = `Could not map: ${String(e).slice(0, 120)}`; }
+    finally { nLoading.delete(cwd); refresh(); }
+  }
+  // Reads the project's docs and code plus the vault notes that belong to it. Capped so a huge repo stays responsive.
+  async function buildFor(cwd: string) {
+    const exts = new Set(["md", ...CODE_EXT]), say = (t: string) => { nStatus = t; patchNeuralBar(); };
+    say("Listing files…");
+    const own = (await invoke<string[]>("list_files", { root: cwd, ext: "*" }).catch(() => [] as string[]))
+      .filter((f) => exts.has((f.split(".").pop() ?? "").toLowerCase()) && !/(^|\/)(build|out|coverage|vendor|\.?venv|gen)\//i.test(f) && !/\.min\.js$|\.d\.ts$/i.test(f))
+      .sort((a, b) => Number(!a.endsWith(".md")) - Number(!b.endsWith(".md")) || a.split("/").length - b.split("/").length).slice(0, 700);
+    const vault = String(ctx.settings().vaultPath ?? "").trim();
+    const vnotes = vault ? (await invoke<string[]>("list_files", { root: `${vault}/Gideon`, ext: "md" }).catch(() => [] as string[])).slice(0, 400) : [];
+    const files: NFile[] = [], abs: string[] = [], names: string[] = [projLabel(cwd), cwd.split(/[\\/]/).filter(Boolean).pop() ?? ""];
+    let done = 0;
+    const read = async (jobs: { rel: string; abs: string; vault: boolean }[]) => Promise.all(Array.from({ length: 8 }, async () => {
+      for (let j = jobs.shift(); j; j = jobs.shift()) {
+        const text = (await invoke<string>("read_text", { path: j.abs }).catch(() => "")).slice(0, 60000);
+        if (++done % 25 === 0) say(`Reading ${done} of ${own.length + vnotes.length}…`);
+        if (j.vault && !vaultNoteFor(names, j.rel.slice(6), text)) continue;
+        files.push({ path: j.rel, text, vault: j.vault }); abs.push(j.abs);
+      }
+    }));
+    await read(own.map((f) => ({ rel: f, abs: `${cwd}/${f}`, vault: false })));
+    // A vault note belongs here if it names the project, its folder, or the README title (e.g. "Codename-Gideon" also matches "Gideon").
+    const title = files.find((f) => /^readme\.md$/i.test(f.path))?.text.match(/^#\s+(.+)$/m)?.[1].trim() ?? "";
+    if (title) names.push(title, ...title.split(/[-_:\s]+/).filter((w) => w.length >= 4));
+    await read(vnotes.map((f) => ({ rel: `vault/${f}`, abs: `${vault}/Gideon/${f}`, vault: true })));
+    say("Wiring synapses…");
+    const order = files.map((_, i) => i).sort((a, b) => files[a].path.localeCompare(files[b].path));
+    const g = buildGraph(order.map((i) => files[i]));
+    return { g, abs: g.nodes.map((n) => abs[order[n.id]]), at: Date.now() };
+  }
+  const patchNeuralBar = () => { const e = root.querySelector<HTMLElement>('[data-panel="neuralBar"]'); if (e) patch(e, neuralBar()); };
+  async function openNeuron(n: { id: number; path: string }) {
+    const got = nGraphs.get(neuralProject()), path = got?.abs[n.id];
+    if (!path) return;
+    ctx.showText(n.path, await invoke<string>("read_text", { path }).catch(() => `Cannot read ${n.path}.`));
   }
   function sprint() {
     const inp = snapshot(), cols = deriveBoard(inp), m = metrics(inp, cols), ph = phase();
@@ -314,7 +414,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
         `<button data-act="editcard" data-id="${esc(c.backlogId)}">Edit</button>` + (c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "") + `<button class="del" title="Delete" aria-label="Delete" data-act="delcard" data-id="${esc(c.backlogId)}">${svg("trash", 13)}</button>`
       : c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : c.url ? `<button data-url="${esc(c.url)}">Open thread</button>` : "";
     return `<article class="gdK${c.fail ? " bad" : ""}" ${c.draggable && c.backlogId ? `draggable="true" data-drag="${esc(c.backlogId)}"` : ""}><i class="gdBar2 src-${src}"></i>
-      <div class="gdKTop"><span class="gdChip">${c.source}</span>${c.priority ? `<span class="gdChip pr">${esc(c.priority)}</span>` : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
+      <div class="gdKTop"><span class="gdChip">${c.source}</span>${c.phase ? `<span class="gdChip ph-${c.phase.toLowerCase()}" title="Status from live data">${c.phase.replace("_", " ")}</span>` : ""}${c.priority ? `<span class="gdChip pr">${esc(c.priority)}</span>` : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
       <b class="gdKTitle">${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ""}${agentRow}${multi}${exec}${prog}
       <small class="mut">${esc(c.project || "Any project")}</small>${acts ? `<div class="gdKActs">${acts}</div>` : ""}</article>`;
   }
@@ -348,8 +448,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const col = agileCols().find((x) => x.id === id)!, cs = col.cards.filter(passes);
     return head ? `<h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdEmpty">${id === "done" ? "Nothing finished yet" : "Nothing here"}</div>`;
   };
-  const panel = (name: string) => name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "insp" ? inspector() : panel2(name);
-  const panel2 = (name: string) => (({ queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+  const panel = (name: string) => name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "insp" ? inspector() : panel2(name);
+  const panel2 = (name: string) => (({ queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
   // ----- shell -----
   const P = (name: string, cls = "") => `<section class="gdCard ${cls}" data-panel="${name}"></section>`;
@@ -363,6 +463,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       <div class="gdGrid"><div class="gdMain">${P("queue")}<div class="gdTwo">${P("models")}${P("workflows")}</div></div>
         <div class="gdSide"><div class="gdApproval" data-panel="approval"></div>${P("roster")}${P("audit")}</div></div>`;
     if (page === "agile") return `<h1 class="gdH1">Agile</h1><div data-panel="agileBar"></div>${view === "table" ? '<section class="gdCard" data-panel="agileTable"></section>' : `<div class="gdKan">${COLS.map((k) => `<section class="gdCol" data-col="${k.id}"><header class="gdColH" data-panel="colh:${k.id}"></header>${k.id === "backlog" ? '<div data-slot="form"></div>' : ""}<div class="gdCards" data-panel="col:${k.id}"></div></section>`).join("")}</div>`}`;
+    if (page === "workflows") return `<h1 class="gdH1">Workflows</h1><div class="gdFull"><section class="gdCard gdMxSec"><header class="gdHead gdMxBar" data-panel="hiveBar"></header><div data-matrix></div>
+      <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("flow")}${P("workflows")}</div>`;
+    if (page === "knowledge") return `<h1 class="gdH1">Knowledge</h1><div class="gdFull"><section class="gdCard gdNeuralCard"><header class="gdHead gdNeuralBar" data-panel="neuralBar"></header><div class="gdNeural" data-neural></div></section>${P("knowledge")}</div>`;
     const one = { tasks: P("queueFull"), agents: P("roster"), models: P("models"), workflows: P("workflows"), knowledge: P("knowledge"), activity: P("auditFull") }[page];
     return `<h1 class="gdH1">${NAV.find((n) => n[0] === page)![1]}</h1><div class="gdFull">${one}</div>`;
   }
@@ -370,6 +473,11 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     root.innerHTML = `<header class="gdTop" data-panel="topbar"></header>
       <nav class="gdNav">${NAV.map(([id, label]) => `<button data-nav="${id}" class="${id === page ? "on" : ""}">${svg(id)}<span>${label}</span></button>`).join("")}</nav>
       <main class="gdPage"><div class="gdBody">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer><aside class="gdInsp" data-panel="insp" hidden></aside>`;
+    neural?.destroy(); neural = null; matrix?.destroy(); matrix = null;
+    const mh = root.querySelector<HTMLElement>("[data-matrix]");
+    if (mh) matrix = mountMatrix(mh, { open: (id) => { inspId = id; refresh(); } });
+    const nh = root.querySelector<HTMLElement>("[data-neural]");
+    if (nh) { neural = mountNeural(nh, { open: openNeuron }); showGraph(); }
     const t = root.querySelector<HTMLTextAreaElement>("#gdText");
     if (t) { t.value = draft; t.oninput = () => (draft = t.value); t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(false); } }; }
     refresh();
@@ -383,6 +491,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       if (e.dataset.panel === "insp") { e.hidden = !html; root.classList.toggle("insp", !!html); }
       if (e.dataset.panel === "banner") { e.hidden = !html; e.classList.toggle("hand", phase() === "handoff"); }
     });
+    pushCrew();
     tick();
   }
   function tick() {
@@ -418,12 +527,13 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (formFor === null) { slot.innerHTML = ""; return; }
     const k = formFor === "new" ? undefined : cardsStore().find((x) => x.id === formFor);
     const opt = (v: string, l: string, cur?: string) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`;
-    slot.innerHTML = `<form class="gdForm" onsubmit="return false"><input name="title" placeholder="Card title" value="${esc(k?.title ?? "")}" maxlength="200" />
+    slot.innerHTML = `<form class="gdForm"><input name="title" placeholder="Card title" value="${esc(k?.title ?? "")}" maxlength="200" />
       <textarea name="notes" rows="2" placeholder="Notes (sent with the task)">${esc(k?.notes ?? "")}</textarea>
       <div class="gdFormRow"><select name="project" title="Project">${opt("", "Any project", k?.project)}${ctx.state().boards.map((b) => opt(b.id, `${projLabel(b.cwd)} · ${b.ws ?? "Workspace"}`, k?.project)).join("")}</select>
         <select name="assignee" title="Assignee">${ASSIGN.map((a) => opt(a, a, k?.assignee ?? "auto")).join("")}</select>
         <select name="priority" title="Priority">${["P1", "P2", "P3"].map((p) => opt(p, p, k?.priority ?? "P2")).join("")}</select></div>
       <div class="gdBtns"><button class="gdBtn primary" data-act="savecard">${k ? "Save" : "Add"}</button><button data-act="cancelcard">Cancel</button></div></form>`;
+    slot.querySelector<HTMLFormElement>(".gdForm")!.addEventListener("submit", (e) => e.preventDefault());
     slot.querySelector<HTMLInputElement>("input[name=title]")!.focus();
   }
   function saveForm() {
@@ -448,6 +558,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     await ctx.submit(planFirst ? `Plan only, don't implement: ${text}` : text);
   }
   root.addEventListener("change", (e) => {
+    const np = (e.target as HTMLElement).closest<HTMLSelectElement>("[data-nproj]");
+    if (np) { ui().neuralProject = np.value; ctx.save(); showGraph(); return refresh(); }
     const s = (e.target as HTMLElement).closest<HTMLSelectElement>("[data-filter]");
     if (!s) return;
     { const f = s.dataset.filter; if (f === "proj") fProj = s.value; else if (f === "agent") fAgent = s.value; else if (f === "model") fModel = s.value; else fState = s.value; }
@@ -470,8 +582,11 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const t = e.target as HTMLElement, q = (s: string) => t.closest<HTMLElement>(s);
     const nav = q("[data-nav]")?.dataset.nav;
     if (nav) { if (nav === "settings") return ctx.openSettings(); if (nav === "boards") return ctx.goBoards(); return show(nav as Page); }
+    const hv = q("[data-hive]")?.dataset.hive;
+    if (hv !== undefined) hiveProj = hv;
     const insp = q("[data-inspect]")?.dataset.inspect;
     if (insp) { inspId = insp; return refresh(); }
+    if (hv !== undefined) return refresh();
     const go = q("[data-go]")?.dataset.go;
     if (go) return ctx.goTo(go);
     const url = q("[data-url]")?.dataset.url;
@@ -496,6 +611,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
         ui().sessionStart = Date.now(); ctx.save(); refresh();
       })();
       case "handoff": return void handoff();
+      case "lfexport": return void exportFlow();
       case "view": view = act.dataset.v === "table" ? "table" : "kanban"; shell(); return renderForm();
       case "closeinsp": inspId = null; return refresh();
       case "stopnode": { const id = act.dataset.id!; if (await ask("Stop this agent's console?", { kind: "warning" })) invoke("pty_kill", { id }).catch(() => {}); return; }
@@ -507,6 +623,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "runcard": return void runCard(act.dataset.id!, false);
       case "plancard": return void runCard(act.dataset.id!, true);
       case "dismiss": dismissed.add(act.dataset.id!); return refresh();
+      case "nrescan": nGraphs.delete(neuralProject()); return showGraph();
+      case "nfit": return neural?.fit();
     }
   });
 

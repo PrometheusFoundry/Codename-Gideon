@@ -73,6 +73,7 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
     "- If a message is not a task (a rule, a repeat, a remark), answer in one line and end with @@DONE; do not delegate or re-check.",
     "- Tier 0, no model reasoning: when a step is purely mechanical and an existing command already does it (npm version, a formatter, a repo script in scripts/ or package.json), do not have anyone edit by hand. Brief coder on haiku, effort low, with the exact command as the whole Do step and Done when: the command exits 0 and git diff --stat shows only the expected files.",
     "- Text-only work (summarise logs or notes, classify, extract fields, draft prose) that needs no files or tools: send it to the free model router instead of a Claude sub-agent, with Bash: gideon llm light \"<self-contained prompt>\" (or general / strong). Never send secrets or private credentials in that prompt.",
+    "- Second brain: before a hard-to-reverse decision, or after an attempt has failed twice, ask a free model for a second opinion with Bash: gideon llm brain \"<self-contained question>\" (it can take two minutes). It sees only the prompt and has no files or tools, so paste what it needs and no secrets. It only advises: you still decide, and you check its claims against the source before acting on them. Name the model id it returned in your report.",
     "- Sessions are capped at 4 hours. Before a big task, judge whether it can be built and verified in that time. If not, say so first, in at most 6 lines (why, what fits, what would remain, how to split it), and wait for the user before building.",
     "",
     "Remember what worked:",
@@ -138,6 +139,7 @@ export interface MissionHost {
   read(id: string, lines: number): string[];
   send(id: string, text: string): Promise<boolean>;
   keys(id: string, data: string): void;
+  kill(id: string): void;     // end the console for good (the session cap)
   onHook(cb: (consoleId: string, event: string, body: any) => void): () => void;
   onTurnDone(cb: (id: string) => void): () => void;
   notify(id: string | undefined, title: string, body: string, alert?: boolean): void;
@@ -319,10 +321,11 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
 
   function capSession(c: Mission, id: string) {
     c.clock = 4;
-    if (id) host.keys(id, "\x1b"); // MissionHost has no kill: ESC interrupts, and `capped` stops Gideon sending anything more
+    if (id) host.keys(id, "\x1b"); // ESC first so the CLI can flush; `capped` also stops Gideon sending anything more
     Object.assign(c, { capped: true, status: "stopped", endedAt: Date.now(), pending: undefined, summary: `Stopped at the 4-hour session limit. See HANDOFF.md in the repository to continue. ${CAPPED_MSG}.` });
     host.notify(id || undefined, "Mission stopped", "Session limit reached (3h45). Confirm a new session to continue from HANDOFF.md.", true);
     writeRunLog(c, "stopped at the session limit");
+    if (id) setTimeout(() => { if (m() === c && c.capped) host.kill(id); }, 1500); // then kill it: the cap is hard. Not if the user already confirmed a new session in that console
     host.save(); render(); host.edges();
   }
 

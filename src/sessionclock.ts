@@ -19,3 +19,7 @@ export function migrateClock(c: { startedAt: number; sessionAt?: number; clock?:
   const legacyStop = c.sessionAt === undefined && c.clock === 3 && c.status === "stopped";
   return { sessionAt: c.sessionAt ?? c.startedAt, ...(legacyStop || (c.clock === 3 && c.status === "stopped") ? { clock: 4, capped: true } : {}) };
 }
+/** Builders and workers: over the 4-hour cap since they started. A missing start never counts as over (see startOrNow). */
+export const overLimit = (startedAtMs: number | undefined, nowMs: number) => startedAtMs !== undefined && pastLimit(nowMs, startedAtMs);
+/** Runs saved before the cap have no start: begin their clock now, so they are not killed on load. */
+export const startOrNow = (startedAtMs: number | undefined, nowMs: number) => Number.isFinite(startedAtMs) ? startedAtMs! : nowMs;

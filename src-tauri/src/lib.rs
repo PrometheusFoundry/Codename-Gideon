@@ -1,4 +1,5 @@
 mod extras;
+mod scope;
 
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::collections::HashMap;
@@ -90,6 +91,9 @@ fn pty_spawn(
     rows: u16,
     shell: Option<String>,
 ) -> Result<(), String> {
+    if !scope::valid_id(&id) {
+        return Err(format!("invalid console id: {id}"));
+    }
     let pair = native_pty_system()
         .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
         .map_err(|e| e.to_string())?;
@@ -303,7 +307,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(Ptys::default())
+        .manage(extras::Granted::default())
+        .register_uri_scheme_protocol("gdoc", |ctx, req| extras::serve_doc(ctx.app_handle(), req.uri().path()))
         .setup(|app| {
+            app.manage(extras::startup_roots(app.handle()));
+            app.manage(extras::startup_planner(app.handle()));
             app.manage(extras::start_hook_server(app.handle().clone()));
             Ok(())
         })
@@ -312,7 +320,7 @@ pub fn run() {
             extras::app_dir, extras::claude_hook_settings, extras::run_cmd, extras::claude_usage,
             extras::list_dir, extras::list_files, extras::read_text, extras::write_file, extras::codex_usage,
             extras::http_post_json, extras::open_devtools, extras::hook_url, extras::run_stream, extras::codex_tokens,
-            extras::api_reply, extras::home_dir, extras::remove_file, extras::make_dir, extras::mission_tokens, extras::nvidia_key, extras::nvidia_post, console_ports
+            extras::api_reply, extras::home_dir, extras::remove_file, extras::make_dir, extras::mission_tokens, extras::nvidia_key, extras::nvidia_post, extras::pick_folder, extras::pick_save, extras::new_project_dir, console_ports
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

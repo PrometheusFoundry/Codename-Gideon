@@ -1,4 +1,5 @@
-import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
+import { docUrl } from "./guard";
 import { type Ctx, type Node, el } from "./types";
 import { md, runCliStreamArgs } from "./studios";
 
@@ -69,15 +70,12 @@ export function mountGraphify(body: HTMLElement, n: Node, ctx: Ctx) {
         return;
       }
       status.textContent = "";
-      const src = convertFileSrc(`${outDir}/${d.view}`);
+      const src = docUrl(`${outDir}/${d.view}`);
       if (frame.dataset.src !== src) {
         frame.dataset.src = src;
-        // The asset protocol serves these pages without a charset (UTF-8 shows as "Â·"), so load the text
-        // ourselves. Pages that pull relative files (scripts, data) still need the real URL.
-        const html = await invoke<string>("read_text", { path: `${outDir}/${d.view}` }).catch(() => "");
-        const relative = /\s(?:src|href)=["'](?![a-z]+:|\/\/|#|data:)[^"']+["']/i.test(html);
-        if (html && !relative) { frame.removeAttribute("src"); frame.srcdoc = html; }
-        else { frame.removeAttribute("srcdoc"); frame.src = src; }
+        // The gdoc protocol serves it with a UTF-8 charset; srcdoc would inherit the app's CSP and break its CDNs.
+        frame.removeAttribute("srcdoc");
+        frame.src = src;
       }
     }
     if (d.tab === "report") {

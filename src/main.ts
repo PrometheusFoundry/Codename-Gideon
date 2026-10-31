@@ -1,4 +1,5 @@
 import { Terminal, type IMarker } from "@xterm/xterm";
+import { overLimit, startOrNow } from "./sessionclock";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { SerializeAddon } from "@xterm/addon-serialize";
@@ -9,7 +10,7 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/jetbrains-mono";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { open, ask, message } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
 import { mountGit, mountUsage } from "./panels";
 import { mountKanban, mountChecklist, mountText, mountCalendar, mountWeb, mountImage, mountMemory } from "./nodes";
 import { mountCode, mountFile, mountVault, mountDoc, mountDiagram, mountFigure } from "./studios";
@@ -26,8 +27,9 @@ import { openMap } from "./mapview";
 import { openCompose } from "./compose";
 import { quickOpen } from "./quickopen";
 import { mountCommand, type CommandApi } from "./command";
-import { Recorder, transcribe, speak, warmVoice, plan, brainDump, type Plan } from "./voice";
+import { Recorder, transcribe, speak, warmVoice, plan, brainDump, previewVoice, type Plan } from "./voice";
 import { type Board, type Ctx, type Kind, type Link, type LinkType, type Node, type Profile, type Saved, type Settings, DEFAULT_SETTINGS, uid, esc } from "./types";
+import { safeToken, safeUrl, insideRoot } from "./guard";
 import { SearchAddon } from "@xterm/addon-search";
 
 type Status = "stopped" | "idle" | "working" | "needs" | "exited";
@@ -346,7 +348,7 @@ function newWorkspace(cwd: string) {
 }
 
 async function openProject() {
-  const cwd = await open({ directory: true, title: "Open a project folder" });
+  const cwd = await invoke<string | null>("pick_folder", { title: "Open a project folder" });
   if (typeof cwd !== "string") return;
   const existing = state.boards.find((b) => b.cwd.replace(/\\/g, "/") === cwd.replace(/\\/g, "/"));
   if (existing) return switchTo(existing.id);
@@ -878,17 +880,23 @@ listen<{ id: string; data: number[] }>("pty-data", ({ payload }) => {
     } catch { /* invalid regex: the loop form validates, old data may not */ }
   }
 });
-listen<string>("pty-exit", ({ payload: id }) => {
+function markExited(id: string, msg = "Process exited") {
   const L = live.get(id);
   if (!L) return;
   L.running = false;
   L.hooked = false;
-  L.term.writeln("\r\n\x1b[90m[process exited]\x1b[0m");
+  L.term.writeln(`\r\n\x1b[90m[${msg.toLowerCase()}]\x1b[0m`);
   saveScrollback(id);
   setStatus(id, "exited");
-  logEvent(`${nodeOf(id)?.title ?? "A console"} exited`, id, "warn");
-  showOverlay(boardOf(id), nodeOf(id)!, "Process exited");
-});
+  logEvent(`${nodeOf(id)?.title ?? "A console"} ${msg === "Process exited" ? "exited" : "was stopped"}`, id, "warn");
+  showOverlay(boardOf(id), nodeOf(id)!, msg);
+}
+listen<string>("pty-exit", ({ payload: id }) => markExited(id));
+/** Kill a console from TS. Rust removes the PTY first, so no pty-exit fires: do what it would have done. */
+function killConsole(id: string) {
+  invoke("pty_kill", { id }).catch(() => {});
+  markExited(id, "Stopped");
+}
 
 // The CLIs' own hooks: exact state (Claude Code), turn completion (Codex), and the session id for an exact resume.
 const hookListeners = new Set<(id: string, event: string, body: any) => void>();
@@ -1448,7 +1456,7 @@ const showMap = () => {
     since: (id) => { const L = live.get(id); return L?.since ? Date.now() - (performance.now() - L.since) : 0; },
     goTo,
     interrupt: (id) => { invoke("pty_write", { id, data: "" }); },
-    stop: (id) => { invoke("pty_kill", { id }); },
+    stop: (id) => killConsole(id),
     start: (id) => { const n = nodeOf(id); if (n) startConsole(boardOf(id), n, !!n.resume); },
     events: () => events.slice(0, 12),
   });
@@ -1474,7 +1482,7 @@ async function newProjectDialog() {
   (f.elements.namedItem("name") as HTMLInputElement).focus();
 }
 $("#npBrowse").onclick = async () => {
-  const dir = await open({ directory: true, title: "Where should the project folder go?" });
+  const dir = await invoke<string | null>("pick_folder", { title: "Where should the project folder go?" });
   if (typeof dir === "string") (npDlg.querySelector("form")!.elements.namedItem("location") as HTMLInputElement).value = dir;
 };
 npDlg.querySelector("form")!.onsubmit = async (e) => {
@@ -1490,11 +1498,11 @@ npDlg.querySelector("form")!.onsubmit = async (e) => {
   if (!name || !folder) return err("Give the project a name.");
   if (!location) return err("Choose where the folder goes.");
   const cwd = `${location}\\${folder}`;
-  const existing = await invoke<{ name: string }[]>("list_dir", { path: cwd }).catch(() => null);
-  if (existing?.length && !(await ask(`${cwd} already exists and isn't empty. Open it as a project instead?`, { kind: "info" }))) return;
   try {
-    await invoke("make_dir", { path: cwd });
-    if (!existing?.length) {
+    // Rust creates and grants the folder; an existing folder with files is opened only after its own confirm.
+    const fresh = await invoke<boolean>("new_project_dir", { location, folder }).catch((x) => { if (String(x) === "cancelled") return null; throw x; });
+    if (fresh === null) return;
+    if (fresh) {
       await invoke("write_file", { path: `${cwd}\\README.md`, text: `# ${name}\n` });
       if (git) {
         const r = await invoke<{ code: number; stderr: string }>("run_cmd", { cwd, program: "git", args: ["init", "-q"], stdin: null });
@@ -1542,6 +1550,12 @@ dlg.querySelector("form")!.onsubmit = async (e) => {
   save();
 };
 
+$("#playVoice").onclick = async () => {
+  const out = $("#playVoiceOut");
+  out.textContent = "Loading the voice… the first time downloads about 90 MB.";
+  await previewVoice((dlg.querySelector("form")!.elements.namedItem("ttsVoice") as HTMLSelectElement).value)
+    .then(() => (out.textContent = ""), (e) => (out.textContent = `Could not load the voice: ${String(e).slice(0, 200)}`));
+};
 $("#testModels").onclick = async () => {
   const out = $("#testModelsOut");
   out.textContent = "Testing… (uses each enabled model once)";
@@ -2003,7 +2017,9 @@ function browse(b: Board, url: string) {
   if (w) {
     w.data = { ...w.data, url };
     const el = els.get(w.id)!;
-    el.querySelector<HTMLIFrameElement>("iframe")!.src = url;
+    const fr = el.querySelector<HTMLIFrameElement>("iframe")!;
+    fr.removeAttribute("srcdoc"); fr.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-popups allow-modals"); delete w.data.html;
+    fr.src = url;
     el.querySelector<HTMLInputElement>(".webbar input")!.value = url;
     centerOn(b, w, b.view.z);
     save();
@@ -2033,6 +2049,20 @@ async function restoreScrollback(id: string, term: Terminal) {
   if (text.trim()) term.write(text + "\r\n\x1b[90m── restored from your last session ──\x1b[0m\r\n");
 }
 setInterval(() => live.forEach((L, id) => L.running && saveScrollback(id)), 30000);
+// `gideon worker` consoles share the orchestrator's 4-hour wall-clock cap (the 30 s check is plenty).
+setInterval(() => {
+  for (const b of state.boards) for (const n of b.nodes) {
+    const w = n.data?.worker;
+    if (!w || w.state === "done" || w.state === "failed") continue;
+    w.startedAt = startOrNow(w.startedAt, Date.now()); // saved before the cap
+    if (!overLimit(w.startedAt, Date.now())) continue;
+    if (live.get(n.id)?.running) killConsole(n.id);
+    w.state = "failed"; w.note = "Stopped at the 4-hour limit";
+    logEvent(`${n.title} stopped at the 4-hour limit`, n.id, "warn");
+    postToInbox(w.by, { from: n.title, kind: "done", text: "FAILED: stopped at the 4-hour limit; its work is unverified.", at: Date.now() });
+    save(); queueMap();
+  }
+}, 30000);
 getCurrentWindow().onCloseRequested(async (e) => {
   const running = [...live.values()].filter((L) => L.running).length;
   if (running && !(await ask(`Quit Gideon and stop ${running} running console(s)? They will offer to resume next time.`, { kind: "warning" }))) {
@@ -2231,7 +2261,7 @@ function startWorker(b: Board, by: Node, a: Agent, brief: string, model?: string
   if (b.id !== state.active) switchTo(b.id);
   const n = addNode({ kind: "console", agent: a.id, title: title || `${a.name.split(" ")[0]} worker`, command, resume: a.resume,
     team: by.team || `${by.title} workers`, role: "worker", label: `${a.name}${model ? " · " + model : ""} · worker of ${by.title}`,
-    data: { worker: { by: by.id, brief, state: "starting" } } }, undefined,
+    data: { worker: { by: by.id, brief, state: "starting", startedAt: Date.now() } } }, undefined,
     { x: x0 + (k % cols) * (W + 24), y: by.y + by.h + 110 + Math.floor(k / cols) * (H + 24) });
   if (!n) throw new Error("Could not place the worker.");
   // Hand over the brief once the CLI is up and quiet (Claude Code says so through its hooks).
@@ -2307,7 +2337,8 @@ async function api(cmd: string, args: string[], callerId: string) {
       return "Notified.";
     case "llm": {
       const [tier, ...rest] = pos, prompt = rest.join(" ").trim();
-      if (!tier || !prompt) throw new Error('Use: gideon llm light|general|strong|<model> "<prompt>"');
+      if (!tier || !prompt) throw new Error('Use: gideon llm light|general|strong|brain|<model> "<prompt>"');
+      if (!safeToken(tier)) throw new Error("Refused: tier/model must be a plain id (letters, digits, . : / @ + -).");
       const r = await askTier(settings(), tier, prompt, (model, p) => runCli(board?.root ?? board?.cwd ?? ".", `claude -p --model ${model} --strict-mcp-config`, p));
       return `${r.note ? `[${r.note}]\n` : ""}[${r.model}]\n${r.text}`;
     }
@@ -2342,6 +2373,7 @@ async function api(cmd: string, args: string[], callerId: string) {
     }
     case "browse":
       if (!board) throw new Error("Open a project first.");
+      if (!safeUrl(/^https?:\/\//i.test(pos[0] ?? "") ? pos[0] : "http://" + (pos[0] ?? "localhost:3000"))) throw new Error("Refused: not a plain http(s) URL.");
       return `Showing ${browse(board, pos[0] ?? "http://localhost:3000")?.data?.url ?? pos[0]}.`;
     case "peers": {
       if (!caller || !board) throw new Error("Run this from a console on the board.");
@@ -2370,6 +2402,7 @@ async function api(cmd: string, args: string[], callerId: string) {
       const file = pos[0];
       if (!file) throw new Error("Give a file: gideon html report.html");
       const path = /^[a-z]:|^[\\/]/i.test(file) ? file : `${caller.cwd ?? board.root ?? board.cwd}/${file}`;
+      if (!insideRoot(path, [caller.cwd, board.root, board.cwd])) throw new Error("Refused: the file must be inside this board's project folder.");
       const html = await invoke<string>("read_text", { path }).catch(() => { throw new Error(`Cannot read ${path}`); });
       if (board.id !== state.active) switchTo(board.id);
       const n = addNode({ kind: "web", title: flags.title || file.split(/[\\/]/).pop()!, data: { url: "", html } }, undefined, { x: caller.x + caller.w + 40, y: caller.y + 60 });
@@ -2381,10 +2414,11 @@ async function api(cmd: string, args: string[], callerId: string) {
       if (!caller || !board) throw new Error("Run this from a console on the board.");
       const a = findAgent(pos[0] ?? "");
       if (!a || a.id === "shell") throw new Error(`Say which agent: ${AGENTS.filter((x) => x.id !== "shell").map((x) => x.id).join(", ")}`);
+      if (flags.model && !safeToken(flags.model)) throw new Error("Refused: --model must be a plain id (letters, digits, . : / @ + -).");
       const brief = pos.slice(1).join(" ").trim();
       if (!brief) throw new Error('Give the worker a brief: gideon worker codex "<what to do>"');
       const max = Number(settings().maxWorkers) || 4;
-      if (workersOf(board, callerId).filter((w) => w.data.worker.state !== "done").length >= max)
+      if (workersOf(board, callerId).filter((w) => w.data.worker.state !== "done" && w.data.worker.state !== "failed").length >= max)
         throw new Error(`Limit: ${max} workers running (Settings → Limits). Wait with gideon check, or stop one.`);
       const n = startWorker(board, caller, a, brief, flags.model, flags.title);
       return `Started ${n.title} (${a.name}${flags.model ? ", " + flags.model : ""}). It gets the brief when ready. Wait for it with: gideon check --wait 25`;
@@ -2403,7 +2437,7 @@ async function api(cmd: string, args: string[], callerId: string) {
       const msgs = inbox.get(callerId) ?? [];
       inbox.delete(callerId);
       if (!msgs.length) {
-        const busy = workersOf(board, callerId).filter((n) => n.data.worker.state !== "done").map((n) => `${n.title}: ${live.get(n.id)?.status ?? "stopped"}`);
+        const busy = workersOf(board, callerId).filter((n) => n.data.worker.state !== "done" && n.data.worker.state !== "failed").map((n) => `${n.title}: ${live.get(n.id)?.status ?? "stopped"}`);
         return busy.length ? `No messages yet. Still running: ${busy.join(", ")}. Check again with: gideon check --wait 25` : "No messages, and no workers are running.";
       }
       return msgs.map((m) => `${m.kind === "done" ? "DONE" : "QUESTION"} from ${m.from}:\n${m.text}`).join("\n\n") +
@@ -2418,7 +2452,7 @@ async function api(cmd: string, args: string[], callerId: string) {
     }
     case "stop": {
       const n = findConsole(pos[0], caller);
-      invoke("pty_kill", { id: n.id });
+      killConsole(n.id);
       return `Stopped ${n.title}.`;
     }
     case "done": case "ask": {
@@ -2626,6 +2660,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     read: readLines,
     send: (id, text) => send(id, text),
     keys: (id, data) => { invoke("pty_write", { id, data }); },
+    kill: killConsole,
     onHook: (cb) => { hookListeners.add(cb); return () => { hookListeners.delete(cb); }; },
     onTurnDone: (cb) => { turnListeners.add(cb); return () => { turnListeners.delete(cb); }; },
     notify,
@@ -2657,6 +2692,7 @@ function pipelineHost(b: Board, o: Node): PipelineHost {
     read: (id, k) => { const L = live.get(id); return L ? termLines(L.term, Math.max(k, 60)).slice(-k) : []; },
     send: (id, text) => send(id, text),
     keys: (id, data) => { invoke("pty_write", { id, data }); },
+    kill: killConsole,
     onTurnDone: (cb) => { turnListeners.add(cb); return () => { turnListeners.delete(cb); }; },
     notify: (t, x) => notify(undefined, t, x, true),
     focus: goTo,
@@ -2690,6 +2726,7 @@ function orchHost(b: Board, o: Node): OrchHost {
     read: (id, k) => { const L = live.get(id); return L ? termLines(L.term, Math.max(k, 60)).slice(-k) : []; },
     send: (id, text) => send(id, text),
     keys: (id, data) => { invoke("pty_write", { id, data }); },
+    kill: killConsole,
     busy: (id) => live.get(id)?.status === "working",
     onTurnDone: (cb) => { turnListeners.add(cb); return () => { turnListeners.delete(cb); }; },
     notify,
@@ -3298,6 +3335,7 @@ async function runAutomation(a: Automation) {
   logEvent(`Automation "${a.name}" started`);
   refreshAutomations();
   try {
+    if (!safeToken(a.model)) throw new Error(`Refused: model "${a.model}" is not a plain id.`);
     const out = await runCli(a.cwd, `claude -p --model ${a.model} --allowedTools Read Grep Glob`, a.prompt);
     a.runs.unshift({ at: a.last, ok: true, out: out.trim().slice(0, 4000) });
     notify(undefined, `Automation: ${a.name}`, out.trim().slice(0, 200) || "finished");

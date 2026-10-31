@@ -71,31 +71,52 @@ function loadTts() {
 // ponytail: word-list language guess; good enough to pick English vs French, swap for a detector if more languages matter.
 const french = (t: string) => /[àâçéèêëîïôûùüÿœ]/i.test(t) || (t.match(/\b(le|la|les|des|est|et|je|vous|une|pour|avec|dans|pas|sur)\b/gi)?.length ?? 0) >= 2;
 
-function systemVoice(text: string, lang: string) {
-  if (!("speechSynthesis" in window)) return;
+// Gideon has one voice: female. Male Kokoro ids (am_*, bm_*) left in old settings map to Heart, and the
+// system fallback only ever picks a female Windows voice; if none is installed it stays quiet rather than speak as a man.
+const FEMALE_KOKORO = /^(af|bf)_/;
+const FEMALE_SYSTEM = /\b(Aria|Jenny|Zira|Ava|Emma|Michelle|Ana|Sonia|Libby|Maisie|Hazel|Susan|Clara|Natasha|Catherine|Linda|Heather|Denise|Sylvie|Hortense|Julie|Eloise|Vivienne|Brigitte|Celeste|Coralie|Jacqueline|Josephine|Yvette|Chantal|Caroline)\b/i;
+const femaleKokoro = (v: string) => (FEMALE_KOKORO.test(v) ? v : "af_heart");
+
+// Only one utterance at a time: each speak() takes a turn number, and anything still generating from an older turn
+// is dropped instead of playing over the new one. (Two overlapping calls, e.g. a reply plus a console announcement,
+// used to play together: a male system voice while Kokoro was still loading, plus the female Kokoro voice.)
+let turn = 0;
+function stopAll() {
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (playing) { playing.pause(); playing = null; }
+}
+
+function systemVoice(text: string, lang: string, mine: number) {
+  if (!("speechSynthesis" in window) || mine !== turn) return;
+  stopAll();
+  const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(lang) && FEMALE_SYSTEM.test(v.name));
+  const voice = voices.find((v) => /natural|neural|online/i.test(v.name)) ?? voices[0];
+  if (!voice) return; // no female system voice installed: silence beats a male voice
   const u = new SpeechSynthesisUtterance(text);
-  const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(lang));
-  u.voice = voices.find((v) => /natural|neural|online/i.test(v.name)) ?? voices.find((v) => /Aria|Jenny|Zira|Mark/.test(v.name)) ?? voices[0] ?? null;
-  u.lang = u.voice?.lang ?? lang;
+  u.voice = voice;
+  u.lang = voice.lang;
   speechSynthesis.speak(u);
 }
 
 export async function speak(text: string, voice = "af_heart") {
   if (!text) return;
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
-  playing?.pause();
-  if (french(text)) return systemVoice(text, "fr");
-  if (voice === "system") return systemVoice(text, "en");
+  const mine = ++turn;
+  stopAll();
+  if (french(text)) return systemVoice(text, "fr", mine);
+  if (voice === "system") return systemVoice(text, "en", mine);
   const ready = ttsReady;
   const t = loadTts();
-  if (!ready) return systemVoice(text, "en"); // first time: the neural voice is still downloading
+  if (!ready) return systemVoice(text, "en", mine); // first time: the neural voice is still downloading
   try {
-    const audio = await (await t).generate(text, { voice });
-    playing = new Audio(URL.createObjectURL(audio.toBlob()));
-    playing.onended = () => URL.revokeObjectURL(playing!.src);
-    await playing.play();
+    const audio = await (await t).generate(text, { voice: femaleKokoro(voice) });
+    if (mine !== turn) return; // a newer line started while this one was generating
+    stopAll();
+    const el = new Audio(URL.createObjectURL(audio.toBlob()));
+    el.onended = () => URL.revokeObjectURL(el.src);
+    playing = el;
+    await el.play();
   } catch {
-    systemVoice(text, "en");
+    systemVoice(text, "en", mine);
   }
 }
 

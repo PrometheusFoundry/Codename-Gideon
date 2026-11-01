@@ -15,7 +15,7 @@ Base audit reused, not redone: `gideon-master-audit-2026-10-25.md` (project libr
 | Model registry | A | `AGENTS.md` invocation section + vault `Model Routing.md`; real ids, served-id checked 2026-10-24. |
 | Obsidian | C | Vault `C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\`, project area `Projects/Paddock` only. No task notes per task, no retrieval into prompts (audit WS11). Empty stray folder `Gideon/Gideon/`. |
 | Methodology library (Part 7) | C | DoIA v0.3.1 and SAFO adapted, provenance in `docs/third-party/NOTICE-doia-safo.md`. No per-methodology "when to use / results" record yet. |
-| Langflow, PipeVoice (Part 13) | Decided: not adopted | Mubeen, 2026-10-25 14:04Z (master audit §3). |
+| Langflow, PipeVoice (Part 13) | Langflow: adopted per project, Mubeen 2026-11-01 (reverses 2026-10-25). PipeVoice: not adopted. | Mubeen, 2026-10-25 14:04Z (master audit §3); `src/langflow.ts`. |
 | Skill quarantine | B | `AGENTS.md` names `~/.claude/skill-proposals/`; the folder does not exist yet. |
 | Self-assessment (Part 5) | D | No template or record. |
 | "Not an evolution of Paddock" (Part 1) | Note | The repo, app id `com.paddock.app` and data path are a real dependency, so `CLAUDE.md` keeps one factual line about it. Descriptive wording elsewhere can drop "formerly Paddock". |

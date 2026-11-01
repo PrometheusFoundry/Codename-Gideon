@@ -87,6 +87,30 @@ export async function askTier(s: Settings, tier: Tier | string, prompt: string, 
   }
 }
 
+/** Who answers the chat. "auto" is Mubeen's standing order: Opus, then the local model, then NVIDIA; free mode skips Opus. Anything else is that one model or tier. */
+export function chatOrder(s: Settings): string[] {
+  const m = String(s.chatModel ?? "").trim();
+  if (m && m !== "auto") return [TIERS.includes(m as Tier) ? routeFor(s, m as Tier) : m].filter(Boolean);
+  const free = [s.routeFallback, s.routeGeneral].map((x) => String(x ?? "").trim()).filter(Boolean);
+  const order = [...(s.freeOnly ? [] : ["claude-opus-5-5"]), ...free.filter((x) => x.startsWith("local:")), ...free.filter((x) => x.startsWith("nv:"))];
+  return [...new Set(order)];
+}
+/** The first model in the order that answers. `note` says which ones failed, so the chat can show it. */
+export async function askChat(s: Settings, prompt: string, claude: (model: string, prompt: string) => Promise<string>, deps?: TierDeps) {
+  const ext = deps?.external ?? askExternal, order = chatOrder(s), failed: string[] = [];
+  if (!order.length) throw new Error("No chat model set (Settings → Chat).");
+  for (const m of order) {
+    try {
+      const text = await (isExternal(m) ? ext(s, m, prompt) : claude(m, prompt));
+      const down = isExternal(m) ? "" : claudeDown(text.split(/\r?\n/));
+      if (down) throw new Error(down);
+      if (!text.trim()) throw new Error("empty answer");
+      return { model: m, text, note: failed.length ? `${failed.join("; ")}. Used ${m}.` : "" };
+    } catch (e) { failed.push(`${m} failed: ${String((e as Error)?.message ?? e).slice(0, 160)}`); }
+  }
+  throw new Error(failed.join("; "));
+}
+
 // ---------- free mode: every `claude` Gideon starts runs on the router's free models through the Rust translator (freeproxy.rs) ----------
 // What Claude Code itself prints when it cannot go on: limits, login and credit problems, and API errors after its own retries.
 // Anchored to the start of a line, tail only: a model talking about rate limits must not trigger a switch.

@@ -6,7 +6,56 @@
 > Supersedes: the 2026-10-23 handoff (written at 0.9.3).
 > Vault summary: C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md
 
-## Latest: Agile board fixes (2026-10-31, installed as 0.9.24)
+## Session handoff (2026-10-31, session clock 3h15)
+
+**Done this session:** no product work; no task was given. Only this section was added. Everything else uncommitted below predates this session and was not reviewed here.
+
+**Failed:** nothing attempted failed.
+
+**Blocked:** nothing new. Earlier open items stand: see the sections below (`boards.json` restore pending and pipe-test removal unexplained; two Mission defects; Ollama unreachable; `@@DONE` root cause not found).
+
+**Pending:** the NOT RUN checks listed under the `## Latest` section below (claude.ai listing, Gideon-card button, real Mission/Team run, named specialist lit, busy-agent click, stop-and-move dialog, real-mouse drag, restart persistence).
+
+**Test results (run this session, on the uncommitted tree):**
+- `npx tsc --noEmit`: pass, 0 errors.
+- `npm test`: 128 tests, 128 pass, 0 fail, 0 skipped.
+- `npm run check`, `npx tauri build`, manual app checks: NOT RUN.
+
+**Files changed:** nothing is committed. Branch `main`, level with `origin/main` at last fetch. `git diff --stat`: 13 tracked files, +158/-66.
+- Modified: `HANDOFF.md`, `SECURITY.md`, `index.html`, `package.json`, `src-tauri/tauri.conf.json`, `src/agile.ts`, `src/command.ts`, `src/hive.ts`, `src/main.ts`, `src/personas.ts`, `src/styles.css`, `src/types.ts`, `tests/hive.test.ts`.
+- Untracked: `src/claudeapp.ts`, `tests/claudeapp.test.ts`.
+
+**Stale notes, not fixed:** line 4 of this file says Paddock 0.9.7 is installed; the `## Latest` heading says 0.9.25 while its body covers up to 0.9.27; `package.json` says 0.9.27. Installed version NOT VERIFIED this session.
+
+**Next steps:**
+1. Run `git status`. The tree may be shared with other consoles, so never stash it.
+2. Read `%LOCALAPPDATA%\Gideon\gideon.exe`'s timestamp to confirm what is installed, then correct the stale version notes.
+3. Run the pending checks in the app and record each result.
+4. Run `npm run check`.
+5. Done: the 0.9.25-0.9.29 work is committed locally on main (Mubeen asked 2026-11-01); not pushed.
+
+## Latest: project tabs, chat, Langflow per project (2026-11-01, installed as 0.9.28)
+
+- Each project has a page with tabs (Overview, Chat, Board, Threads, Tasks, Files, Instructions, Memory, Workflows, Settings), reached from a Projects list in GIDEON's left nav (`projectLayout` and `p*` panels in `src/command.ts`). Home cards open it.
+- Removal is deliberate: the bar's Close and the home card X now Archive (`state.archived`, hidden, nothing deleted). Remove needs the exact name typed, and writes `~/.paddock/removed/<name>-<time>.json` first; Archived in the nav lists those copies with Bring back. A workspace close always asks and keeps a copy, and the only workspace has no X, because that X was one of the ways a whole project could go. pipe-test was brought back from the 0.9.25 backup this way.
+- Chat replaces the one-line Overview output, which was cut with an ellipsis and cleared after 9 s. History per project in `ui.chats`, capped at 200 messages. Local commands, @ and mic still work; free text goes to `chat()` in `src/voice.ts` through `askTier` with setting `chatModel`, not the planner, which here is the tiny local qwen3.5:0.8b. 0.9.28 defaulted to `general` (NVIDIA); 0.9.29 defaults to `auto`, Mubeen's standing order of Opus, then local, then NVIDIA (`chatOrder`/`askChat` in `src/router.ts`), and runs Opus with no settings or tools, about 3 thousand tokens a call instead of 34 thousand. A third-party answer shows in the bell and is labelled under the reply; a failed model is named there too. It sends titles and states, never console output. Each reply shows its model.
+- Langflow (`src/langflow.ts`, reverses the 2026-10-25 "stays out" decision at Mubeen's request): uses Langflow Desktop 1.12.6's own venv, port 7861 (Desktop kills whatever holds 7860), data in `~/.paddock/langflow`. One Langflow project per Gideon project plus a "Gideon · <name>" map flow, kept up to date; the user's other flows are never touched. The map is notes, not a runnable pipeline. Starts from a project's Workflows tab only, refuses to auto-start under 3.5 GB free commit, keeps running after Gideon closes until Stop or reboot. HTTP goes through curl.exe because the CSP blocks fetch.
+- Measured: 276 s first start, 890 MB RAM, 2.3 GB commit; free commit went from 3.0 to 0.3 GB. On this PC netstat lists no listeners and Get-NetTCPConnection's State reads blank, hence `stopScript`.
+- Advanced SystemCare had deleted 11 large files from the Langflow venv and `uv.exe` from Desktop's folder. Repaired with `uv pip install --no-deps --reinstall` of 9 packages, run through a scheduled task. It will happen again if Custom Clean runs Large Files; Langflow then fails to start with a DLL error.
+- Checked in the installed app over the debug port: all tabs render, a real chat answer rendered as Markdown, Bring back, Archive through the real dialog (gone from nav, Home, selector), Restore, remove dialog stays disabled on a wrong name, auto-start refusal on low memory, Start button launching the 3 processes, stop by `stopScript` logic. `syncProject` was run against a real Langflow from Node (create, update, re-find, URLs 200). NOT RUN: start-to-sync inside the app (memory too low), Langflow's pages looked at in a browser, completing a Remove, mic into the chat. Backup: `~/.paddock/appdata-20261101-pre0928`.
+- Reading app data from a session inside the Claude package shows the redirected copy: it listed pipe-test while the real `boards.json` did not. Use a scheduled task to read the real one.
+
+## Earlier: Gideon consoles show in the Claude app (2026-10-31, installed as 0.9.25)
+
+- Interactive `claude` consoles (missions, Team run workers, pipeline builders, plain consoles) start with `--remote-control "Gideon <board> <title>"`, added once in `commandFor` (`src/main.ts`, helpers in `src/claudeapp.ts`). Setting: Agents > Show in the Claude app, on by default. Skipped on free models and for `claude -p`.
+- The link comes from `bridgeSessionId` in `~/.claude/sessions/<pid>.json` (never read the `.key` files beside it). It is saved as `node.threadUrl`; board cards show Open thread next to Open. A resume gets a new claude.ai session id, so the link is refreshed each start.
+- Checked in the installed app: a new console and the resumed GIDEON both got links saved to the real `boards.json`. NOT RUN: seeing them listed in claude.ai (needs Mubeen's browser), the button on a Gideon-started card (unit test only), a real Mission or Team run started after install. Backup: `~/.paddock/appdata-20261031-pre0925`.
+- 0.9.25 also carries the "Restore missing agents" edits (`command.ts`, `hive.ts`, `personas.ts`, `styles.css`). All of it is uncommitted.
+- Agents page: it only ever listed the `ROSTER` sub-agent types; it now lists `PERSONAS` (17 plus STANDBY) with portraits, state from `crewView` and models (`personaModel`: the ROSTER type, else the pin copied from `~/.claude/agents/<id>.md`, so change both together). No data was lost. Workflows flow: now the v2.0 Part 6 order (task, GIDEON, TRANSCRIBER, SAFO, DISPATCH, specialists, Verify, SCRIBE, outcome). A step stays idle unless it really ran, and the path lights through idle steps. 0.9.26 and 0.9.27 (installed 2026-10-31 local time, backups `~/.paddock/appdata-20261101-pre0926` and `-pre0927`): Claude threads and Claude consoles seat on GIDEON, not DISPATCH (`personaFor`), because they do work and do not route it; with no project chosen the flow shows the busiest project, not the open board's. Checked over the debug port with a real `gideon-work.json` row set to working: GIDEON went Active with that task and the flow switched to it with one live edge. NOT RUN: a named specialist lit in the app (unit test only), clicking a busy agent, a real Mission. At 1440 px wide the flow scrolls sideways.
+- Desktop sidebar (0.9.27): the desktop app's list holds only sessions it owns; `claude://resume?session=<uuid>` imports a CLI session into it and switches its window there. Board cards have "Move to Claude app" (`moveToClaude` in `src/main.ts`), which stops a running console first, after asking, because two writers can fork a transcript. The app's own resume picker refuses running sessions for the same reason. Not automatic, because each import pulls the Claude window away from what the user is doing. Checked in the installed app: a stopped console's card button added it to the desktop list. NOT RUN: the stop-and-move dialog on a running console. Two small test sessions remain in the sidebar (`local_9e23fff3…`, `local_ed98906d…`).
+- pipe-test left `boards.json` between the 0.9.25 launch and the next check, and is absent from later backups; it is in `~/.paddock/appdata-20261031-pre0925`. The only ways to remove a project without a floor are the tab X, the home card X and `#closeProject`, all clicks; none of those was clicked by the scripts run. Who clicked is unknown. Restoring it needs Gideon closed, because the running app overwrites `boards.json`.
+
+## Earlier: Agile board fixes (2026-10-31, installed as 0.9.24)
 
 - "Open thread" and every other Open link now use `rundll32 url.dll,FileProtocolHandler` (`openInBrowser` in `src/nodes.ts`). `explorer.exe <url>` opened the Documents folder on this machine. Do not go back to it.
 - Any card except outcome logs drags to any column. A drag is stored in `agile.moved` and holds until the card's live state changes column; it never starts or stops an agent. Backlog and Done on a backlog card still set its real status.

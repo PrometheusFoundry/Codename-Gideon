@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spiral, deriveHives, deriveFlow, toLangflow } from "../src/hive.ts";
 import { deriveBoard, type Input } from "../src/agile.ts";
-import { PERSONAS, personaFor } from "../src/personas.ts";
+import { PERSONA, PERSONAS, personaFor, personaModel } from "../src/personas.ts";
 import { sprite } from "../src/sprites.ts";
 
 const NOW = 10_000_000;
@@ -35,8 +35,10 @@ test("hive: waiting projects sort first; Claude threads and consoles become extr
   const work = [{ id: "w", title: "Fix Safari", project: "Crossload", status: "needs-you", agent: "Claude thread", model: "opus", at: NOW - 10 }];
   const hs = deriveHives(cards({ nodes: [mission()], work }), ["Gideon"], roster, NOW);
   assert.equal(hs[0].project, "Crossload"); assert.equal(hs[0].waiting, 1);
-  const x = hs[0].cells.find((c) => c.name === "DISPATCH")!;
+  const x = hs[0].cells.find((c) => c.name === "GIDEON")!;
   assert.equal(x.state, "waiting"); assert.equal(x.cardId, "w:w");
+  assert.equal(hs[0].cells.find((c) => c.name === "DISPATCH")!.state, "idle", "a thread is not routing work");
+  assert.equal(hs[0].active, 1, "work on the hub alone still counts the project as busy");
 });
 
 test("hive: old finished work does not light cells", () => {
@@ -44,10 +46,19 @@ test("hive: old finished work does not light cells", () => {
   assert.ok(hs[0].cells.every((c) => c.state === "idle"));
 });
 
-test("flow: five layers, live edges from running nodes, reviewer goes to verify", () => {
+test("flow: follows the v2.0 request-to-task order, live edges up to the furthest live node, reviewer goes to verify", () => {
   const m = mission(); (m.subs as any).push({ type: "reviewer", model: "sonnet", description: "Review", status: "running", startedAt: NOW - 100, tools: {} });
   const c = cards({ nodes: [m] }), [h] = deriveHives(c, ["Gideon"], roster, NOW), f = deriveFlow(h, c, NOW);
-  assert.deepEqual([...new Set(f.nodes.map((n) => n.layer))], [0, 1, 2, 3, 4]);
+  const byLayer = (l: number) => f.nodes.filter((n) => n.layer === l).map((n) => n.label);
+  assert.deepEqual([1, 2, 3, 4, 6, 7].map((l) => byLayer(l)[0]), ["GIDEON", "TRANSCRIBER", "SAFO", "DISPATCH", "Verify", "SCRIBE"]);
+  assert.equal(f.nodes.at(-1)!.layer, 8); assert.equal(f.nodes.at(-1)!.kind, "outcome");
+  assert.ok(byLayer(5).length && !byLayer(5).some((n) => ["TRANSCRIBER", "SAFO", "DISPATCH", "SCRIBE"].includes(n)), "the steps have their own columns, not the specialists column");
+  const out = (id: string) => f.edges.filter((e) => e.from === id).map((e) => e.to);
+  assert.deepEqual(out("router"), ["transcriber"]); assert.deepEqual(out("transcriber"), ["safo"]); assert.deepEqual(out("safo"), ["dispatch"]);
+  assert.ok(out("dispatch").length === byLayer(5).length); assert.deepEqual(out("a:forge"), ["verify"]); assert.deepEqual(out("verify"), ["scribe"]); assert.deepEqual(out("scribe"), ["out"]);
+  assert.ok(f.edges.find((e) => e.from === "safo")!.live, "the path to a live agent lights through idle steps");
+  assert.ok(!f.edges.find((e) => e.from === "scribe")!.live, "nothing past the furthest live node lights");
+  assert.equal(f.nodes.find((n) => n.id === "transcriber")!.state, "idle", "a step that did not run stays idle");
   assert.ok(f.nodes.some((n) => n.kind === "agent" && n.label === "FORGE" && n.who === "forge"));
   assert.ok(!f.nodes.some((n) => n.kind === "agent" && n.label === "CRITIC"));
   assert.equal(f.nodes.find((n) => n.id === "verify")!.state, "running");
@@ -63,13 +74,21 @@ test("flow: idle project shows standby roster and a placeholder task", () => {
   assert.ok(f.edges.every((e) => !e.live));
 });
 
+test("personas: every crew member shows a model, from its sub-agent type or its agent file; STANDBY has none", () => {
+  const all = { ...roster, architect: { model: "opus" } };
+  for (const p of PERSONAS) assert.equal(!!personaModel(p, all), p.id !== "standby", p.id);
+  assert.equal(personaModel(PERSONA.gideon, all), "claude-opus-5-5");
+  assert.equal(personaModel(PERSONA.forge, all), "sonnet"); assert.equal(personaModel(PERSONA.safo, all), "haiku"); assert.equal(personaModel(PERSONA.critic, all), "opus");
+  assert.equal(PERSONAS.filter((p) => !p.ghost).length, 17);
+});
+
 test("personas: roster types, pipeline stages and threads map to the right crew member", () => {
   const m = (n: string) => personaFor(n).name;
   assert.equal(m("Explore"), "ORACLE"); assert.equal(m("coder"), "FORGE"); assert.equal(m("quick-edit"), "FORGE"); assert.equal(m("general-purpose"), "FORGE");
   assert.equal(m("tester"), "SENTINEL"); assert.equal(m("reviewer"), "SENTINEL"); assert.equal(m("KEEPER"), "RELEASE"); assert.equal(m("scout"), "ORACLE"); assert.equal(m("MNEMOSYNE"), "SCRIBE"); assert.equal(m("architect"), "ATLAS"); assert.equal(m("researcher"), "ORACLE");
   assert.equal(m("Code review"), "CRITIC"); assert.equal(m("Approver"), "CRITIC"); assert.equal(m("Security"), "AEGIS"); assert.equal(m("Spec"), "TRANSCRIBER");
   assert.equal(m("UX"), "ATLAS"); assert.equal(m("Builder"), "FORGE"); assert.equal(m("debugger"), "SHERLOCK"); assert.equal(m("perf-profiler"), "VECTOR");
-  assert.equal(m("rollback"), "PHOENIX"); assert.equal(m("Claude thread"), "DISPATCH"); assert.equal(m("end-to-end testing"), "INTEGRATOR");
+  assert.equal(m("rollback"), "PHOENIX"); assert.equal(m("Claude thread"), "GIDEON"); assert.equal(m("end-to-end testing"), "INTEGRATOR");
   assert.equal(m("deploy"), "RELEASE"); assert.equal(m("workflow steward"), "SAFO"); assert.equal(m("prompt tuning"), "EVOLVE"); assert.equal(m("handoff writer"), "SCRIBE");
   assert.equal(m("mystery-bot"), "STANDBY"); assert.equal(m(""), "STANDBY");
   assert.equal(new Set(PERSONAS.map((p) => p.id)).size, 18);

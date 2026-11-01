@@ -3,7 +3,7 @@
 # App data stays in com.paddock.app on purpose: the identifier was kept so the boards carry over.
 # Order follows CLAUDE.md "Install safety". Stops at the first failure.
 set -euo pipefail
-cd /c/Users/m.ahmed/paddock
+cd /c/Users/m.ahmed/gideon
 VER=$(node -p "require('./src-tauri/tauri.conf.json').version")
 U=$(cygpath "$USERPROFILE"); APP="$(cygpath "$APPDATA")/com.paddock.app"; BK="$U/.paddock"; STAMP=$(date +%Y%m%d-%H%M)
 

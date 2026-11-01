@@ -6,7 +6,7 @@ export interface Loop { prompt: string; every: number /* minutes; 0 = after each
 
 export interface Node { id: string; kind: Kind; x: number; y: number; w: number; h: number; title: string;
   agent?: string; command?: string; resume?: string; env?: Record<string, string>; profile?: string;
-  sessionId?: string; team?: string; role?: string; loop?: Loop; text?: string;
+  sessionId?: string; threadUrl?: string /* this console's page in the Claude app */; team?: string; role?: string; loop?: Loop; text?: string;
   cwd?: string /* a console's own folder, e.g. an orchestrator worker's git worktree */; label?: string /* short header line */;
   data?: any /* kind-specific state: kanban columns, checklist items, file path, url, … */ }
 
@@ -23,6 +23,7 @@ export interface Preset { name: string; consoles: { agent: string; profile?: str
 
 export interface Settings {
   autoApprove: boolean;
+  claudeApp: boolean; // Claude consoles join Remote Control, so they show in the Claude app
   plannerEngine: "off" | "cli" | "http";
   plannerCli: string; // a headless CLI command that reads the prompt on stdin, e.g. "claude -p"
   plannerUrl: string; // OpenAI-compatible base URL, e.g. https://api.groq.com/openai/v1
@@ -52,11 +53,13 @@ export interface Settings {
   failover: boolean; // when Claude is capped or down, GIDEON moves to the free models on its own
   nvidiaModels: string;  // NVIDIA Build models the router may use, comma-separated (free endpoints only)
   langflowLinks: string; // Langflow workflows shown in GIDEON, one "Name: url" per line
+  chatModel: string; // what answers the typed chat: auto (Opus, local, NVIDIA), or one of light, general, strong, nv:<id>, local:<model>, a Claude model
+  langflowAuto: boolean; // start Langflow when a project's Workflows tab opens, and keep one Langflow project per Gideon project
   vaultPath: string;     // Obsidian vault: run logs are copied to <vault>/Gideon/Runs
   shortcuts?: Record<string, string>;
 }
 export const DEFAULT_SETTINGS: Settings = {
-  autoApprove: false, plannerEngine: "cli", plannerCli: "claude -p", plannerUrl: "https://api.groq.com/openai/v1",
+  autoApprove: false, claudeApp: true, plannerEngine: "cli", plannerCli: "claude -p", plannerUrl: "https://api.groq.com/openai/v1",
   plannerModel: "openai/gpt-oss-120b", plannerKey: "", studioCli: "claude -p", voiceModel: "Xenova/whisper-base", speak: true,
   ttsVoice: "af_heart", dumpModel: "light", voiceBrain: "local:qwen3.5:0.8b", // free NVIDIA tier, then the local fallback: works when Claude is capped
   gpu: true, desktopNotify: true, shell: "powershell", background: "dots", fontSize: "13", voice: true, announce: true, maxWorkers: 4, maxRetries: 2,
@@ -69,6 +72,8 @@ export const DEFAULT_SETTINGS: Settings = {
   routeFallback: "local:qwen3.5:0.8b", // PASS all four local cases 2026-10-24 (docs/olmatrix.mjs); qwen3.5:2b is no longer installed
   nvidiaModels: "nvidia/nemotron-3.5-bolt-e4b, minimaxai/minimax-m3.1-flash, nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b, openai/gpt-oss-20b",
   langflowLinks: "",
+  chatModel: "auto",
+  langflowAuto: true,
   vaultPath: "C:/Users/m.ahmed/Documents/Obsidian Vault",
   roles: [
     "Architect: Plan the approach before any code: components, data flow, risks. Write the plan; don't implement unless asked.",
@@ -83,10 +88,12 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export interface AgileCard { id: string; title: string; notes: string; project: string /* board id or "" */; assignee: string /* tier, agent or "auto" */;
   priority: "P1" | "P2" | "P3"; status: "backlog" | "sent" | "done"; createdAt: number; sentAt?: number; missionNode?: string }
+export interface ChatMsg { from: "you" | "gideon"; text: string; at: number; error?: boolean; model?: string; note?: string }
 export interface Saved { version: 1; active: string; boards: Board[]; profiles?: Profile[]; presets?: Preset[];
-  settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; activity?: boolean; inspector?: boolean; sessionStart?: number; neuralProject?: string };
+  settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; activity?: boolean; inspector?: boolean; sessionStart?: number; neuralProject?: string; chats?: Record<string, ChatMsg[]> /* by project folder; "" is the Overview chat */; chatFull?: boolean; langflow?: Record<string, { projectId: string; flowId: string; hash: string }> /* by project folder */ };
   templates?: { name: string; nodes: Node[]; links: Link[] }[]; automations?: any[];
   projectNames?: Record<string, string> /* display name per project folder */;
+  archived?: string[] /* project folders hidden from the lists; nothing about them is deleted */;
   agile?: { cards: AgileCard[]; moved?: Record<string, { col: string; from: string; at: number }> /* board card id: dragged by the user */ } }
 
 /** What node modules may use from the app, so they don't import main.ts. */

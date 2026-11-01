@@ -14,7 +14,7 @@
       <button id="homeBtn" title="All projects">← Home</button>
       <select id="projectSel" title="Switch project"></select>
       <div id="tabs"></div>
-      <button id="closeProject" title="Close this project">× Close</button>
+      <button id="closeProject" title="Archive this project: it leaves the lists, nothing is deleted">Archive</button>
       <button id="cmdField" title="Command palette (Ctrl+Shift+P)"><i data-lucide="search"></i><span>Search anything or type a command…</span><kbd>Ctrl+Shift+P</kbd></button>
       <span class="grow"></span>
       <div id="mission"></div>
@@ -127,6 +127,9 @@
         <h2>Settings</h2>
         <fieldset>
           <legend>Agents</legend>
+          <label class="check"><input type="checkbox" name="claudeApp" /> Show in the Claude app: Claude consoles join
+            Remote Control, so you can follow and continue them at claude.ai/code and on your phone. Anyone signed in to
+            your Claude account can drive them. Applies to consoles you start from now on.</label>
           <label class="check"><input type="checkbox" name="autoApprove" /> Auto-approve: start agents with their own
             "don't ask for permission" flag (Claude <code>--dangerously-skip-permissions</code>, Codex <code>--full-auto</code>,
             Gemini <code>--yolo</code>). Off by default.</label>
@@ -153,6 +156,11 @@
         <fieldset>
           <legend>Keyboard shortcuts</legend>
           <div id="shortcutList"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Chat</legend>
+          <label>Model that answers the chat: auto (Opus on your plan, then the local fallback, then the General tier if NVIDIA), or one of light, general, strong, nv:&lt;id&gt;, local:&lt;model&gt;, a Claude model such as sonnet <input name="chatModel" placeholder="auto" /></label>
+          <small>The chat sends your messages and the console titles to that model, never what the consoles printed. A third-party model shows in the notification bell and under its reply.</small>
         </fieldset>
         <fieldset>
           <legend>Planner (free-form commands and voice)</legend>
@@ -217,6 +225,7 @@
         <fieldset>
           <legend>Langflow</legend>
           <label>Workflows shown in GIDEON (one per line, <code>Name: url</code>) <textarea name="langflowLinks" rows="3" placeholder="Data pipeline: http://localhost:7860/flow/abc"></textarea></label>
+          <label class="check"><input type="checkbox" name="langflowAuto" /> Automatic: start Langflow when you open a project's Workflows tab, and keep one Langflow project per Gideon project. Off means the Start button only.</label>
         </fieldset>
         <div class="row end"><button value="cancel">Cancel</button><button class="primary" value="save">Save</button></div>
       </form>
@@ -230,6 +239,12 @@
       <small>Gideon creates the folder, opens it as a project and remembers the name. Orchestrated work in a git repo can run in isolated worktrees and be reviewed before merging.</small>
       <p id="npError" class="npError"></p>
       <div class="row end"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="create">Create project</button></div>
+    </form></dialog>
+    <dialog id="removeDlg"><form method="dialog">
+      <h2>Remove project from Gideon</h2>
+      <p id="removeWhat"></p>
+      <label>Type the project name to confirm <input name="typed" autocomplete="off" /></label>
+      <div class="row end"><button value="cancel" formnovalidate>Cancel</button><button class="primary" value="remove" id="removeGo" disabled>Remove project</button></div>
     </form></dialog>
     <dialog id="textDlg"><form method="dialog">
       <div class="row"><b id="textDlgTitle" class="grow"></b><button value="close">Close</button></div>

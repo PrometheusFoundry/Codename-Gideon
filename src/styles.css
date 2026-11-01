@@ -845,7 +845,13 @@ body.ongideon #gideonBtn { border-color: var(--work); color: var(--work); }
 .gdAgents { display: flex; flex-direction: column; gap: 6px; padding: 0 2px 2px 0; }
 .gdAgent { flex: none; }
 .gdDesc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gdAgent { display: flex; flex-direction: column; gap: 2px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; transition: border-color 0.15s, background 0.15s; }
+.gdAgent { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; text-align: left; color: inherit; background: transparent; font: inherit; transition: border-color 0.15s, background 0.15s; }
+.gdAgent > svg { flex: none; }
+.gdAgent.ghost { opacity: .6; }
+.gdAgentText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.gdRole { color: var(--ink-soft); }
+.gdSide .gdAgents { max-height: 440px; overflow-y: auto; }
+.gdFull .gdAgents { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
 .gdAgent:hover { background: var(--panel-2); }
 .gdAgent.on { border-color: color-mix(in srgb, var(--work) 50%, transparent); }
 .gdAgent .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1103,3 +1109,65 @@ button.gdAgentRow:hover, button.gdExec:hover { background: var(--panel-3); }
 .gdChip.ph-awaiting_approval { color: var(--needs); border-color: color-mix(in srgb, var(--needs) 40%, transparent); }
 .gdChip.ph-blocked, .gdChip.ph-failed { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
 .gdChip.ph-completed { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+
+/* ===== Chat (Overview and each project) ===== */
+.gdChat { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.gdBody.chatFull { height: 100%; }
+.gdBody.chatFull .gdChat { flex: 1; }
+.gdBody.chatFull > [data-panel="sprint"], .gdBody.chatFull > .gdGrid { display: none; }
+.gdChatHead { display: none; align-items: center; gap: 8px; }
+.gdChat.has .gdChatHero { display: none; }
+.gdChat.has .gdChatHead { display: flex; }
+.gdChatLog { display: none; flex-direction: column; gap: 14px; overflow-y: auto; max-height: 52vh; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.gdChat.has .gdChatLog { display: flex; }
+.gdBody.chatFull .gdChatLog { flex: 1; max-height: none; min-height: 0; }
+.gdMsg { display: flex; flex-direction: column; gap: 3px; max-width: min(860px, 88%); }
+.gdMsg.you { align-self: flex-end; align-items: flex-end; }
+.gdMsg time { font-size: 10.5px; color: var(--dim); }
+.gdBubble { font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; user-select: text; cursor: text; }
+.gdMsg.you .gdBubble { background: var(--panel-3); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; white-space: pre-wrap; }
+.gdMsg.err .gdBubble { color: var(--bad); white-space: pre-wrap; }
+.gdBubble > :first-child { margin-top: 0; } .gdBubble > :last-child { margin-bottom: 0; }
+.gdBubble p, .gdBubble ul, .gdBubble ol { margin: 0 0 10px; }
+.gdBubble h1, .gdBubble h2, .gdBubble h3 { font-size: 15px; margin: 12px 0 6px; }
+.gdBubble pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; font: 12.5px var(--mono); }
+.gdBubble code { font: 12.5px var(--mono); }
+.gdBubble a { color: var(--work); }
+.gdTyping { display: flex; gap: 4px; padding: 6px 0; cursor: default; }
+.gdTyping i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: gdType 1.1s infinite; }
+.gdTyping i:nth-child(2) { animation-delay: 0.15s; } .gdTyping i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes gdType { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .gdTyping i { animation: none; } }
+.gdChat.has .gdCmd textarea { min-height: 28px; max-height: 220px; }
+
+/* ===== Project list and project page ===== */
+.gdNav button:last-child { margin-top: 0; }
+.gdProjNav { flex: 1; display: flex; flex-direction: column; gap: 1px; min-height: 90px; overflow-y: auto; margin: 10px 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.gdPHead { display: flex; align-items: center; gap: 2px; padding: 0 4px 4px 12px; }
+.gdPHead button { padding: 2px 6px; font-size: 14px; color: var(--muted); }
+.gdNav .gdPRow { padding: 6px 12px; gap: 9px; font-size: 13px; }
+.gdPRow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.gdNav .gdPToggle { padding: 5px 12px; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.gdPArch { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 12px; font-size: 12px; color: var(--muted); }
+.gdPArch span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.gdNav .gdPArch .gdMini { padding: 1px 6px; flex: none; border-color: var(--line); margin: 0; }
+.gdPNone { padding: 3px 12px; }
+.gdPH { display: flex; align-items: center; gap: 10px; }
+.gdPTitle { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gdPTitle small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gdPTabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
+.gdPTabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; color: var(--ink-soft); font-size: 13.5px; white-space: nowrap; background: transparent; }
+.gdPTabs button:hover { color: var(--ink); }
+.gdPTabs button.on { color: var(--ink); border-bottom-color: var(--work); }
+.gdPStats { cursor: default; }
+.gdPWs { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.gdPWs .del { color: var(--muted); padding: 4px 6px; }
+.gdPThread { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto; align-items: center; gap: 10px; padding: 8px 4px; }
+.gdPField { max-width: 460px; flex-direction: column; align-items: stretch; }
+.gdPField input { width: 100%; }
+.gdPHint { font-size: 13px; margin: 6px 0 8px; }
+.gdPErr { font-size: 12px; color: var(--bad); white-space: pre-wrap; margin: 6px 0; }
+.gdPDanger { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
+.gdPEdit { flex: 1; min-height: 0; }
+.gdPEdit textarea { flex: 1; width: 100%; min-height: 300px; margin-top: 8px; resize: none; font: 13px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.gdMsgNote { color: var(--needs) !important; font-size: 11px; }

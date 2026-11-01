@@ -2,7 +2,7 @@
 
 > Task ID: none assigned (SCRIBE doc sync requested by GIDEON, 2026-10-24)
 > Status: Paddock 0.9.7 is installed. The review pipeline ran end to end on a throwaway project. Open gaps are under Outstanding work.
-> Project: Paddock (C:\Users\m.ahmed\paddock), a Windows desktop app. Stack: Tauri 2, Rust core (portable-pty/ConPTY), xterm.js, vanilla TypeScript + Vite.
+> Project: Paddock (C:\Users\m.ahmed\gideon), a Windows desktop app. Stack: Tauri 2, Rust core (portable-pty/ConPTY), xterm.js, vanilla TypeScript + Vite.
 > Supersedes: the 2026-10-23 handoff (written at 0.9.3).
 > Vault summary: C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md
 
@@ -53,7 +53,7 @@
 - 0.9.25 also carries the "Restore missing agents" edits (`command.ts`, `hive.ts`, `personas.ts`, `styles.css`). All of it is uncommitted.
 - Agents page: it only ever listed the `ROSTER` sub-agent types; it now lists `PERSONAS` (17 plus STANDBY) with portraits, state from `crewView` and models (`personaModel`: the ROSTER type, else the pin copied from `~/.claude/agents/<id>.md`, so change both together). No data was lost. Workflows flow: now the v2.0 Part 6 order (task, GIDEON, TRANSCRIBER, SAFO, DISPATCH, specialists, Verify, SCRIBE, outcome). A step stays idle unless it really ran, and the path lights through idle steps. 0.9.26 and 0.9.27 (installed 2026-10-31 local time, backups `~/.paddock/appdata-20261101-pre0926` and `-pre0927`): Claude threads and Claude consoles seat on GIDEON, not DISPATCH (`personaFor`), because they do work and do not route it; with no project chosen the flow shows the busiest project, not the open board's. Checked over the debug port with a real `gideon-work.json` row set to working: GIDEON went Active with that task and the flow switched to it with one live edge. NOT RUN: a named specialist lit in the app (unit test only), clicking a busy agent, a real Mission. At 1440 px wide the flow scrolls sideways.
 - Desktop sidebar (0.9.27): the desktop app's list holds only sessions it owns; `claude://resume?session=<uuid>` imports a CLI session into it and switches its window there. Board cards have "Move to Claude app" (`moveToClaude` in `src/main.ts`), which stops a running console first, after asking, because two writers can fork a transcript. The app's own resume picker refuses running sessions for the same reason. Not automatic, because each import pulls the Claude window away from what the user is doing. Checked in the installed app: a stopped console's card button added it to the desktop list. NOT RUN: the stop-and-move dialog on a running console. Two small test sessions remain in the sidebar (`local_9e23fff3…`, `local_ed98906d…`).
-- pipe-test left `boards.json` between the 0.9.25 launch and the next check, and is absent from later backups; it is in `~/.paddock/appdata-20261031-pre0925`. The only ways to remove a project without a floor are the tab X, the home card X and `#closeProject`, all clicks; none of those was clicked by the scripts run. Who clicked is unknown. Restoring it needs Gideon closed, because the running app overwrites `boards.json`.
+- pipe-test left `boards.json` after the 0.9.25 launch because Mubeen closed it (confirmed 2026-11-01), so there is no bug to chase. It was restored from backup in 0.9.28. Editing `boards.json` needs Gideon closed, because the running app overwrites it. The two test sessions in the sidebar are archived.
 
 ## Earlier: Agile board fixes (2026-10-31, installed as 0.9.24)
 
@@ -122,7 +122,7 @@
 - **Git:** private remote `ahmedibnmubeen-ops/Codename-Gideon`, branch `main`, first commit 8943b53 pushed 2026-10-24 (repo-local identity ahmedibnmubeen-ops). `docs/integrations/stage-ab.diff` is git-ignored (fake key fixtures).
 - **Backup:** `npm run backup` writes a verified `git bundle` of all history to `%USERPROFILE%\OneDrive\Backups\Codename-Gideon` (newest 8 kept); restore with `git clone <bundle>`. Restore tested 2026-10-24. Scheduled: Windows task "Codename-Gideon weekly backup", Sundays 12:00 (created 2026-10-24 on the user's request; a manual run wrote the bundle).
 - **Local models:** qwen3.5:0.8b (PASS) is the router fallback; gemma3:1b and deepseek-r1:1.5b pulled, LIMITED. Results: `docs/olmatrix.mjs`, assessment §13.
-- **Weekly backup task (already created; recreate with):** `schtasks /Create /TN "Codename-Gideon weekly backup" /SC WEEKLY /D SUN /ST 12:00 /TR "cmd /c cd /d C:\Users\m.ahmed\paddock && npm run backup"`
+- **Weekly backup task (already created; recreate with):** `schtasks /Create /TN "Codename-Gideon weekly backup" /SC WEEKLY /D SUN /ST 12:00 /TR "cmd /c cd /d C:\Users\m.ahmed\gideon && npm run backup"`
 - **NVIDIA reasoning off by default** in `src/router.ts` and nv.mjs; the strong-tier code review now returns an answer (was empty).
 - **SENTINEL review fixes:** check.mjs uses `git ls-files -z` (non-ASCII names were skipped), JSON errors no longer echo file contents, WARN for unscanned files; backup.mjs refuses a missing OneDrive and always bundles this repo.
 
@@ -170,7 +170,7 @@ All items are VERIFIED unless marked. The results come from the 2026-10-24 orche
 
 - Code changes in 0.9.4–0.9.7 (from the orchestrator brief, not re-diffed by SCRIBE): `src/pipeline.ts`, `src/router.ts` (new), `src/mission.ts`, `src/main.ts`, `src/types.ts`, `src/styles.css`, `index.html`, `src-tauri/src/extras.rs`, `src-tauri/src/lib.rs`, `src-tauri/tauri.conf.json`.
 - Runtime files: `llm-usage.jsonl`, `.paddock/runs`, `%USERPROFILE%\.paddock\`.
-- This SCRIBE pass: `C:\Users\m.ahmed\paddock\HANDOFF.md` (rewritten), `C:\Users\m.ahmed\paddock\AGENTS.md` (one boundary line changed), `C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md` (rewritten). No code, no `src/`, no `~/.claude` files touched.
+- This SCRIBE pass: `C:\Users\m.ahmed\gideon\HANDOFF.md` (rewritten), `C:\Users\m.ahmed\gideon\AGENTS.md` (one boundary line changed), `C:\Users\m.ahmed\Documents\Obsidian Vault\Gideon\Handoff.md` (rewritten). No code, no `src/`, no `~/.claude` files touched.
 - The repo has no commits. Everything is untracked, as in the start-of-session git status.
 
 ## Verification
@@ -204,7 +204,7 @@ All items are VERIFIED unless marked. The results come from the 2026-10-24 orche
 | UI reviewer (pipeline test) | NVIDIA nemotron-3.5-lightning | VERIFIED in pipe-test |
 | Local | Ollama 0.40.6 at `http://localhost:11434`: qwen3.8:27b, gemma4:12b, gemma4:e2b, qwen3.5:2b, deepseek-r1:1.5b | Not reachable during the pipeline test |
 
-The GIDEON team roster (ATLAS, FORGE, ORACLE, SHERLOCK, SENTINEL, AEGIS, SCRIBE, CRITIC, DISPATCH, VECTOR, PHOENIX) is in `C:\Users\m.ahmed\paddock\AGENTS.md`. Those names are documentation. Paddock does not enforce them.
+The GIDEON team roster (ATLAS, FORGE, ORACLE, SHERLOCK, SENTINEL, AEGIS, SCRIBE, CRITIC, DISPATCH, VECTOR, PHOENIX) is in `C:\Users\m.ahmed\gideon\AGENTS.md`. Those names are documentation. Paddock does not enforce them.
 
 ## Skills
 

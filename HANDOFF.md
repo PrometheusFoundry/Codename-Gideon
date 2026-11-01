@@ -34,7 +34,15 @@
 4. Run `npm run check`.
 5. Done: the 0.9.25-0.9.29 work is committed locally on main (Mubeen asked 2026-11-01); not pushed.
 
-## Latest: project tabs, chat, Langflow per project (2026-11-01, installed as 0.9.28)
+## Latest: source folder renamed, Qwen and Langflow retested (2026-11-01, 0.9.29)
+
+- The source moved from `C:\Users\m.ahmed\paddock` to `C:\Users\m.ahmed\gideon` with `~/.paddock/rename-to-gideon.ps1`. The first two runs stopped at the rename because three Claude sessions had their working directory there. Backup: `~/.paddock/appdata-20261031-232857-prerename`. The old `~/.claude/projects/C--Users-m-ahmed-paddock` copy is still there.
+- Run the script outside the Claude package (own PowerShell or a scheduled task), or it patches the redirected `boards.json`. Gideon launched from a scheduled task reads the real one.
+- Checked in the installed app over the debug port: all six projects listed; with Free models only on, chat answered through `qwen3.5:0.8b` in 10 s (free commit 4.4 GB before); Start Langflow from pipe-test's Workflows tab was healthy after 216 s and created one Langflow project and one `Gideon · <project>` flow for each of the six; pipe-test's card links to its own project and map; the map renders in a browser; Stop Langflow closed port 7861.
+- `qwen3.5:0.8b` at `num_ctx` 16384 holds about 5 GB of commit while Ollama keeps it loaded: free commit went from 1.5 to 6.8 GB on unload. Right after a local chat, Langflow's auto-start refuses (it showed 1.7 GB free). RAM stayed near 10 GB free, so commit is the limit, not RAM.
+- Small defects seen, not fixed: a local model's reply is labelled "third-party"; the Workflows tab was no longer showing when Langflow finished starting, for a reason not found (it may have been a user click).
+
+## Earlier: project tabs, chat, Langflow per project (2026-11-01, installed as 0.9.28)
 
 - Each project has a page with tabs (Overview, Chat, Board, Threads, Tasks, Files, Instructions, Memory, Workflows, Settings), reached from a Projects list in GIDEON's left nav (`projectLayout` and `p*` panels in `src/command.ts`). Home cards open it.
 - Removal is deliberate: the bar's Close and the home card X now Archive (`state.archived`, hidden, nothing deleted). Remove needs the exact name typed, and writes `~/.paddock/removed/<name>-<time>.json` first; Archived in the nav lists those copies with Bring back. A workspace close always asks and keeps a copy, and the only workspace has no X, because that X was one of the ways a whole project could go. pipe-test was brought back from the 0.9.25 backup this way.

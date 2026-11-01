@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { esc, uid, type AgileCard, type Saved, type Settings } from "./types";
+import { esc, uid, type AgileCard, type ChatMsg, type Saved, type Settings } from "./types";
+import { md } from "./studios";
+import { PORT as LF_PORT, flowUrl, isUp as lfIsUp, projectUrl, start as lfStart, stop as lfStop, dataDir as lfDataDir, freeGb, NEEDS_GB, syncProject, type Run } from "./langflow";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, moveCard, parseOutcomes, parseWork, fmtAge, shortModel, toolSummary, type Card, type Col, type ExecState, type Input, type OutcomeIn, type WorkIn } from "./agile";
 import { ROSTER } from "./mission";
@@ -9,7 +11,7 @@ import { CODE_EXT, buildGraph, vaultNoteFor, type NFile, type NGraph } from "./n
 import { mountNeural, type NeuralView } from "./neuralview";
 import { NODE_W, NODE_H, crewView, deriveFlow, deriveHives, toLangflow, type Hive } from "./hive";
 import { mountMatrix, type MatrixView } from "./matrix";
-import { PERSONA } from "./personas";
+import { PERSONA, PERSONAS, personaModel } from "./personas";
 import { sprite } from "./sprites";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
@@ -24,6 +26,18 @@ export interface CommandCtx {
   agentName(id?: string): string;
   detectAgents(): Promise<Set<string>>;
   submit(text: string): Promise<string>;
+  chat(text: string, history: { from: string; text: string }[]): Promise<{ text: string; model: string; note: string }>;
+  archive(cwd: string): Promise<boolean>;
+  restore(cwd: string): void;
+  remove(cwd: string): Promise<boolean>;
+  rename(cwd: string, name: string): void;
+  listRemoved(): Promise<string[]>;
+  restoreRemoved(file: string): Promise<number>;
+  newProject(): void;
+  openFolder(): void;
+  newWorkspace(cwd: string): void;
+  closeWorkspace(id: string): void;
+  openBoard(id: string): void;
   status(): string;
   toggleVoice(): void;
   showText(title: string, text: string): void;
@@ -31,10 +45,13 @@ export interface CommandCtx {
   goBoards(): void;
   switchBoard(id: string): void;
   goTo(nodeId: string): void;
+  moveToClaude(nodeId: string): Promise<void>;
   save(): void;
 }
-export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean }
-export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity";
+export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean; openProject(cwd: string): void; heard(you: string, reply: string): void }
+export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "project";
+type PTab = "overview" | "chat" | "threads" | "tasks" | "files" | "instructions" | "memory" | "workflows" | "settings";
+const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["workflows", "Workflows"], ["settings", "Settings"]];
 
 const HOUR = 3600000, SESSION = 4 * HOUR, LOW = 3 * HOUR, HANDOFF = 3.75 * HOUR;
 const I: Record<string, string> = {
@@ -60,6 +77,7 @@ const svg = (n: string, s = 16) => `<svg class="gi" width="${s}" height="${s}" v
 const NAV: [Page | "settings" | "boards", string][] = [["overview", "Overview"], ["agile", "Agile"], ["tasks", "Tasks"], ["agents", "Agents"], ["models", "Models"], ["workflows", "Workflows"],
   ["knowledge", "Knowledge"], ["activity", "Activity & Logs"], ["settings", "Settings"], ["boards", "Boards"]];
 
+const navBtn = ([id, label]: [Page | "settings" | "boards", string], page: Page) => `<button data-nav="${id}" class="${id === page ? "on" : ""}">${svg(id)}<span>${label}</span></button>`;
 const pad = (n: number) => String(n).padStart(2, "0");
 const hms = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
 const hm = (t: number) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -77,6 +95,9 @@ const pill = (s: Task["status"]) => `<span class="gdPill ${{ Running: "run", "Wa
 
 export function mountCommand(ctx: CommandCtx): CommandApi {
   const root = document.getElementById("gideon")!;
+  let projCwd = "", projTab: PTab = "overview", projBranch = "", pFiles: string[] | null = null, pFilesFor = "", pFilter = "", showArchived = false, removedList: string[] = [], instr = { cwd: "", text: "", dirty: false, note: "" };
+  let lf: "unknown" | "down" | "starting" | "up" | "failed" = "unknown", lfErr = "", lfStartedAt = 0, lfPolled = 0, lfBusy = false, lfTried = false, home = "";
+  const thinking = new Set<string>(), mdHtml = new WeakMap<ChatMsg, string>();
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
   const dismissed = new Set<string>();
   let outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false, hiveProj = "";
@@ -93,7 +114,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       const project = projLabel(b.cwd), L = live.get(n.id);
       if (n.kind === "mission" && n.data?.current) {
         const c = n.data.current, s = c.status as string;
-        nodes.push({ id: n.id, kind: "mission", title: String(c.task || c.summary || n.title).slice(0, 120), project, agent: "GIDEON", model: String(c.model ?? ""), at: Math.max(c.endedAt ?? 0, c.sentAt ?? 0, c.startedAt ?? 0),
+        nodes.push({ id: n.id, kind: "mission", url: urlOf(c.masterId), title: String(c.task || c.summary || n.title).slice(0, 120), project, agent: "GIDEON", model: String(c.model ?? ""), at: Math.max(c.endedAt ?? 0, c.sentAt ?? 0, c.startedAt ?? 0),
           queued: s === "starting" || !!c.pending, startedAt: c.startedAt, endedAt: c.endedAt, subs: (c.subs ?? []).map((x: any) => ({ type: String(x.type ?? "agent"), model: String(x.model ?? ""), description: String(x.description ?? ""), status: x.status === "done" ? "done" : "running", startedAt: x.startedAt ?? 0, endedAt: x.endedAt, tools: x.tools ?? {}, result: x.result, tokens: x.tokens })),
           status: s === "needs-you" ? "needs" : s === "starting" || s === "running" ? "working" : s === "stopped" ? "exited" : "idle" });
       } else if (n.kind === "subagent" && n.data) {
@@ -104,11 +125,11 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
         const r = n.data.run, last = Array.isArray(r.log) && r.log.length ? r.log[r.log.length - 1].at : r.sentAt ?? 0;
         const lastRound = Array.isArray(r.rounds) && r.rounds.length ? r.rounds[r.rounds.length - 1] : {}, verdicts: Record<string, string> = {};
         for (const [k, v] of Object.entries(lastRound as Record<string, any>)) if (v?.verdict) verdicts[k] = String(v.verdict);
-        pipelines.push({ id: n.id, title: String(n.data.request || n.title).slice(0, 120), project, stage: String(r.stage), at: last, model: n.data.models?.builder, models: n.data.models, log: Array.isArray(r.log) ? r.log : [],
+        pipelines.push({ id: n.id, url: urlOf(r.builderId), title: String(n.data.request || n.title).slice(0, 120), project, stage: String(r.stage), at: last, model: n.data.models?.builder, models: n.data.models, log: Array.isArray(r.log) ? r.log : [],
           verdicts, approver: r.approver?.verdict, startedAt: Array.isArray(r.log) && r.log.length ? r.log[0].at : undefined });
       } else if (n.kind === "console" && L && (L.running || L.status === "exited")) {
         const w = n.data?.worker, status = L.status === "working" ? "working" : L.status === "needs" ? "needs" : L.status === "exited" ? "exited" : "idle";
-        nodes.push({ id: n.id, kind: w ? "worker" : "console", title: n.title, project, agent: ctx.agentName(n.agent), model: "", status, workerState: w?.state, stoppable: L.running,
+        nodes.push({ id: n.id, kind: w ? "worker" : "console", url: n.threadUrl, title: n.title, project, agent: ctx.agentName(n.agent), model: "", status, workerState: w?.state, stoppable: L.running,
           at: L.last > 0 ? Date.now() - (performance.now() - L.last) : 0 });
       }
     }
@@ -130,7 +151,13 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const home = await invoke<string>("home_dir").catch(() => "");
     work = home ? parseWork(await invoke<string>("read_text", { path: `${home}/.paddock/gideon-work.json` }).catch(() => "")) : [];
   }
+  const urlOf = (id?: string) => allNodes().find(({ n }) => n.id === id)?.n.threadUrl;
   const ui = () => (ctx.state().ui ??= {});
+  const openProjects = () => [...new Set(ctx.state().boards.map((b) => b.cwd))].filter((c) => !ctx.state().archived?.includes(c));
+  const archivedProjects = () => [...new Set(ctx.state().boards.map((b) => b.cwd))].filter((c) => ctx.state().archived?.includes(c));
+  const projBoards = (cwd = projCwd) => ctx.state().boards.filter((b) => b.cwd === cwd);
+  const chatKey = () => (page === "project" ? projCwd : "");
+  const chatMsgs = (key = chatKey()) => ((ui().chats ??= {})[key] ??= []);
   const board = () => { const s = ctx.state(); return s.boards.find((b) => b.id === s.active) ?? s.boards[0]; };
   const allNodes = () => ctx.state().boards.flatMap((b) => b.nodes.map((n) => ({ b, n })));
 
@@ -208,8 +235,50 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       notesFor = vault;
       notes = await invoke<string[]>("list_files", { root: `${vault}/Gideon`, ext: "md" }).then((l) => (l.length ? l : "none" as const)).catch(() => "none" as const);
     }
-    if (page === "overview" || page === "agile" || page === "workflows") await loadOutcomes();
+    if (page === "overview" || page === "agile" || page === "workflows" || page === "project") await loadOutcomes();
+    if (page === "project") projBranch = await invoke<{ code: number; stdout: string }>("run_cmd", { cwd: projCwd, program: "git", args: ["branch", "--show-current"], stdin: null }).then((r) => (r.code ? "" : r.stdout.trim()), () => "");
+    await lfTick();
     refresh();
+  }
+
+  // ----- Langflow: one local server, one Langflow project per Gideon project. Started only from a project's Workflows tab: measured 2026-10-31 at about 900 MB of RAM and 2.3 GB of commit. -----
+  const lfRun: Run = (program, args, stdin) => invoke("run_cmd", { cwd: home, program, args, stdin: stdin ?? null });
+  async function lfTick() {
+    lfPolled = Date.now();
+    home ||= await invoke<string>("home_dir").catch(() => "");
+    if (!home || lfBusy) return;
+    lfBusy = true;
+    try {
+      if (await lfIsUp(lfRun)) { lf = "up"; await lfSyncAll(); }
+      else if (lf === "starting") {
+        if (Date.now() - lfStartedAt > 10 * 60000) { lf = "failed"; lfErr = `It did not answer in 10 minutes. ${(await invoke<string>("read_text", { path: `${lfDataDir(home)}/server.err.log` }).catch(() => "")).slice(-400)}`; }
+      } else if (lf !== "failed") {
+        lf = "down";
+        if (ctx.settings().langflowAuto && !lfTried && page === "project" && projTab === "workflows") await lfBegin();
+      }
+    } catch (e) { lfErr = String(e).slice(0, 300); } finally { lfBusy = false; }
+  }
+  async function lfBegin(byHand = false) {
+    lfTried = true; lfErr = "";
+    const free = await freeGb(lfRun).catch(() => NaN);
+    if (free < NEEDS_GB) {
+      const said = `Only ${free.toFixed(1)} GB of memory is free and Langflow reserves about 2.5 GB.`;
+      if (!byHand) { lf = "down"; lfErr = `Not started automatically. ${said} Close something or use Start Langflow.`; return; }
+      if (!(await ask(`${said} Other apps and builds may fail while it runs. Start it anyway?`, { title: "Start Langflow", kind: "warning", okLabel: "Start" }))) return;
+    }
+    lf = "starting"; lfStartedAt = Date.now();
+    const r = await lfStart(lfRun, home);
+    if (r.code) { lf = "failed"; lfErr = String(r.stderr || r.stdout).slice(0, 400); }
+  }
+  async function lfSyncAll() {
+    const hs = hives(), cards = filtered(), store = (ui().langflow ??= {}), now = Date.now();
+    for (const cwd of openProjects()) {
+      const name = projLabel(cwd), h = hs.find((x) => x.project === name);
+      if (!h) continue;
+      const done = await syncProject(lfRun, name, toLangflow(name, deriveFlow(h, cards, now), now), store[cwd]);
+      if (store[cwd]?.hash !== done.hash) { store[cwd] = done; ctx.save(); }
+    }
+    lfErr = "";
   }
 
   // ----- panels -----
@@ -256,8 +325,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return card("Workflows", `${l.length} configured`, `<div class="gdTable">${l.map((w, i) => `<button class="gdTr gdFlow gdRow" data-flow="${i}" title="${esc(w.url)}"><span class="gdCell"><b>${esc(w.name)}</b><small>Langflow</small></span><span class="gdPill dim">Not checked</span><span class="mut">${svg("ext", 14)}</span></button>`).join("")}</div>`);
   }
   // ----- workflows: honeycomb of agents per project + the auto-built flow -----
-  const hives = () => deriveHives(filtered(), [...new Set(ctx.state().boards.map((b) => projLabel(b.cwd)))], ROSTER, Date.now());
-  const pickHive = (hs: Hive[]) => hs.find((h) => h.project === hiveProj) ?? hs.find((h) => h.project === (board() ? projLabel(board()!.cwd) : "")) ?? hs[0];
+  const hives = () => deriveHives(filtered(), openProjects().map(projLabel), ROSTER, Date.now());
+  // A chosen project wins; otherwise the busiest project (hives are sorted busiest first), so live work is never hidden behind the open board.
+  const pickHive = (hs: Hive[]) => hs.find((h) => h.project === hiveProj) ?? (hs[0]?.active ? hs[0] : undefined) ?? hs.find((h) => h.project === (board() ? projLabel(board()!.cwd) : "")) ?? hs[0];
   // Command Matrix: the header (project filter) is a patched panel; the canvas lives in a fixed host and is fed through matrix.set().
   function hiveBar() {
     const hs = hives(), crew = Object.values(crewView(hs, hiveProj)), act = crew.filter((m) => m.state === "running").length, wait = crew.filter((m) => m.state === "waiting").length;
@@ -281,15 +351,17 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (!sel || !home) return ctx.showText("Export to Langflow", "Nothing to export: no project, or the home folder could not be read.");
     const path = `${home}/.paddock/flows/${sel.project.replace(/[^\w.-]+/g, "-")}.langflow.json`;
     const json = JSON.stringify(toLangflow(sel.project, deriveFlow(sel, filtered(), Date.now()), Date.now()), null, 2);
-    await invoke("write_file", { path, text: json }).then(() => ctx.showText("Export to Langflow", `Saved ${path}\n\nIn Langflow: New Flow > Import, then pick this file. It imports as a map of notes (tasks, GIDEON, agents, verify, outcome); it does not run in Langflow.`))
+    await invoke("write_file", { path, text: json }).then(() => ctx.showText("Export to Langflow", `Saved ${path}\n\nIn Langflow: New Flow > Import, then pick this file. It imports as a map of notes (task, GIDEON, TRANSCRIBER, SAFO, DISPATCH, specialists, verify, SCRIBE, outcome); it does not run in Langflow.`))
       .catch((e) => ctx.showText("Export to Langflow", `Could not save ${path}: ${e}`));
   }
   function roster() {
-    const subs = allNodes().filter(({ n }) => n.kind === "subagent" && n.data?.status === "running").map(({ n }) => n.data);
-    const t = tasks().find((x) => x.sub === "Mission" && x.status !== "Completed" && x.status !== "Stopped");
-    const row = (name: string, desc: string, model: string, task: string, on: boolean) => `<div class="gdAgent${on ? " on" : ""}"><div class="top"><b>${esc(name)}</b><span class="gdPill ${on ? "run" : "dim"}">${on ? "Active" : "Idle"}</span></div><small class="gdDesc" title="${esc(desc)}">${esc(desc)}</small><small class="mut">Current task: ${esc(task || "Idle")}</small><small class="mut">Model: ${esc(model)}</small></div>`;
-    const list = Object.entries(ROSTER).map(([k, v]) => { const s = subs.find((x: any) => String(x.type).toLowerCase() === k.toLowerCase()); return row(k, v.description.slice(0, 90), v.model, s?.description?.slice(0, 80) ?? "", !!s); });
-    return card("Agent Roster", `${list.length + 1} agents`, `<div class="gdAgents">${row("GIDEON", "Orchestrator: plans and delegates", "claude-opus-5-5", t?.title.slice(0, 80) ?? "", !!t)}${list.join("")}</div>`);
+    const crew = crewView(hives());
+    const pill: Record<string, [string, string]> = { running: ["run", "Active"], waiting: ["wait", "Needs you"], queued: ["", "Queued"], failed: ["bad", "Failed"], done: ["ok", "Done"], idle: ["dim", "Idle"] };
+    const rows = PERSONAS.map((p) => {
+      const m = crew[p.id], st = m?.state ?? "idle", on = st === "running" || st === "waiting", model = m?.model || personaModel(p, ROSTER), tag = m?.cardId ? "button" : "div", attr = m?.cardId ? ` data-inspect="${esc(m.cardId)}" title="Open details"` : "";
+      return `<${tag} class="gdAgent${on ? " on" : ""}${p.ghost ? " ghost" : ""}"${attr}>${sprite(p, st, 40)}<div class="gdAgentText"><div class="top"><b>${esc(p.name)}</b><span class="gdPill ${pill[st][0]}">${pill[st][1]}</span></div><small class="gdRole">${esc(p.title)}</small><small class="gdDesc" title="${esc(p.usage)}">${esc(p.usage)}</small><small class="mut">Current task: ${esc(m?.task || "none")}</small><small class="mut">Model: ${esc(model || "none")}</small></div></${tag}>`;
+    });
+    return card("Agent Roster", `${PERSONAS.filter((p) => !p.ghost).length} agents + Standby`, `<div class="gdAgents">${rows.join("")}</div>`);
   }
   function auditPanel(full: boolean) {
     const rows = audit(), shown = rows.slice(0, full ? 150 : 8);
@@ -319,7 +391,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (notes === "none") return card("Knowledge", "", empty(`No Gideon/ notes found in ${vault}.`));
     return card("Knowledge", `${notes.length} note${notes.length === 1 ? "" : "s"}`, `<div class="gdTable">${notes.map((f, i) => `<button class="gdTr gdFlow gdRow" data-note="${i}"><span class="gdCell"><b>${esc(f.replace(/\.md$/i, ""))}</b><small>Gideon/${esc(f)}</small></span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`);
   }
-  const neuralProjects = () => [...new Set(ctx.state().boards.map((b) => b.cwd).filter(Boolean))];
+  const neuralProjects = () => openProjects().filter(Boolean);
   const neuralProject = () => { const ps = neuralProjects(), want = ui().neuralProject; return want && ps.includes(want) ? want : board()?.cwd && ps.includes(board()!.cwd) ? board()!.cwd : ps[0] ?? ""; };
   function neuralBar() {
     const ps = neuralProjects(), cur = neuralProject(), got = nGraphs.get(cur);
@@ -412,10 +484,12 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const multi = e && e.agents.length > 1 ? `<small class="mut" title="${esc(e.agents.join(", "))}">Agents: ${esc(e.agents.join(" + "))}</small><small class="mut">${e.running} running · ${e.done} done</small>` : "";
     const exec = e ? `<button class="gdExec ${e.state}" data-inspect="${esc(c.id)}" title="Open details">${stateHtml(e.state)}${e.activity ? `<span class="act">${esc(e.activity)}</span>` : ""}<time>${execElapsed(e, Date.now())}</time></button>` : "";
     const prog = e?.progress ? `<div class="gdProg" role="progressbar" aria-valuenow="${e.progress.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${e.progress.pct}%"></i></div><small class="mut">${esc(e.progress.label)}</small>` : "";
+    const move = c.url && c.nodeId ? `<button data-act="toclaude" data-id="${esc(c.nodeId)}" title="Add this session to the Claude desktop app's sidebar and continue it there">Move to Claude app</button>` : "";
+    const thread = (c.url ? `<button data-url="${esc(c.url)}">Open thread</button>` : "") + move;
     const acts = c.backlogId
-      ? (c.col === "backlog" ? `<button data-act="runcard" data-id="${esc(c.backlogId)}">Run</button><button data-act="plancard" data-id="${esc(c.backlogId)}">Plan</button>` : "") +
+      ? thread + (c.col === "backlog" ? `<button data-act="runcard" data-id="${esc(c.backlogId)}">Run</button><button data-act="plancard" data-id="${esc(c.backlogId)}">Plan</button>` : "") +
         `<button data-act="editcard" data-id="${esc(c.backlogId)}">Edit</button>` + (c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "") + `<button class="del" title="Delete" aria-label="Delete" data-act="delcard" data-id="${esc(c.backlogId)}">${svg("trash", 13)}</button>`
-      : c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : c.url ? `<button data-url="${esc(c.url)}">Open thread</button>` : "";
+      : (c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "") + thread;
     return `<article class="gdK${c.fail ? " bad" : ""}" ${c.draggable ? `draggable="true" data-drag="${esc(c.id)}"` : ""}><i class="gdBar2 src-${src}"></i>
       <div class="gdKTop"><span class="gdChip">${c.source}</span>${c.phase ? `<span class="gdChip ph-${c.phase.toLowerCase()}" title="${c.moved ? "Moved here by you" : "Status from live data"}">${c.phase.replace("_", " ")}</span>` : ""}${c.priority ? `<span class="gdChip pr">${esc(c.priority)}</span>` : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
       <b class="gdKTitle">${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ""}${agentRow}${multi}${exec}${prog}
@@ -436,7 +510,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const subs = e.subs.length ? `<h4>Sub-agents</h4>${e.subs.map((s) => `<div class="gdISub"><div class="top"><b>${esc(s.type)}</b>${modelBadge([], s.model)}${stateHtml(s.status === "done" ? "completed" : "running")}</div><small class="mut">${esc(s.description.slice(0, 140))}</small><small class="mut">${esc(toolSummary(s.tools))}${s.tokens ? ` · ${s.tokens.toLocaleString("en-US")} tokens` : ""}</small></div>`).join("")}` : "";
     const stages = e.stages.length ? `<h4>Pipeline stages</h4>${e.stages.map((s) => `<div class="gdIStage"><span class="gdDot ${s.state === "done" ? "ok" : s.state === "running" ? "run" : s.state === "failed" ? "bad" : ""}"></span><b>${esc(s.label)}</b>${modelBadge([], s.model)}<small class="mut">${s.state}${s.verdict ? ` · ${esc(s.verdict)}` : ""}</small></div>`).join("")}` : "";
     const outs = e.subs.filter((s) => s.result).map((s) => `<div class="gdIOut"><small class="mut">${esc(s.type)}</small><p>${esc(s.result!.replace(/\s+/g, " ").slice(0, 300))}</p></div>`).join("");
-    const ctl = [c.url ? `<button data-url="${esc(c.url)}">Open thread</button>` : "", c.nodeId ? `<button data-go="${esc(c.nodeId)}">${e.kind === "pipeline" ? "Open pipeline" : "Open console"}</button>` : "", e.stoppable && c.nodeId ? `<button data-act="stopnode" data-id="${esc(c.nodeId)}">Stop</button>` : "",
+    const ctl = [c.url ? `<button data-url="${esc(c.url)}">Open thread</button>` : "", c.url && c.nodeId ? `<button data-act="toclaude" data-id="${esc(c.nodeId)}">Move to Claude app</button>` : "", c.nodeId ? `<button data-go="${esc(c.nodeId)}">${e.kind === "pipeline" ? "Open pipeline" : "Open console"}</button>` : "", e.stoppable && c.nodeId ? `<button data-act="stopnode" data-id="${esc(c.nodeId)}">Stop</button>` : "",
       c.backlogId && c.col === "backlog" ? `<button data-act="runcard" data-id="${esc(c.backlogId)}">Run</button><button data-act="plancard" data-id="${esc(c.backlogId)}">Plan first</button>` : ""].join("");
     return `<header class="gdIHead"><span>${svg("hex", 16)}</span><b>${esc(e.agent)}</b><span class="grow"></span><button class="gdX2" data-act="closeinsp" title="Close" aria-label="Close">${svg("close", 14)}</button></header>
       <small class="mut">${esc(c.title)}</small>
@@ -452,43 +526,162 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return head ? `<h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdEmpty">${id === "done" ? "Nothing finished yet" : "Nothing here"}</div>`;
   };
   const panel = (name: string) => name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "insp" ? inspector() : panel2(name);
-  const panel2 = (name: string) => (({ queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+  const panel2 = (name: string) => (({ projNav, pHead, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: chatLog, queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+
+  // ----- projects: the list in the left nav, and each project's own tabbed page -----
+  function projNav() {
+    const live = ctx.live();
+    const dot = (cwd: string) => { const st = projBoards(cwd).flatMap((b) => b.nodes).map((n) => live.get(n.id)?.status); return st.includes("needs") ? "wait" : st.includes("working") ? "run" : ""; };
+    const rows = openProjects().map((c) => `<button class="gdPRow${page === "project" && projCwd === c ? " on" : ""}" data-proj="${esc(c)}" title="${esc(c)}"><i class="gdDot ${dot(c)}"></i><span>${esc(projLabel(c))}</span></button>`).join("");
+    const arch = archivedProjects();
+    const list = showArchived ? arch.map((c) => `<div class="gdPArch"><span title="${esc(c)}">${esc(projLabel(c))}</span><button class="gdMini" data-act="prestore" data-cwd="${esc(c)}">Restore</button></div>`).join("") +
+      removedList.map((f) => `<div class="gdPArch"><span title="Removed: a copy kept in .paddock/removed">${esc(f.replace(/\.json$/, ""))}</span><button class="gdMini" data-act="punremove" data-file="${esc(f)}">Bring back</button></div>`).join("") + (arch.length || removedList.length ? "" : `<small class="gdPNone">Nothing archived</small>`) : "";
+    return `<div class="gdPHead"><small>Projects</small><span class="grow"></span><button data-act="pnew" title="New project">+</button><button data-act="popen" title="Open an existing folder">${svg("doc", 13)}</button></div>${rows}
+      <button class="gdPToggle" data-act="parchived">${showArchived ? "Hide archived" : `Archived${arch.length ? ` (${arch.length})` : ""}`}</button>${list}`;
+  }
+  const pStat = (l: string, v: string, cls = "") => `<span class="gdSp ${cls}"><small>${esc(l)}</small><b>${esc(v)}</b></span>`;
+  function pHead() {
+    const c = projCwd;
+    return `<div class="gdPTitle"><h1 class="gdH1">${esc(projLabel(c))}</h1><small class="mono" title="${esc(c)}">${esc(c)}${projBranch ? ` · ⑂ ${esc(projBranch)}` : ""}${ctx.state().archived?.includes(c) ? " · Archived" : ""}</small></div>`;
+  }
+  function pOverview() {
+    const live = ctx.live(), boards = projBoards(), nodes = boards.flatMap((b) => b.nodes), cons = nodes.filter((n) => n.kind === "console" || n.kind === "mission" || n.kind === "pipeline");
+    const count = (s: string) => cons.filter((n) => live.get(n.id)?.status === s).length, open = cardsStore().filter((k) => boards.some((b) => b.id === k.project) && k.status !== "done").length;
+    const ws = boards.map((b) => `<div class="gdPWs"><b>${esc(b.ws ?? "Workspace 1")}</b><small class="mut">${b.nodes.length} item${b.nodes.length === 1 ? "" : "s"}</small><span class="grow"></span><button data-act="pboard" data-id="${esc(b.id)}">Open</button>${boards.length > 1 ? `<button class="del" data-act="pclosews" data-id="${esc(b.id)}" title="Close this workspace (asks first, keeps a copy)">${svg("trash", 13)}</button>` : ""}</div>`).join("");
+    return `<div class="gdSprint gdPStats">${pStat("Workspaces", String(boards.length))}${pStat("Agents", String(cons.length))}${pStat("Working", String(count("working")))}${pStat("Need you", String(count("needs")), count("needs") ? "wait" : "")}${pStat("Open cards", String(open))}</div>
+      <section class="gdCard">${card("Workspaces", "", ws)}<div class="gdBtns"><button class="gdBtn" data-act="pws">+ New workspace</button></div></section>`;
+  }
+  function pQueue() {
+    const ids = new Set(projBoards().flatMap((b) => b.nodes.map((n) => n.id))), ts = tasks().filter((t) => ids.has(t.id));
+    return ts.length ? card("Recent work", `${ts.length}`, `<div class="gdTable">${ts.slice(0, 8).map((t) => `<button class="gdTr gdTasks gdRow" data-go="${esc(t.id)}"><span class="gdCell"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></span>${pill(t.status)}<span>${esc(t.agent)}</span><span class="mut">${esc(ago(t.at))}</span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`) : card("Recent work", "", empty("Nothing has run in this project yet."));
+  }
+  function pThreads() {
+    const live = ctx.live(), rows = projBoards().flatMap((b) => b.nodes.filter((n) => n.kind === "console" || n.kind === "mission" || n.kind === "pipeline").map((n) => {
+      const L = live.get(n.id), st = L?.status === "needs" ? ["wait", "Needs you"] : L?.status === "working" ? ["run", "Working"] : L?.running ? ["ok", "Idle"] : ["dim", "Stopped"];
+      return `<div class="gdTr gdPThread"><span class="gdCell"><b>${esc(n.title)}</b><small>${esc(b.ws ?? "Workspace 1")} · ${esc(n.kind === "console" ? ctx.agentName(n.agent) : n.kind)}</small></span><span class="gdPill ${st[0]}">${st[1]}</span><span class="gdKActs">${n.threadUrl ? `<button data-url="${esc(n.threadUrl)}">Open thread</button><button data-act="toclaude" data-id="${esc(n.id)}">Move to Claude app</button>` : ""}<button data-go="${esc(n.id)}">Open</button></span></div>`;
+    }));
+    return card("Threads", rows.length ? String(rows.length) : "", rows.length ? `<div class="gdTable">${rows.join("")}</div>` : empty("No agents in this project yet. Open the Board to start one."));
+  }
+  function pFilesPanel() {
+    if (pFiles === null) return empty("Reading the folder…");
+    const f = pFilter.toLowerCase(), hit = pFiles.filter((x) => x.toLowerCase().includes(f));
+    return (hit.length ? `<div class="gdTable">${hit.slice(0, 400).map((x) => `<button class="gdTr gdFlow gdRow" data-pfile="${esc(x)}"><span class="gdCell"><b>${esc(x)}</b></span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>` : empty(pFiles.length ? "No file matches." : "No files found.")) + (hit.length > 400 ? `<small class="mut">Showing 400 of ${hit.length}. Type to narrow it down.</small>` : "");
+  }
+  function pLangflow() {
+    const u = ui().langflow?.[projCwd], s = lf === "up" ? ["ok", "Running"] : lf === "starting" ? ["wait", "Starting…"] : lf === "failed" ? ["bad", "Failed"] : lf === "down" ? ["dim", "Stopped"] : ["dim", "Not checked"];
+    const open = lf === "up" && u ? `<button class="gdBtn primary" data-lf="${esc(projectUrl(u.projectId))}">${svg("ext", 14)} Open this project in Langflow</button>${u.flowId ? `<button class="gdBtn" data-lf="${esc(flowUrl(u.flowId))}">Open the live map</button>` : ""}` : "";
+    const ctl = lf === "up" || lf === "starting" ? `<button class="gdBtn" data-act="lfstop">Stop Langflow</button>` : `<button class="gdBtn primary" data-act="lfstart">Start Langflow</button>`;
+    const hint = lf === "up" ? (u ? `Gideon keeps a project and a live map for ${projLabel(projCwd)} in Langflow. Flows you build there are yours; Gideon only updates the map.` : "Setting up this project in Langflow…") : lf === "starting" ? "The first start can take about 5 minutes. It uses about 900 MB of RAM and reserves 2.3 GB of memory while it runs." : `Port ${LF_PORT}. It uses about 900 MB of RAM and reserves 2.3 GB of memory while it runs, so it only starts from this tab, and keeps running until you stop it.`;
+    return card("Langflow", "", `<div class="gdVal"><span class="gdPill ${s[0]}">${s[1]}</span></div><p class="mut gdPHint">${esc(hint)}</p>${lfErr ? `<p class="gdPErr">${esc(lfErr)}</p>` : ""}<div class="gdBtns">${open}${ctl}</div>`);
+  }
+  function pSettings() {
+    const c = projCwd, arch = ctx.state().archived?.includes(c);
+    return `<section class="gdCard">${card("Project", "", `<label class="gdFilter gdPField">Name<input id="gdPName" value="${esc(projLabel(c))}" /></label><div class="gdBtns"><button class="gdBtn" data-act="prename">Save name</button></div><small class="mut mono">${esc(c)}</small>`)}</section>
+      <section class="gdCard">${card("Archive", "", `<p class="mut gdPHint">Archive takes the project out of your lists. Nothing is deleted and running consoles keep running. Restore brings it back exactly as it was.</p><div class="gdBtns">${arch ? `<button class="gdBtn primary" data-act="prestore" data-cwd="${esc(c)}">Restore project</button>` : `<button class="gdBtn" data-act="parchive">Archive project</button>`}</div>`)}</section>
+      <section class="gdCard gdPDanger">${card("Remove from Gideon", "", `<p class="mut gdPHint">Takes the project out of Gideon and stops its consoles. The folder stays on disk, and a copy of its boards is kept, so you can bring it back from Archived. You will be asked to type the name.</p><div class="gdBtns"><button class="gdBtn" data-act="premove">Remove project…</button></div>`)}</section>`;
+  }
+  function chatLog() {
+    const key = chatKey();
+    return chatMsgs(key).map((m) => {
+      let html = mdHtml.get(m);
+      if (html === undefined) { html = m.from === "gideon" && !m.error ? md(m.text) : esc(m.text); mdHtml.set(m, html); }
+      return `<div class="gdMsg ${m.from}${m.error ? " err" : ""}"><div class="gdBubble">${html}</div><time>${hm(m.at)}${m.model ? ` · ${esc(shortModel(m.model))}${/^(nv|local):/.test(m.model) ? " (third-party)" : ""}` : ""}</time>${m.note ? `<small class="gdMsgNote">${esc(m.note)}</small>` : ""}</div>`;
+    }).join("") + (thinking.has(key) ? `<div class="gdMsg gideon"><div class="gdBubble gdTyping" aria-label="Gideon is thinking"><i></i><i></i><i></i></div></div>` : "");
+  }
+  const chatBox = (title: string, full: boolean) => `<div class="gdChat"><h1 class="gdH1 gdChatHero">${esc(title)}</h1>
+      <header class="gdChatHead"><b>Chat</b><span class="grow"></span><button class="gdMini" data-act="chatnew" title="Start over; this thread is cleared">New chat</button>${full ? "" : `<button class="gdMini" data-act="chatfull">${ui().chatFull ? "Show dashboard" : "Full page"}</button>`}</header>
+      <div class="gdChatLog" data-panel="chatlog"></div>
+      <div class="gdCmd"><textarea id="gdText" rows="2" placeholder="Message Gideon, describe a task, or give a command…" spellcheck="false"></textarea>
+        <div class="gdCmdBar"><button data-act="mic" title="Speak (click again to stop)">${svg("mic", 18)}</button><button data-act="at" title="Direct work to an agent">${svg("at", 18)}</button>
+          <span class="gdHint">Enter sends, Shift+Enter for a new line. @ directs work to an agent</span><span class="grow"></span><span class="gdOut" data-out></span>
+          <button data-act="plan" class="gdBtn">${svg("doc", 15)} Plan first</button><button data-act="run" class="gdBtn primary">${svg("play", 14)} Send</button></div></div></div>`;
+  const kanban = () => `<div data-panel="agileBar"></div>${view === "table" ? '<section class="gdCard" data-panel="agileTable"></section>' : `<div class="gdKan">${COLS.map((k) => `<section class="gdCol" data-col="${k.id}"><header class="gdColH" data-panel="colh:${k.id}"></header>${k.id === "backlog" ? '<div data-slot="form"></div>' : ""}<div class="gdCards" data-panel="col:${k.id}"></div></section>`).join("")}</div>`}`;
+  function projectLayout() {
+    const tabs = PTABS.map(([id, label]) => `<button data-ptab="${id}" class="${id === projTab ? "on" : ""}">${esc(label)}</button>`).join("");
+    const body: Record<PTab, () => string> = {
+      overview: () => `<div class="gdFull"><div data-panel="pOverview" class="gdFull"></div><section class="gdCard" data-panel="pQueue"></section></div>`,
+      chat: () => chatBox(`What should we do in ${projLabel(projCwd)}?`, true),
+      threads: () => `<div class="gdFull"><section class="gdCard" data-panel="pThreads"></section></div>`,
+      tasks: kanban,
+      files: () => `<div class="gdFull"><label class="gdFilter gdPField">Find a file<input id="gdPFilter" value="${esc(pFilter)}" autocomplete="off" /></label><section class="gdCard" data-panel="pFilesPanel"></section></div>`,
+      instructions: () => `<section class="gdCard gdFull gdPEdit"><header class="gdHead"><h3>Instructions</h3><span class="gdCount">CLAUDE.md</span><span class="grow"></span><small class="mut" data-instrnote></small><button class="gdBtn primary" data-act="instrsave">Save</button></header><small class="mut">Claude Code reads this file in every session started in this project.</small><textarea id="gdInstr" spellcheck="false"></textarea></section>`,
+      memory: () => `<section class="gdCard gdFull gdPEdit"><header class="gdHead"><h3>Project memory</h3><span class="grow"></span><small class="mut">Saved as you type</small></header><small class="mut">The same notes as this project's Memory panel on the board.</small><textarea id="gdPMem" spellcheck="false"></textarea></section>`,
+      workflows: () => `<div class="gdFull"><section class="gdCard" data-panel="pLangflow"></section>${P("flow")}${P("workflows")}</div>`,
+      settings: () => `<div class="gdFull" data-panel="pSettings"></div>`,
+    };
+    return `<header class="gdPH" data-panel="pHead"></header><nav class="gdPTabs">${tabs}</nav>${body[projTab]()}`;
+  }
 
   // ----- shell -----
   const P = (name: string, cls = "") => `<section class="gdCard ${cls}" data-panel="${name}"></section>`;
   function layout() {
-    if (page === "overview") return `<h1 class="gdH1">What should we work on?</h1>
-      <div class="gdCmd"><textarea id="gdText" rows="2" placeholder="Describe a task, goal, or ask a question…" spellcheck="false"></textarea>
-        <div class="gdCmdBar"><button data-act="mic" title="Speak (click again to stop)">${svg("mic", 18)}</button><button data-act="at" title="Direct work to an agent">${svg("at", 18)}</button>
-          <span class="gdHint">Use @ to direct work to an agent</span><span class="grow"></span><span class="gdOut" data-out></span>
-          <button data-act="plan" class="gdBtn">${svg("doc", 15)} Plan first</button><button data-act="run" class="gdBtn primary">${svg("play", 14)} Run task</button></div></div>
+    if (page === "project") return projectLayout();
+    if (page === "overview") return `${chatBox("What should we work on?", false)}
       <div data-panel="sprint"></div>
       <div class="gdGrid"><div class="gdMain">${P("queue")}<div class="gdTwo">${P("models")}${P("workflows")}</div></div>
         <div class="gdSide"><div class="gdApproval" data-panel="approval"></div>${P("roster")}${P("audit")}</div></div>`;
-    if (page === "agile") return `<h1 class="gdH1">Agile</h1><div data-panel="agileBar"></div>${view === "table" ? '<section class="gdCard" data-panel="agileTable"></section>' : `<div class="gdKan">${COLS.map((k) => `<section class="gdCol" data-col="${k.id}"><header class="gdColH" data-panel="colh:${k.id}"></header>${k.id === "backlog" ? '<div data-slot="form"></div>' : ""}<div class="gdCards" data-panel="col:${k.id}"></div></section>`).join("")}</div>`}`;
+    if (page === "agile") return `<h1 class="gdH1">Agile</h1>${kanban()}`;
     if (page === "workflows") return `<h1 class="gdH1">Workflows</h1><div class="gdFull"><section class="gdCard gdMxSec"><header class="gdHead gdMxBar" data-panel="hiveBar"></header><div data-matrix></div>
       <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("flow")}${P("workflows")}</div>`;
     if (page === "knowledge") return `<h1 class="gdH1">Knowledge</h1><div class="gdFull"><section class="gdCard gdNeuralCard"><header class="gdHead gdNeuralBar" data-panel="neuralBar"></header><div class="gdNeural" data-neural></div></section>${P("knowledge")}</div>`;
-    const one = { tasks: P("queueFull"), agents: P("roster"), models: P("models"), workflows: P("workflows"), knowledge: P("knowledge"), activity: P("auditFull") }[page];
+    const one = ({ tasks: P("queueFull"), agents: P("roster"), models: P("models"), workflows: P("workflows"), knowledge: P("knowledge"), activity: P("auditFull") } as Record<string, string>)[page];
     return `<h1 class="gdH1">${NAV.find((n) => n[0] === page)![1]}</h1><div class="gdFull">${one}</div>`;
   }
   function shell() {
     root.innerHTML = `<header class="gdTop" data-panel="topbar"></header>
-      <nav class="gdNav">${NAV.map(([id, label]) => `<button data-nav="${id}" class="${id === page ? "on" : ""}">${svg(id)}<span>${label}</span></button>`).join("")}</nav>
-      <main class="gdPage"><div class="gdBody">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer><aside class="gdInsp" data-panel="insp" hidden></aside>`;
+      <nav class="gdNav">${NAV.slice(0, -2).map((n) => navBtn(n, page)).join("")}<div class="gdProjNav" data-panel="projNav"></div>${NAV.slice(-2).map((n) => navBtn(n, page)).join("")}</nav>
+      <main class="gdPage"><div class="gdBody${page === "project" && (projTab === "chat" || projTab === "instructions" || projTab === "memory") || (page === "overview" && ui().chatFull) ? " chatFull" : ""}">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer><aside class="gdInsp" data-panel="insp" hidden></aside>`;
     neural?.destroy(); neural = null; matrix?.destroy(); matrix = null;
     const mh = root.querySelector<HTMLElement>("[data-matrix]");
     if (mh) matrix = mountMatrix(mh, { open: (id) => { inspId = id; refresh(); } });
     const nh = root.querySelector<HTMLElement>("[data-neural]");
     if (nh) { neural = mountNeural(nh, { open: openNeuron }); showGraph(); }
     const t = root.querySelector<HTMLTextAreaElement>("#gdText");
-    if (t) { t.value = draft; t.oninput = () => (draft = t.value); t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(false); } }; }
+    if (t) { t.value = draft; t.oninput = () => { draft = t.value; t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight, 220)}px`; }; t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(false); } }; }
+    mountProjectTab();
     refresh();
+  }
+  /** Inputs of the project tabs live outside the patched panels, so a refresh never eats what is being typed. */
+  function mountProjectTab() {
+    if (page !== "project") return;
+    if (projTab === "files") {
+      if (pFilesFor !== projCwd) { pFiles = null; pFilesFor = projCwd; invoke<string[]>("list_files", { root: projCwd, ext: "*" }).then((l) => { pFiles = l; refresh(); }, () => { pFiles = []; refresh(); }); }
+      const f = root.querySelector<HTMLInputElement>("#gdPFilter");
+      if (f) f.oninput = () => { pFilter = f.value; refresh(); };
+    }
+    if (projTab === "instructions") {
+      const t = root.querySelector<HTMLTextAreaElement>("#gdInstr")!;
+      const show = () => { t.value = instr.text; const n = root.querySelector<HTMLElement>("[data-instrnote]"); if (n) n.textContent = instr.note; };
+      if (instr.cwd === projCwd && instr.dirty) show();
+      else invoke<string>("read_text", { path: `${projCwd}/CLAUDE.md` }).then((x) => ({ text: x, note: "" }), () => ({ text: "", note: "No CLAUDE.md yet. Save creates it." })).then((r) => { instr = { cwd: projCwd, dirty: false, ...r }; show(); });
+      t.oninput = () => { instr.text = t.value; instr.dirty = true; };
+    }
+    if (projTab === "memory") {
+      const t = root.querySelector<HTMLTextAreaElement>("#gdPMem")!, b = projBoards()[0];
+      t.value = b?.memory ?? "";
+      t.oninput = () => { if (b) { b.memory = t.value; ctx.save(); } };
+    }
+    if (projTab === "tasks") { fProj = projLabel(projCwd); renderForm(); }
+    if (projTab === "workflows") hiveProj = projLabel(projCwd);
+  }
+  function openProject(cwd: string, tab?: PTab) {
+    const same = page === "project";
+    projCwd = cwd;
+    if (tab) projTab = tab;
+    show("project");
+    if (same) shell();
   }
   function refresh() {
     if (root.hidden || dragging) return;
     root.querySelectorAll<HTMLElement>("[data-panel]").forEach((e) => {
       const html = panel(e.dataset.panel!);
+      if (e.dataset.panel === "chatlog") {
+        const near = e.scrollHeight - e.scrollTop - e.clientHeight < 90;
+        patch(e, html);
+        if (near) e.scrollTop = e.scrollHeight;
+        e.closest(".gdChat")?.classList.toggle("has", !!html);
+        return;
+      }
       patch(e, html);
       if (e.dataset.panel === "approval") e.hidden = !html;
       if (e.dataset.panel === "insp") { e.hidden = !html; root.classList.toggle("insp", !!html); }
@@ -502,7 +695,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const c = root.querySelector<HTMLElement>("[data-clock]");
     if (c) c.textContent = hms(SESSION - elapsed());
     const o = root.querySelector<HTMLElement>("[data-out]");
-    if (o) { const s = ctx.status(); if (o.textContent !== s) o.textContent = s; }
+    // Only progress goes here. Answers are in the chat, where they can be read.
+    if (o) { const s = ctx.status(), p = /^(Listening|Planning|Transcribing|Downloading|Sorting|…)/.test(s) ? s : ""; if (o.textContent !== p) o.textContent = p; }
     if (phase() === "low" || phase() === "handoff") { /* banner re-render is string-diffed: only changes per minute */ patchBanner(); }
   }
   const patchBanner = () => { const e = root.querySelector<HTMLElement>('[data-panel="banner"]'); if (e) { const h = banner(); patch(e, h); e.hidden = !h; e.classList.toggle("hand", phase() === "handoff"); } };
@@ -510,11 +704,23 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   async function run(planFirst: boolean) {
     const t = root.querySelector<HTMLTextAreaElement>("#gdText"), text = (t?.value ?? draft).trim();
     if (!text) return;
-    const out = root.querySelector<HTMLElement>("[data-out]");
-    if (out) out.textContent = "…";
-    const r = await ctx.submit(planFirst ? `Plan only, don't implement: ${text}` : text);
-    draft = ""; if (t) t.value = "";
-    if (out && r) out.textContent = r;
+    const key = chatKey(), msgs = chatMsgs(key), history = msgs.map((m) => ({ from: m.from, text: m.text }));
+    msgs.push({ from: "you", text, at: Date.now() });
+    draft = ""; if (t) { t.value = ""; t.style.height = "auto"; }
+    thinking.add(key);
+    const log = root.querySelector<HTMLElement>('[data-panel="chatlog"]');
+    if (log) log.scrollTop = log.scrollHeight;
+    refresh();
+    if (log) log.scrollTop = log.scrollHeight;
+    // A project's chat acts on that project's board.
+    if (key && board()?.cwd !== key) { const b = projBoards(key)[0]; if (b) ctx.switchBoard(b.id); }
+    try { const r = await ctx.chat(planFirst ? `Plan only, don't implement: ${text}` : text, history); msgs.push({ from: "gideon", text: r.text || "Done.", at: Date.now(), model: r.model, note: r.note }); }
+    catch (e) { msgs.push({ from: "gideon", text: `I could not get an answer: ${String(e).slice(0, 400)}`, at: Date.now(), error: true }); }
+    thinking.delete(key);
+    msgs.splice(0, Math.max(0, msgs.length - 200));
+    ctx.save();
+    refresh();
+    root.querySelector<HTMLElement>('[data-panel="chatlog"]')?.scrollTo({ top: 1e9 });
   }
   async function handoff() {
     const b = board();
@@ -588,8 +794,26 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   });
   root.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement, q = (s: string) => t.closest<HTMLElement>(s);
+    // Links in a chat answer open in the browser; the app's own window must never navigate away.
+    const link = q(".gdBubble a[href]");
+    if (link) { e.preventDefault(); const h = link.getAttribute("href") ?? ""; if (/^https?:\/\//.test(h)) openInBrowser(h).catch(() => ctx.showText("Link", h)); return; }
     const nav = q("[data-nav]")?.dataset.nav;
-    if (nav) { if (nav === "settings") return ctx.openSettings(); if (nav === "boards") return ctx.goBoards(); return show(nav as Page); }
+    if (nav) { if (nav === "settings") return ctx.openSettings(); if (nav === "boards") return ctx.goBoards(); if (page === "project") { fProj = ""; hiveProj = ""; } return show(nav as Page); }
+    const prj = q("[data-proj]")?.dataset.proj;
+    if (prj) return openProject(prj);
+    const ptab = q("[data-ptab]")?.dataset.ptab;
+    if (ptab) {
+      if (ptab === "board") { const b = projBoards().find((x) => x.id === ctx.state().active) ?? projBoards()[0]; if (b) ctx.openBoard(b.id); return; }
+      projTab = ptab as PTab;
+      if (projTab !== "tasks") fProj = "";
+      shell();
+      if (ptab === "workflows") void lfTick().then(refresh);
+      return;
+    }
+    const pf = q("[data-pfile]")?.dataset.pfile;
+    if (pf) return ctx.showText(pf, await invoke<string>("read_text", { path: `${projCwd}/${pf}` }).catch(() => `Cannot read ${pf}.`));
+    const lfu = q("[data-lf]")?.dataset.lf;
+    if (lfu) return void openInBrowser(lfu).catch(() => ctx.showText("Langflow", lfu));
     const hv = q("[data-hive]")?.dataset.hive;
     if (hv !== undefined) hiveProj = hv;
     const insp = q("[data-inspect]")?.dataset.inspect;
@@ -622,6 +846,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "lfexport": return void exportFlow();
       case "view": view = act.dataset.v === "table" ? "table" : "kanban"; shell(); return renderForm();
       case "closeinsp": inspId = null; return refresh();
+      case "toclaude": return void ctx.moveToClaude(act.dataset.id!);
       case "stopnode": { const id = act.dataset.id!; if (await ask("Stop this agent's console?", { kind: "warning" })) invoke("pty_kill", { id }).catch(() => {}); return; }
       case "addcard": formFor = formFor === "new" ? null : "new"; return renderForm();
       case "cancelcard": formFor = null; return renderForm();
@@ -631,6 +856,27 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "runcard": return void runCard(act.dataset.id!, false);
       case "plancard": return void runCard(act.dataset.id!, true);
       case "dismiss": dismissed.add(act.dataset.id!); return refresh();
+      case "chatnew": if (chatMsgs().length && await ask("Clear this chat and start a new one?", { kind: "warning", okLabel: "New chat" })) { (ui().chats ??= {})[chatKey()] = []; ctx.save(); } return refresh();
+      case "chatfull": ui().chatFull = !ui().chatFull; ctx.save(); return shell();
+      case "pnew": return ctx.newProject();
+      case "popen": return ctx.openFolder();
+      case "parchived": showArchived = !showArchived; removedList = showArchived ? await ctx.listRemoved() : []; return refresh();
+      case "prestore": ctx.restore(act.dataset.cwd!); return refresh();
+      case "punremove": { const n = await ctx.restoreRemoved(act.dataset.file!); ctx.showText("Bring back", n ? `Restored ${n} workspace(s).` : "Those workspaces are already in Gideon, so nothing changed."); return refresh(); }
+      case "parchive": if (await ctx.archive(projCwd)) show("overview"); return;
+      case "premove": if (await ctx.remove(projCwd)) show("overview"); return;
+      case "prename": ctx.rename(projCwd, root.querySelector<HTMLInputElement>("#gdPName")?.value ?? ""); return shell();
+      case "pboard": return ctx.openBoard(act.dataset.id!);
+      case "pws": return void ctx.newWorkspace(projCwd);
+      case "pclosews": return ctx.closeWorkspace(act.dataset.id!);
+      case "instrsave": {
+        const note = root.querySelector<HTMLElement>("[data-instrnote]");
+        await invoke("write_file", { path: `${projCwd}/CLAUDE.md`, text: instr.text }).then(() => { instr.dirty = false; instr.note = "Saved."; }, (x) => { instr.note = `Not saved: ${x}`; });
+        if (note) note.textContent = instr.note;
+        return;
+      }
+      case "lfstart": await lfBegin(true); return refresh();
+      case "lfstop": lfTried = true; lfErr = ""; await lfStop(lfRun); lf = "down"; return refresh();
       case "nrescan": nGraphs.delete(neuralProject()); return showGraph();
       case "nfit": return neural?.fit();
     }
@@ -642,7 +888,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     root.hidden = false;
     document.body.classList.add("ongideon");
     if (!root.firstElementChild || was !== p) shell(); else refresh();
-    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - polled > 30000) poll(); }, 1000);
+    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > 5000) void lfTick().then(refresh); }, 1000);
     poll();
   }
   function hide() {
@@ -650,5 +896,6 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     document.body.classList.remove("ongideon");
     clearInterval(timer); timer = 0;
   }
-  return { show, hide, visible: () => !root.hidden };
+  const heard = (you: string, reply: string) => { if (root.hidden) return; const m = chatMsgs(); m.push({ from: "you", text: you, at: Date.now() }); if (reply) m.push({ from: "gideon", text: reply, at: Date.now() }); ctx.save(); refresh(); };
+  return { show, hide, visible: () => !root.hidden, openProject: (cwd) => openProject(cwd), heard };
 }

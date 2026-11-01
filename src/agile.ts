@@ -11,8 +11,8 @@ export type Source = "Backlog" | "Mission" | "Worker" | "Pipeline" | "Log" | "Cl
 export interface BacklogIn { id: string; title: string; notes: string; project: string; assignee: string; priority: string; status: "backlog" | "sent" | "done"; createdAt: number; sentAt?: number; missionNode?: string }
 export interface SubIn { type: string; model: string; description: string; status: "running" | "done"; startedAt: number; endedAt?: number; tools: Record<string, number>; result?: string; tokens?: number }
 export interface NodeIn { id: string; kind: "mission" | "console" | "worker"; title: string; project: string; status: "working" | "needs" | "idle" | "exited"; agent: string; model: string; at: number; workerState?: string;
-  queued?: boolean; startedAt?: number; endedAt?: number; tokens?: number; subs?: SubIn[]; tools?: Record<string, number>; result?: string; stoppable?: boolean; description?: string }
-export interface PipeIn { id: string; title: string; project: string; stage: string; at: number; model?: string; models?: Record<string, string>; log?: { at: number; text: string }[];
+  queued?: boolean; startedAt?: number; endedAt?: number; tokens?: number; subs?: SubIn[]; tools?: Record<string, number>; result?: string; stoppable?: boolean; description?: string; url?: string }
+export interface PipeIn { url?: string; id: string; title: string; project: string; stage: string; at: number; model?: string; models?: Record<string, string>; log?: { at: number; text: string }[];
   verdicts?: Record<string, string>; approver?: string; startedAt?: number }
 export interface OutcomeIn { at: number; kind: string; role: string; model: string; verdict: string; tokens?: number; mission?: string; note?: string; project: string }
 export interface WorkIn { id: string; title: string; project: string; status: string; agent: string; model: string; url?: string; note?: string; startedAt?: number; at: number }
@@ -183,7 +183,7 @@ export function deriveBoard(inp: Input): { id: Col; title: string; cards: Card[]
       else exec = { kind: "sent", agent: b.assignee && b.assignee !== "auto" ? b.assignee : "GIDEON", model: "", models: [], state: "queued", activity: "Sent; no Mission node found", startedAt: b.sentAt, agents: [], running: 0, done: 0, subs: [], stages: [], stoppable: false };
     }
     cards.push({ id: "b:" + b.id, col, source: "Backlog", title: b.title, agent: b.assignee || "auto", model: mn?.model ?? "", project: b.project, at: b.sentAt ?? b.createdAt,
-      backlogId: b.id, nodeId: b.missionNode, priority: b.priority, notes: b.notes, draggable: true, exec, owner: b.status === "backlog" ? "You" : undefined, sent: b.sentAt !== undefined, phase: phaseFor(col, { backlogOwner: b.status === "backlog", cancelled: exec?.state === "cancelled" }) });
+      backlogId: b.id, nodeId: b.missionNode, url: mn?.url, priority: b.priority, notes: b.notes, draggable: true, exec, owner: b.status === "backlog" ? "You" : undefined, sent: b.sentAt !== undefined, phase: phaseFor(col, { backlogOwner: b.status === "backlog", cancelled: exec?.state === "cancelled" }) });
   }
   for (const n of inp.nodes) {
     if (hidden.has(n.id)) continue;
@@ -196,12 +196,12 @@ export function deriveBoard(inp: Input): { id: Col; title: string; cards: Card[]
     else if (n.status === "exited") col = "done";
     if (!col) continue;
     const exec = execForNode(n);
-    cards.push({ id: "n:" + n.id, col, source: n.kind === "mission" ? "Mission" : "Worker", title: n.title, agent: n.agent, model: n.model, project: n.project, at: n.at, fail, nodeId: n.id, draggable: true, exec, phase: phaseFor(col, { fail, cancelled: exec.state === "cancelled" }) });
+    cards.push({ id: "n:" + n.id, col, source: n.kind === "mission" ? "Mission" : "Worker", title: n.title, agent: n.agent, model: n.model, project: n.project, at: n.at, fail, nodeId: n.id, url: n.url, draggable: true, exec, phase: phaseFor(col, { fail, cancelled: exec.state === "cancelled" }) });
   }
   for (const p of inp.pipelines) {
     const col = PIPE_COL[p.stage];
     if (!col) continue;
-    cards.push({ id: "p:" + p.id, col, source: "Pipeline", title: p.title, agent: "Pipeline", model: p.model ?? "", project: p.project, at: p.at, fail: p.stage === "failed" || p.stage === "stopped", nodeId: p.id, detail: PIPE_LABEL[p.stage], draggable: true, exec: execForPipe(p), phase: phaseFor(col, { fail: p.stage === "failed", cancelled: p.stage === "stopped", hint: p.stage }) });
+    cards.push({ id: "p:" + p.id, col, source: "Pipeline", title: p.title, agent: "Pipeline", model: p.model ?? "", project: p.project, at: p.at, fail: p.stage === "failed" || p.stage === "stopped", nodeId: p.id, url: p.url, detail: PIPE_LABEL[p.stage], draggable: true, exec: execForPipe(p), phase: phaseFor(col, { fail: p.stage === "failed", cancelled: p.stage === "stopped", hint: p.stage }) });
   }
   for (const w of inp.work ?? []) { const c = workCard(w, inp.now); if (c) cards.push(c); }
   for (let i = cards.length - 1; i >= 0; i--) {

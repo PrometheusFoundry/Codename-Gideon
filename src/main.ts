@@ -23,12 +23,13 @@ import { mountMission, mountSubagent, type MissionHost } from "./mission";
 import { runCli } from "./studios";
 import { mountPipeline, loadLocalModels, type PipelineHost } from "./pipeline";
 import { askTier, testModels, initFree, syncFree, failover, backToClaude, freeReason } from "./router";
+import { withRemoteControl, threadUrl, claudeAppLink } from "./claudeapp";
 import { paint, ic } from "./icons";
 import { openMap } from "./mapview";
 import { openCompose } from "./compose";
 import { quickOpen } from "./quickopen";
 import { mountCommand, type CommandApi } from "./command";
-import { Recorder, transcribe, speak, warmVoice, plan, brainDump, previewVoice, type Plan } from "./voice";
+import { Recorder, transcribe, speak, warmVoice, plan, chat, brainDump, previewVoice, type Plan } from "./voice";
 import { chirp, chirpFor, greet } from "./chirp";
 import { type Board, type Ctx, type Kind, type Link, type LinkType, type Node, type Profile, type Saved, type Settings, DEFAULT_SETTINGS, uid, esc } from "./types";
 import { safeToken, safeUrl, insideRoot } from "./guard";
@@ -99,7 +100,7 @@ let state: Saved = { version: 1, active: "", boards: [], profiles: [], presets: 
 let focused = "";
 let gideon: CommandApi | undefined;
 /** Commands from GIDEON need an open board; use the first one without leaving the command center. */
-function ensureBoard() { if (!active() && state.boards[0]) switchTo(state.boards[0].id), gideon?.show(); }
+function ensureBoard() { const b = state.boards.find((x) => !state.archived?.includes(x.cwd)) ?? state.boards[0]; if (!active() && b) switchTo(b.id), gideon?.show(); }
 let zTop = 1;
 
 let saveTimer = 0;
@@ -285,7 +286,8 @@ function addImages(files: File[], at: { x: number; y: number }) {
 // A project is a folder; each board in it is one workspace, switched like tabs.
 const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() || cwd;
 const projectName = (cwd: string) => state.projectNames?.[cwd] ?? folderName(cwd);
-const projects = () => [...new Set(state.boards.map((b) => b.cwd))];
+const isArchived = (cwd: string) => !!state.archived?.includes(cwd);
+const projects = () => [...new Set(state.boards.map((b) => b.cwd))].filter((c) => !isArchived(c));
 const wsName = (b: Board) => b.ws ?? "Workspace 1";
 
 function renderTabs() {
@@ -297,11 +299,13 @@ function renderTabs() {
   const opt = (value: string, textContent: string) => Object.assign(document.createElement("option"), { value, textContent });
   sel.replaceChildren(...projects().map((cwd) => opt(cwd, projectName(cwd))), opt("__new", "＋ New project…"), opt("__open", "Open existing folder…"));
   sel.value = b.cwd;
-  const tabs = state.boards.filter((x) => x.cwd === b.cwd).map((w) => {
+  const siblings = state.boards.filter((x) => x.cwd === b.cwd);
+  const tabs = siblings.map((w) => {
     const t = document.createElement("button");
     t.className = "tab" + (w.id === state.active ? " on" : "");
     t.title = "Double-click to rename";
-    t.innerHTML = `<span></span><span class="x" title="Close workspace">×</span>`;
+    // The only workspace has no X: closing it would drop the whole project. Archive and Remove live in the project's Settings.
+    t.innerHTML = `<span></span>${siblings.length > 1 ? `<span class="x" title="Close workspace">×</span>` : ""}`;
     t.firstElementChild!.textContent = wsName(w);
     t.onclick = (e) => ((e.target as HTMLElement).classList.contains("x") ? closeBoard(w) : switchTo(w.id));
     t.ondblclick = () => {
@@ -354,13 +358,23 @@ async function openProject() {
   const cwd = await invoke<string | null>("pick_folder", { title: "Open a project folder" });
   if (typeof cwd !== "string") return;
   const existing = state.boards.find((b) => b.cwd.replace(/\\/g, "/") === cwd.replace(/\\/g, "/"));
-  if (existing) return switchTo(existing.id);
+  if (existing) { restoreProject(existing.cwd); return switchTo(existing.id); }
   newWorkspace(cwd);
+}
+
+/** Everything about these boards goes to ~/.paddock/removed first; no copy, no removal. */
+async function snapshotBoards(boards: Board[], label: string) {
+  const home = await invoke<string>("home_dir");
+  const name = `${label.replace(/[^\w.-]+/g, "-")}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+  await invoke("write_file", { path: `${home}/.paddock/removed/${name}`, text: JSON.stringify({ projectName: projectName(boards[0].cwd), boards }, null, 1) });
 }
 
 async function closeBoard(b: Board, confirmIt = true) {
   const running = b.nodes.filter((n) => live.get(n.id)?.running).length;
-  if (confirmIt && running && !(await ask(`Close "${wsName(b)}" and stop ${running} running console(s)?`, { kind: "warning" }))) return false;
+  if (confirmIt) {
+    if (!(await ask(`Close the workspace "${wsName(b)}"${b.nodes.length ? ` and its ${b.nodes.length} item(s)` : ""}${running ? `, stopping ${running} running console(s)` : ""}? A copy is kept in .paddock/removed.`, { kind: "warning" }))) return false;
+    try { await snapshotBoards([b], `${projectName(b.cwd)}-${wsName(b)}`); } catch (e) { await message(`Not closed: the safety copy failed. ${e}`, { kind: "error" }); return false; }
+  }
   [...b.nodes].forEach((n) => removeNode(b, n));
   worlds.get(b.id)!.remove();
   worlds.delete(b.id);
@@ -370,14 +384,62 @@ async function closeBoard(b: Board, confirmIt = true) {
   return true;
 }
 
-/** Close every workspace of a project (one confirmation for all running consoles). */
-async function closeProject(cwd: string) {
-  const boards = state.boards.filter((b) => b.cwd === cwd);
-  const running = boards.reduce((a, b) => a + b.nodes.filter((n) => live.get(n.id)?.running).length, 0);
-  if (running && !(await ask(`Close ${projectName(cwd)} and stop ${running} running console(s)?`, { kind: "warning" }))) return;
-  for (const b of boards) await closeBoard(b, false);
+const runningIn = (cwd: string) => state.boards.filter((b) => b.cwd === cwd).reduce((a, b) => a + b.nodes.filter((n) => live.get(n.id)?.running).length, 0);
+/** Archive hides a project from the lists. Nothing is deleted or stopped; Restore brings it back as it was. */
+async function archiveProject(cwd: string) {
+  const running = runningIn(cwd);
+  if (!(await ask(`Archive ${projectName(cwd)}? Its boards, chats and files are all kept and you can restore it any time.${running ? ` ${running} running console(s) keep running.` : ""}`, { title: "Archive project", kind: "info", okLabel: "Archive" }))) return false;
+  if (!(state.archived ??= []).includes(cwd)) state.archived.push(cwd);
   save();
-  goHome();
+  if (active()?.cwd === cwd) goHome(); else renderTabs();
+  renderSidebar();
+  return true;
+}
+function restoreProject(cwd: string) {
+  state.archived = (state.archived ?? []).filter((c) => c !== cwd);
+  save();
+  renderTabs();
+  renderSidebar();
+}
+/** Removing takes the project's exact name typed in, and writes a copy to ~/.paddock/removed before anything goes. */
+function removeProject(cwd: string) {
+  return new Promise<boolean>((done) => {
+    const d = $<HTMLDialogElement>("#removeDlg"), f = d.querySelector("form")!, typed = f.elements.namedItem("typed") as HTMLInputElement, go = $<HTMLButtonElement>("#removeGo"), name = projectName(cwd);
+    $("#removeWhat").textContent = `This takes ${name} out of Gideon: its boards, consoles (running ones are stopped) and chat. The folder ${cwd} stays on disk, and a copy of the boards goes to .paddock/removed so it can be brought back. Archive is the safer choice if you only want it out of the way.`;
+    typed.value = ""; go.disabled = true;
+    typed.oninput = () => (go.disabled = typed.value.trim() !== name);
+    d.onclose = async () => {
+      d.onclose = null;
+      if (d.returnValue !== "remove" || typed.value.trim() !== name) return done(false);
+      const boards = state.boards.filter((b) => b.cwd === cwd);
+      try { await snapshotBoards(boards, name); } catch (e) { await message(`Not removed: the safety copy failed. ${e}`, { kind: "error" }); return done(false); }
+      for (const b of boards) await closeBoard(b, false);
+      state.archived = (state.archived ?? []).filter((c) => c !== cwd);
+      save();
+      goHome();
+      done(true);
+    };
+    d.returnValue = "";
+    d.showModal();
+  });
+}
+const removedDir = async () => `${await invoke<string>("home_dir")}/.paddock/removed`;
+const listRemoved = async () => invoke<string[]>("list_files", { root: await removedDir(), ext: "json" }).catch(() => [] as string[]);
+/** Puts a copy from ~/.paddock/removed back. A board already present (same id) is left as it is. */
+async function restoreRemoved(file: string) {
+  const dir = await removedDir(), snap = JSON.parse(await invoke<string>("read_text", { path: `${dir}/${file}` })) as { projectName?: string; boards: Board[] };
+  const fresh = snap.boards.filter((b) => !state.boards.some((x) => x.id === b.id));
+  for (const b of fresh) { state.boards.push(b); mountBoard(b); }
+  if (snap.projectName && fresh[0]) (state.projectNames ??= {})[fresh[0].cwd] = snap.projectName;
+  save();
+  renderSidebar();
+  return fresh.length;
+}
+function renameProject(cwd: string, name: string) {
+  (state.projectNames ??= {})[cwd] = name.trim() || folderName(cwd);
+  save();
+  renderTabs();
+  renderSidebar();
 }
 
 function goHome() {
@@ -397,7 +459,7 @@ function renderHome() {
     const count = (s: Status) => cons.filter((n) => live.get(n.id)?.status === s).length;
     const card = document.createElement("div");
     card.className = "pcard";
-    card.innerHTML = `<b></b><small class="path"></small><div class="meta"></div><button class="x" title="Close project">×</button>`;
+    card.innerHTML = `<b></b><small class="path"></small><div class="meta"></div><button class="x" title="Archive project">×</button>`;
     const title = card.querySelector("b")!;
     title.textContent = projectName(cwd);
     title.title = "Double-click to rename";
@@ -413,13 +475,13 @@ function renderHome() {
     card.querySelector(".path")!.textContent = cwd;
     card.querySelector(".meta")!.textContent = `${boards.length} workspace${boards.length > 1 ? "s" : ""} · ${cons.length} console${cons.length === 1 ? "" : "s"}` +
       (count("working") ? ` · ${count("working")} working` : "") + (count("needs") ? ` · ${count("needs")} need you` : "");
-    card.onclick = (e) => ((e.target as HTMLElement).closest(".x") ? closeProject(cwd) : switchTo(boards[0].id));
+    card.onclick = (e) => ((e.target as HTMLElement).closest(".x") ? archiveProject(cwd) : gideon ? gideon.openProject(cwd) : switchTo(boards[0].id));
     return card;
   });
   $("#projects").replaceChildren(...list);
 }
 $("#homeBtn").onclick = goHome;
-$("#closeProject").onclick = () => { const b = active(); if (b) closeProject(b.cwd); };
+$("#closeProject").onclick = () => { const b = active(); if (b) archiveProject(b.cwd); };
 $<HTMLSelectElement>("#projectSel").onchange = (e) => {
   const sel = e.target as HTMLSelectElement, cwd = sel.value;
   if (cwd === "__new" || cwd === "__open") {
@@ -801,7 +863,21 @@ function showOverlay(b: Board, n: Node, msg: string) {
   L.el.querySelector(".body")!.append(o);
 }
 
-async function commandFor(n: Node, resume: boolean) {
+// Fills in the console's Claude app link once Remote Control has connected (about 20 s; gives up after 2 minutes).
+async function linkThread(n: Node, since: number) {
+  const dir = `${await invoke<string>("home_dir")}/.claude/sessions`;
+  for (let i = 0; i < 12; i++) {
+    await new Promise((r) => setTimeout(r, 10_000));
+    if (!live.get(n.id)?.running) return;
+    if (!n.sessionId) continue;
+    // Only the .json records: the same folder holds .key files.
+    const files = (await invoke<{ path: string; name: string }[]>("list_dir", { path: dir }).catch(() => [])).filter((f) => f.name.endsWith(".json"));
+    const url = threadUrl(await Promise.all(files.map((f) => invoke<string>("read_text", { path: f.path }).catch(() => ""))), n.sessionId, since);
+    if (url) { n.threadUrl = url; save(); return; }
+  }
+}
+
+async function commandFor(n: Node, resume: boolean, boardName = "") {
   const a = AGENTS.find((x) => x.id === n.agent);
   let cmd = (resume ? (n.agent === "claude" && n.sessionId && !n.resume?.includes("--resume") ? `claude --resume ${n.sessionId}` : n.resume) : n.command) ?? "";
   const win = navigator.userAgent.includes("Windows");
@@ -809,6 +885,8 @@ async function commandFor(n: Node, resume: boolean) {
   if (settings().autoApprove && a?.autoFlag) cmd += ` ${a.autoFlag}`;
   // Claude Code reports its own state through hooks, loaded from a per-console settings file.
   if (n.agent === "claude") {
+    // Not on free models: those sessions run through the local proxy, not the Claude account.
+    if (settings().claudeApp && !freeReason() && !n.env?.ANTHROPIC_BASE_URL) cmd = withRemoteControl(cmd, `Gideon ${boardName} ${n.title}`);
     const hooks = await invoke<string>("claude_hook_settings", { id: n.id });
     cmd += win ? ` --settings "${hooks}"` : ` --settings '${hooks}'`;
   }
@@ -830,8 +908,10 @@ async function startConsole(b: Board, n: Node, resume: boolean) {
   L.hooked = false;
   L.mark?.dispose(); L.mark = L.term.registerMarker(0);
   try {
-    await invoke("pty_spawn", { id: n.id, command: await commandFor(n, resume), cwd: n.cwd ?? b.root ?? b.cwd, env: n.env ?? {}, shell: n.data?.shell ?? settings().shell,
+    const command = await commandFor(n, resume, b.name), spawnedAt = Date.now();
+    await invoke("pty_spawn", { id: n.id, command, cwd: n.cwd ?? b.root ?? b.cwd, env: n.env ?? {}, shell: n.data?.shell ?? settings().shell,
       cols: L.term.cols, rows: L.term.rows });
+    if (command.includes(" --remote-control ")) linkThread(n, spawnedAt).catch(() => {});
     setStatus(n.id, "idle");
     logEvent(`${n.title} started${b.floor ? ` on ${b.floor.branch}` : ""}`, n.id);
     if (!document.activeElement?.matches("input, textarea, select, [contenteditable]")) L.term.focus();
@@ -900,6 +980,21 @@ listen<string>("pty-exit", ({ payload: id }) => markExited(id));
 function killConsole(id: string) {
   invoke("pty_kill", { id }).catch(() => {});
   markExited(id, "Stopped");
+}
+
+// Hands a session to the Claude desktop app. Two processes writing one transcript can fork it, so a running console stops first.
+async function moveToClaude(id: string) {
+  const card = nodeOf(id);
+  const n = card?.kind === "console" ? card : nodeOf(card?.data?.current?.masterId ?? card?.data?.run?.builderId ?? "");
+  const link = claudeAppLink(n?.sessionId);
+  if (!n || !link) return showText("Move to Claude app", "This card has no Claude session to move.");
+  if (live.get(n.id)?.running) {
+    if (!(await ask(`"${n.title}" is running in Gideon. A session should run in one place at a time.\n\nStop it here and continue in the Claude app?`, { kind: "warning", okLabel: "Stop and move" }))) return;
+    killConsole(n.id);
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  await invoke("run_cmd", { cwd: ".", program: "rundll32.exe", args: ["url.dll,FileProtocolHandler", link], stdin: null })
+    .catch((e) => showText("Move to Claude app", `Could not open the Claude app: ${e}`));
 }
 
 // The CLIs' own hooks: exact state (Claude Code), turn completion (Codex), and the session id for an exact resume.
@@ -1582,7 +1677,7 @@ const cmdOut = {
     el.textContent = m;
     el.classList.toggle("on", !!m);
     clearTimeout(this.timer);
-    if (m && m !== "…" && !/^(Listening|Planning|Transcribing|Downloading|Sorting)/.test(m)) this.timer = window.setTimeout(() => (this.textContent = ""), 9000);
+    if (m && m !== "…" && !/^(Listening|Planning|Transcribing|Downloading|Sorting)/.test(m)) this.timer = window.setTimeout(() => (this.textContent = ""), Math.max(9000, m.length * 70));
   },
 };
 function openCmd() {
@@ -1592,18 +1687,39 @@ function openCmd() {
 }
 /** "@Shell A run the tests" / "@team:api …" / "@all …" types the rest into those consoles; anything else is a command. */
 async function submitComposer(text: string, spoken = false) {
-  if (!text) return;
+  if (!text) return "";
   cmdOut.textContent = "…";
+  let answer: string;
   const m = text.match(/^@(\S+)/);
   if (m) {
     const titles = consoles().map((n) => n.title).sort((a, b) => b.length - a.length);
     const who = titles.find((t) => text.slice(1).toLowerCase().startsWith(t.toLowerCase())) ?? m[1];
     const rest = text.slice(1 + who.length).replace(/^[\s:,]+/, "");
-    cmdOut.textContent = rest ? await runCommand(`tell ${who}: ${rest}`, spoken) : `What should ${who} do?`;
+    answer = rest ? await runCommand(`tell ${who}: ${rest}`, spoken) : `What should ${who} do?`;
   } else {
-    cmdOut.textContent = await runCommand(text, spoken);
+    answer = await runCommand(text, spoken);
   }
+  cmdOut.textContent = answer;
   cmdIn.value = "";
+  if (spoken) gideon?.heard(text, answer);
+  return answer;
+}
+// Set while a message comes from a chat window: free-form text then gets the chat prompt and thread, not the one-line planner.
+let chatting: { from: string; text: string }[] | null = null;
+async function submitChat(text: string, history: { from: string; text: string }[]) {
+  chatting = history;
+  try { return await submitComposer(text); } catch (e) { cmdOut.textContent = ""; throw e; } finally { chatting = null; }
+}
+let chatModelUsed = "", chatNote = "";
+async function runChat(text: string, history: { from: string; text: string }[]) {
+  const b = active(), s = settings();
+  cmdOut.textContent = "Planning…";
+  // Titles and states only: what the consoles printed stays off the chat model, which may be a free outside endpoint.
+  const board = b ? { project: b.name, consoles: consoles(b).map((n) => ({ title: n.title, agent: n.agent ?? "custom", status: live.get(n.id)?.status ?? "stopped", team: n.team, role: n.role })) } : {};
+  const p = await chat(text, history, board, s, b?.cwd ?? await invoke<string>("home_dir"));
+  chatModelUsed = p.model; chatNote = p.note;
+  const done = b ? await executePlan(p) : "";
+  return [p.reply, done && `Done: ${done}.`].filter(Boolean).join("\n\n");
 }
 cmdIn.onkeydown = (e) => {
   if (e.key === "Enter") submitComposer(cmdIn.value.trim());
@@ -1706,6 +1822,7 @@ async function runCommand(text: string, spoken: boolean): Promise<string> {
     return consoles().map((n) => `${n.title}: ${live.get(n.id)?.status ?? "?"}`).join(" · ") || "No consoles.";
   }
   const s = settings();
+  if (chatting) return runChat(text, chatting);
   if (s.plannerEngine === "off" && !(spoken && s.voiceBrain)) {
     return "Try: spawn 2 claude · tell team api: run the tests · tell all: commit your work · next · status · resume all · stop codex · note … · tidy · kanban · git. (Turn on the planner in Settings for free-form commands.)";
   }
@@ -2988,7 +3105,7 @@ function nodeMenu(b: Board, n: Node, e: MouseEvent) {
     { label: L?.running ? "Restart" : "Start", icon: "repeat", run: async () => { if (L?.running) { invoke("pty_kill", { id: n.id }); await wait(400); } startConsole(b, n, false); } },
     { label: "Clear display", icon: "eraser", run: () => L?.term.clear() },
     { label: "Copy output", icon: "file-text", run: () => L && navigator.clipboard.writeText(termLines(L.term, 5000).join("\n").trimEnd()) },
-    { label: "Duplicate", icon: "columns-2", run: () => { snapshot(b); addNode({ ...n, id: undefined, sessionId: undefined, resume: n.agent === "claude" ? "claude --continue" : n.resume, title: n.title } as any, undefined, { x: n.x + 40, y: n.y + 40 }); } },
+    { label: "Duplicate", icon: "columns-2", run: () => { snapshot(b); addNode({ ...n, id: undefined, sessionId: undefined, threadUrl: undefined, resume: n.agent === "claude" ? "claude --continue" : n.resume, title: n.title } as any, undefined, { x: n.x + 40, y: n.y + 40 }); } },
     { label: "New terminal in the same folder", icon: "plus", run: () => { snapshot(b); addNode({ kind: "console", agent: "shell", title: "Shell", command: "", cwd: n.cwd, data: { shell: settings().shell } }, undefined, { x: n.x + n.w + 30, y: n.y }); } },
   );
   items.push("-", { label: "Close", icon: "x", danger: true, run: async () => {
@@ -3221,7 +3338,7 @@ async function saveTemplate(b: Board) {
   if (!name) return;
   const { x0, y0 } = bounds(ns);
   const ids = new Set(ns.map((n) => n.id));
-  (state.templates ??= []).push({ name, nodes: ns.map((n) => ({ ...JSON.parse(JSON.stringify(n)), x: n.x - x0, y: n.y - y0, sessionId: undefined,
+  (state.templates ??= []).push({ name, nodes: ns.map((n) => ({ ...JSON.parse(JSON.stringify(n)), x: n.x - x0, y: n.y - y0, sessionId: undefined, threadUrl: undefined,
       data: n.kind === "mission" ? undefined : n.data?.worker ? undefined : n.data })),
     links: (b.links ?? []).filter((l) => ids.has(l.from) && ids.has(l.to)) });
   save();
@@ -3452,10 +3569,14 @@ document.addEventListener("keydown", (e) => {
   if (state.ui?.sidebar !== false) toggleSidebar(true); // the project list is visible unless you closed it
   updatePorts();
   gideon = mountCommand({
-    state: () => state, settings, live: () => live, events: () => events, notifs: () => notifs,
+    state: () => state, settings, live: () => live, events: () => events, notifs: () => notifs, moveToClaude,
     agentName: (id) => AGENTS.find((a) => a.id === id)?.name ?? id ?? "Unknown",
     detectAgents, status: () => $("#cmdOut").textContent ?? "", toggleVoice: () => { ensureBoard(); toggleVoice("board"); },
-    submit: async (text) => { ensureBoard(); await submitComposer(text); return $("#cmdOut").textContent ?? ""; },
+    submit: async (text) => { ensureBoard(); return submitComposer(text); },
+    chat: async (text, history) => { ensureBoard(); chatModelUsed = chatNote = ""; return { text: await submitChat(text, history), model: chatModelUsed, note: chatNote }; },
+    archive: archiveProject, restore: restoreProject, remove: removeProject, rename: renameProject, listRemoved, restoreRemoved, newProject: () => newProjectDialog(), openFolder: openProject,
+    newWorkspace: (cwd) => { newWorkspace(cwd); }, closeWorkspace: async (id) => { const b = state.boards.find((x) => x.id === id); if (b && await closeBoard(b)) gideon?.show(); },
+    openBoard: (id) => switchTo(id),
     showText: (t, x) => showText(t, x), openSettings: () => $<HTMLButtonElement>("#settingsBtn").click(), goBoards: () => { goHome(); }, switchBoard: (id) => { switchTo(id); gideon?.show(); }, goTo, save,
   });
   $("#gideonBtn").onclick = () => gideon?.show();

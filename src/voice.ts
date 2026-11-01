@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Settings } from "./types";
 import { runCli } from "./studios";
-import { announce, askTier } from "./router";
+import { announce, askChat, askTier } from "./router";
 import { looksLikeCommand, chatPrompt, chatReply } from "./voicechat";
 
 // ---------- on-device speech to text ----------
@@ -154,6 +154,22 @@ async function askLocal(model: string, prompt: string) {
     body: JSON.stringify({ model, stream: false, think: false, format: "json", options: { temperature: 0.3, num_ctx: 4096, num_predict: 160 }, messages: [{ role: "user", content: prompt }] }),
   });
   return String(JSON.parse(res).message?.content ?? "");
+}
+
+/** One message of the typed chat: same actions as the board planner, but it remembers the thread and answers in full. */
+export async function chat(command: string, history: { from: string; text: string }[], snapshot: object, s: Settings, cwd: string): Promise<Plan & { model: string; note: string }> {
+  const recent = history.length ? `Conversation so far (oldest first): ${JSON.stringify(history.slice(-20).map((m) => ({ [m.from]: m.text.slice(0, 2000) })))}\n` : "";
+  const prompt = `You are Gideon, a helpful assistant inside a desktop app that runs a board of coding-agent terminals. The user is typing to you in a chat window, as they would with Claude or ChatGPT.
+${recent}Board snapshot: ${JSON.stringify(snapshot)}
+User wrote: ${JSON.stringify(command)}
+Allowed actions (JSON objects):
+${ACTIONS}
+Rules: answer the way a good chat assistant does: as long as the question needs, Markdown welcome, in the user's language. Only include actions when the user clearly asks for something on the board, using console titles exactly as in the snapshot. Never claim you did something that no action does.
+Respond with only this JSON and nothing else: {"reply": "...", "actions": [...]}`;
+  // No settings, tools or saved session: measured 2026-11-01 at about 3 thousand tokens a call instead of 34 thousand.
+  const r = await askChat(s, prompt, (m, p) => runCli(cwd, `claude -p --model ${m} --setting-sources "" --tools "" --no-session-persistence`, p));
+  // A model that forgot the JSON still wrote an answer: show it rather than an error.
+  return { ...(parse(r.text) ?? { reply: r.text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim(), actions: [] }), model: r.model, note: r.note };
 }
 
 export async function plan(command: string, snapshot: object, s: Settings, cwd: string, spoken = false): Promise<Plan> {

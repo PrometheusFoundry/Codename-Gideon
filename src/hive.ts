@@ -1,5 +1,5 @@
 import { shortModel, type Card, type ExecState } from "./agile.ts";
-import { PERSONAS, personaFor } from "./personas.ts";
+import { PERSONAS, personaFor, personaModel } from "./personas.ts";
 
 // Workflow page model: a honeycomb of agents per project, and an auto-generated node flow (Langflow style).
 // Pure functions over Agile cards so the page shows exactly what the Agile board knows, nothing invented.
@@ -35,8 +35,8 @@ export const hiveCards = (cards: Card[], now: number) => cards.filter((c) => c.e
 export function deriveHives(cards: Card[], projects: string[], roster: Record<string, { model: string }>, now: number): Hive[] {
   const live = hiveCards(cards, now), names = [...new Set([...projects, ...live.map((c) => c.project)].filter(Boolean))];
   const hives = names.map((project) => {
-    // Every project seats the same twelve personas, GIDEON in the centre, so each agent keeps its place across hives.
-    const order: Cell[] = PERSONAS.map((p, i) => ({ key: p.id, name: p.name, title: p.title, role: i ? "seat" : "hub", model: i ? (p.roster ? roster[p.roster]?.model ?? "" : "") : "claude-opus-5-5", state: "idle", task: "", jobs: 0, at: 0, q: 0, r: 0 }));
+    // Every project seats the same eighteen personas, GIDEON in the centre, so each agent keeps its place across hives.
+    const order: Cell[] = PERSONAS.map((p, i) => ({ key: p.id, name: p.name, title: p.title, role: i ? "seat" : "hub", model: personaModel(p, roster), state: "idle", task: "", jobs: 0, at: 0, q: 0, r: 0 }));
     const by = new Map(order.map((c) => [c.key, c])), seat = (name: string) => by.get(personaFor(name).id)!;
     const put = (c: Cell, state: CellState, task: string, model: string, card: Card, at: number) => {
       if (state !== "idle") c.jobs++;
@@ -56,15 +56,16 @@ export function deriveHives(cards: Card[], projects: string[], roster: Record<st
     // The hub mirrors its busiest agent when GIDEON itself is idle (Claude threads, consoles, pipelines run without a Mission).
     const top = rest.filter((c) => isLive(c.state)).sort((a, b) => RANK[b.state] - RANK[a.state])[0];
     if (top && RANK[top.state] > RANK[hub.state]) hub.state = top.state;
-    return { project, cells: order, active: rest.filter((c) => isLive(c.state)).length, waiting: rest.filter((c) => c.state === "waiting").length || (hub.state === "waiting" ? 1 : 0) };
+    return { project, cells: order, active: rest.filter((c) => isLive(c.state)).length || (isLive(hub.state) ? 1 : 0), waiting: rest.filter((c) => c.state === "waiting").length || (hub.state === "waiting" ? 1 : 0) };
   });
   return hives.sort((a, b) => b.waiting - a.waiting || b.active - a.active || a.project.localeCompare(b.project));
 }
 
-export const NODE_W = 168, NODE_H = 58;
-const GAP_X = 64, GAP_Y = 18, PAD = 16;
+export const NODE_W = 148, NODE_H = 58;
+const GAP_X = 32, GAP_Y = 18, PAD = 16;
 
-/** Auto-built flow for one project: tasks → GIDEON → agents → verify → outcome. Rebuilt on every refresh from live state. */
+/** Auto-built flow for one project, in the Master Orchestration v2.0 request-to-task order (Part 6): task → GIDEON → TRANSCRIBER → SAFO → DISPATCH
+ * → specialists → verify → SCRIBE → outcome. Rebuilt on every refresh from live state; a step that has not run stays idle, nothing is invented. */
 export function deriveFlow(h: Hive, cards: Card[], now: number): Flow {
   const live = hiveCards(cards, now).filter((c) => c.project === h.project);
   const hub = h.cells.find((c) => c.role === "hub")!, nodes: FlowNode[] = [];
@@ -73,24 +74,29 @@ export function deriveFlow(h: Hive, cards: Card[], now: number): Flow {
   if (tasks.length) tasks.forEach((c, i) => add({ id: "t" + i, layer: 0, kind: "task", label: c.title, sub: c.source === "Claude" ? "Claude thread" : c.source, state: EXEC[c.exec!.state], cardId: c.id }));
   else add({ id: "t0", layer: 0, kind: "task", label: "No active task", sub: "Run one from Overview", state: "idle" });
   add({ id: "router", layer: 1, kind: "router", label: "GIDEON", sub: `Orchestrator · ${shortModel(hub.model)}`, state: hub.state, cardId: hub.cardId, who: "gideon" });
-  const verifyKeys = new Set(["sentinel", "critic", "aegis"]);
-  const workers = h.cells.filter((c) => c.role !== "hub" && !verifyKeys.has(c.key));
+  const step = (key: string, layer: number, what: string) => { const c = h.cells.find((x) => x.key === key)!; add({ id: key, layer, kind: "agent", label: c.name, sub: c.task || what, state: c.state, cardId: c.cardId, who: key }); };
+  step("transcriber", 2, "Structures requirements"); step("safo", 3, "Registers the task"); step("dispatch", 4, "Picks agent and model");
+  const verifyKeys = new Set(["sentinel", "critic", "aegis"]), stepKeys = new Set(["transcriber", "safo", "dispatch", "scribe"]);
+  const workers = h.cells.filter((c) => c.role !== "hub" && !verifyKeys.has(c.key) && !stepKeys.has(c.key));
   const busy = workers.filter((c) => c.state !== "idle").sort((a, b) => RANK[b.state] - RANK[a.state] || b.at - a.at).slice(0, 6);
   for (const c of busy.length ? busy : workers.filter((c) => ["atlas", "forge", "oracle"].includes(c.key)))
-    add({ id: "a:" + c.key, layer: 2, kind: "agent", label: c.name, sub: `${c.task ? c.task : c.title}${c.model ? " · " + shortModel(c.model) : ""}`, state: c.state, cardId: c.cardId, who: c.key });
+    add({ id: "a:" + c.key, layer: 5, kind: "agent", label: c.name, sub: `${c.task ? c.task : c.title}${c.model ? " · " + shortModel(c.model) : ""}`, state: c.state, cardId: c.cardId, who: c.key });
   const checks = h.cells.filter((c) => verifyKeys.has(c.key)), ck = checks.filter((c) => c.state !== "idle").sort((a, b) => RANK[b.state] - RANK[a.state]);
   const vs: CellState = ck[0]?.state ?? "idle";
-  add({ id: "verify", layer: 3, kind: "verify", label: "Verify", sub: (ck.length ? ck : checks).map((c) => c.name).join(" · "), state: vs, cardId: ck[0]?.cardId, who: (ck[0] ?? checks.find((c) => c.key === "critic"))?.key });
+  add({ id: "verify", layer: 6, kind: "verify", label: "Verify", sub: (ck.length ? ck : checks).map((c) => c.name).join(" · "), state: vs, cardId: ck[0]?.cardId, who: (ck[0] ?? checks.find((c) => c.key === "critic"))?.key });
   const anyWait = live.some((c) => c.exec!.state === "waiting"), anyFail = live.some((c) => c.fail), anyDone = live.some((c) => c.col === "done");
   const os: CellState = anyWait ? "waiting" : anyFail ? "failed" : anyDone ? "done" : "idle";
-  add({ id: "out", layer: 4, kind: "outcome", label: anyWait ? "Needs you" : anyFail ? "Failed" : anyDone ? "Delivered" : "Outcome", sub: anyDone ? `${live.filter((c) => c.col === "done").length} finished in 2 h` : "Nothing delivered yet", state: os });
+  step("scribe", 7, "Writes back to Obsidian");
+  add({ id: "out", layer: 8, kind: "outcome", label: anyWait ? "Needs you" : anyFail ? "Failed" : anyDone ? "Delivered" : "Outcome", sub: anyDone ? `${live.filter((c) => c.col === "done").length} finished in 2 h` : "Nothing delivered yet", state: os });
 
-  const layers = [0, 1, 2, 3, 4].map((l) => nodes.filter((n) => n.layer === l)), tallest = Math.max(...layers.map((l) => l.length));
+  const layers = Array.from({ length: 9 }, (_, l) => nodes.filter((n) => n.layer === l)), tallest = Math.max(...layers.map((l) => l.length));
   const height = PAD * 2 + tallest * NODE_H + (tallest - 1) * GAP_Y;
   layers.forEach((l, li) => { const h0 = l.length * NODE_H + (l.length - 1) * GAP_Y; l.forEach((n, i) => { n.x = PAD + li * (NODE_W + GAP_X); n.y = (height - h0) / 2 + i * (NODE_H + GAP_Y); }); });
   const edges: Flow["edges"] = [];
-  for (let l = 0; l < 4; l++) for (const a of layers[l]) for (const b of layers[l + 1]) edges.push({ from: a.id, to: b.id, live: isLive(a.state) && b.state !== "idle" });
-  return { nodes, edges, width: PAD * 2 + 5 * NODE_W + 4 * GAP_X, height };
+  // GIDEON often delegates straight to a specialist, so the path lights through idle steps; only each node's own state says what really ran.
+  const reach = Math.max(-1, ...nodes.filter((n) => isLive(n.state)).map((n) => n.layer));
+  for (let l = 0; l < layers.length - 1; l++) for (const a of layers[l]) for (const b of layers[l + 1]) edges.push({ from: a.id, to: b.id, live: l < reach });
+  return { nodes, edges, width: PAD * 2 + layers.length * NODE_W + (layers.length - 1) * GAP_X, height };
 }
 
 /** The flow as a Langflow JSON file (notes laid out like the graph). It imports as a visual map; it is not a runnable Langflow pipeline. */

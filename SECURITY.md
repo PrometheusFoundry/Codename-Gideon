@@ -74,3 +74,7 @@ Never paste keys into prompts, chat, files, commit messages or logs. If a key wa
 ## Reporting
 
 A check that did not run is reported as NOT RUN, never as passed. The claims in this file describe the code. No automated security tests exist. The only security check is the secret scan in `npm run check`. See `TESTING.md` for what the tests cover.
+
+## Remote Control (0.9.25)
+
+With Agents > Show in the Claude app on (the default), Claude consoles join Remote Control, so anyone signed in to the Claude account can read and drive them from claude.ai/code or the phone, with that console's permission mode. Turn the setting off to keep consoles local. It does not apply on free models.

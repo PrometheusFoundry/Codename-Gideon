@@ -34,7 +34,17 @@
 4. Run `npm run check`.
 5. Done: the 0.9.25-0.9.29 work is committed locally on main (Mubeen asked 2026-11-01); not pushed.
 
-## Latest: source folder renamed, Qwen and Langflow retested (2026-11-01, 0.9.29)
+## Latest: usability review, Chat hands work to GIDEON (2026-11-01, installed as 0.9.30, not committed)
+
+- Why: Mubeen's "lets continue on this project - waypoint" in Project Chat got a reply saying GIDEON was being restarted, and nothing happened. The chat model has no tools, and `tell` silently dropped messages to a stopped console.
+- Added: chat action `gideon` and a "Give to GIDEON" button, both through `give()` in `src/mission.ts`; the `pGideon` row on a project's Overview and Chat tabs (`missionView` in `src/liveness.ts`) with Start, Continue from handoff, Open console, Trust this folder; GIDEON's report posted to the project chat (flagged `report`, kept off the chat model).
+- Clock: starts at the first task, not when the console opens (`sessionUnused`), waits at the trust prompt (`trustWait`), and after work started nothing moves it. Replacing a session now kills the old console. The global top-bar clock says "No session started" once over with nothing live, instead of "Session time is up".
+- Checked in the installed app over the debug port on pipe-test: Give to GIDEON through a capped session's dialog, to a real answer; Send with the real phrase "lets continue on this project" reached GIDEON, which did real work and whose report reached the chat (branch `add-clamp-slugify` commit 4c37bbd in pipe-test is that test's output). `npx tsc --noEmit` 0, `npm test` 140/140. pipe-test is archived again. Backups: `~/.paddock/appdata-20261101-pre0930`, `-pre0930b`, `-pre0930c`.
+- NOT RUN: Trust this folder on a real first-run prompt, Continue from handoff (same `give()` path), Open console, Start GIDEON, chat action on free models, a real 4-hour cap.
+- Not fixed: a project's folder can't be changed in the app; saved sub-agent cards can show "Running" after a restart ("Run npm test" on the Agile list); a chat question the model can answer from Claude's git snapshot stays in chat rather than going to GIDEON; a task given from the global Overview chat reports to the project chat.
+- Installing from a session: see `~/.paddock/thread-diag/install0930.cmd` (scheduled task: close, back up, `/S /UPDATE`, relaunch with debug port 9333). Commit limit is 42.8 GB (RAM 31.7 + fixed 11 GB page file), so free RAM says nothing about whether a build fits.
+
+## Earlier: source folder renamed, Qwen and Langflow retested (2026-11-01, 0.9.29)
 
 - The source moved from `C:\Users\m.ahmed\paddock` to `C:\Users\m.ahmed\gideon` with `~/.paddock/rename-to-gideon.ps1`. The first two runs stopped at the rename because three Claude sessions had their working directory there. Backup: `~/.paddock/appdata-20261031-232857-prerename`. The old `~/.claude/projects/C--Users-m-ahmed-paddock` copy is still there.
 - Run the script outside the Claude package (own PowerShell or a scheduled task), or it patches the redirected `boards.json`. Gideon launched from a scheduled task reads the real one.

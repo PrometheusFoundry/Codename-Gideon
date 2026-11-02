@@ -1006,6 +1006,7 @@ listen<{ id: string; event: string; body: string }>("agent-hook", ({ payload: { 
   try { parsed = JSON.parse(body); } catch { /* not JSON */ }
   hookListeners.forEach((f) => f(id, event, parsed));
   if (event === "sub-start" || event === "sub-stop") return;
+  if (event === "start" && !L.hooked && L.status === "working") setStatus(id, "idle"); // that "working" was only startup output: a task sent now must not look picked up
   if (event === "start" || event === "working") L.hooked = true;
   if (event === "end") L.hooked = false; // claude quit; the shell it ran in may still be up
   if (event === "start") {
@@ -2472,6 +2473,7 @@ async function api(cmd: string, args: string[], callerId: string) {
     }
     case "notify":
       notify(caller?.id, flags.title || caller?.title || "Gideon", pos.join(" "));
+      if (caller) gideon?.report(boardOf(caller.id).cwd, `**${flags.title || caller.title}:** ${pos.join(" ")}`);
       return "Notified.";
     case "llm": {
       const [tier, ...rest] = pos, prompt = rest.join(" ").trim();
@@ -2801,7 +2803,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     kill: killConsole,
     onHook: (cb) => { hookListeners.add(cb); return () => { hookListeners.delete(cb); }; },
     onTurnDone: (cb) => { turnListeners.add(cb); return () => { turnListeners.delete(cb); }; },
-    notify,
+    notify: (id, title, body, alert) => { notify(id, title, body, alert); if (title !== "Mission done") gideon?.report(b.cwd, body); }, // "Mission done" has its own full report
     focus: goTo,
     edges: () => queueMap(),
     appDir: (sub) => invoke<string>("app_dir", { sub }),

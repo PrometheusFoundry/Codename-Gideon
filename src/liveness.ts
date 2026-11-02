@@ -42,3 +42,6 @@ export function answerBefore(lines: string[], at: number) {
   while (i >= 0 && lines[i].trim()) out.unshift(lines[i--].trim());
   return out.join(" ");
 }
+
+/** Output before the first hook marks a console "working" too, and a trust prompt is such output: only a hooked console can be doing work. */
+export const countsAsWork = (busy: boolean, hooked: boolean) => busy && hooked;

@@ -1171,3 +1171,6 @@ button.gdAgentRow:hover, button.gdExec:hover { background: var(--panel-3); }
 .gdPEdit { flex: 1; min-height: 0; }
 .gdPEdit textarea { flex: 1; width: 100%; min-height: 300px; margin-top: 8px; resize: none; font: 13px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
 .gdMsgNote { color: var(--needs) !important; font-size: 11px; }
+.gdGideon { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gdGideon .gdPill { white-space: normal; }
+.gdGideonCard { padding-top: 10px; flex: none; }

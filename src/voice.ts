@@ -140,7 +140,8 @@ const ACTIONS = `{"type":"spawn","agent":"claude|codex|gemini|opencode|aider|cop
 {"type":"handoff","from":"<console title>","to":"<console title>","note":""}
 {"type":"team","to":"<console title>","team":"<name>","role":"<role or empty>"}
 {"type":"resume_all"}
-{"type":"layout"}`;
+{"type":"layout"}
+{"type":"gideon","task":"<the work, in the user's words>"}`;
 
 // Short memory of the spoken conversation, so you can talk to Gideon back and forth. Kept in this window only.
 const talk: { you: string; gideon: string }[] = [];
@@ -164,7 +165,7 @@ ${recent}Board snapshot: ${JSON.stringify(snapshot)}
 User wrote: ${JSON.stringify(command)}
 Allowed actions (JSON objects):
 ${ACTIONS}
-Rules: answer the way a good chat assistant does: as long as the question needs, Markdown welcome, in the user's language. Only include actions when the user clearly asks for something on the board, using console titles exactly as in the snapshot. Never claim you did something that no action does.
+Rules: answer the way a good chat assistant does: as long as the question needs, Markdown welcome, in the user's language. Only include actions when the user clearly asks for something on the board, using console titles exactly as in the snapshot. Never claim you did something that no action does. You have no tools and cannot see the project's files. For anything that needs reading or changing the project (continue the work, fix, build, test, what state is it in), use the gideon action and say you are handing it to GIDEON; never use tell for that. GIDEON is the orchestrator that does the work.
 Respond with only this JSON and nothing else: {"reply": "...", "actions": [...]}`;
   // No user settings, tools or saved session: about 3 thousand tokens a call instead of 34 thousand (measured 2026-11-01). No quoted "" here: run_cmd escapes quotes and cmd.exe then passes them on literally.
   const r = await askChat(s, prompt, (m, p) => runCli(cwd, `claude -p --model ${m} --setting-sources=local --tools= --no-session-persistence`, p));

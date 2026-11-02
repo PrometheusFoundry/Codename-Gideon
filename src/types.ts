@@ -88,7 +88,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export interface AgileCard { id: string; title: string; notes: string; project: string /* board id or "" */; assignee: string /* tier, agent or "auto" */;
   priority: "P1" | "P2" | "P3"; status: "backlog" | "sent" | "done"; createdAt: number; sentAt?: number; missionNode?: string }
-export interface ChatMsg { from: "you" | "gideon"; text: string; at: number; error?: boolean; model?: string; note?: string }
+export interface ChatMsg { from: "you" | "gideon"; text: string; at: number; error?: boolean; model?: string; note?: string; report?: boolean /* console output: never sent to the chat model */ }
 export interface Saved { version: 1; active: string; boards: Board[]; profiles?: Profile[]; presets?: Preset[];
   settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; activity?: boolean; inspector?: boolean; sessionStart?: number; neuralProject?: string; chats?: Record<string, ChatMsg[]> /* by project folder; "" is the Overview chat */; chatFull?: boolean; langflow?: Record<string, { projectId: string; flowId: string; hash: string }> /* by project folder */ };
   templates?: { name: string; nodes: Node[]; links: Link[] }[]; automations?: any[];

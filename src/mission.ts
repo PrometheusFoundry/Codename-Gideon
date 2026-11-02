@@ -4,7 +4,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { type Node, el } from "./types";
 import { checkDispatch } from "./outcomes";
 import { appendOutcome } from "./outlog";
-import { orphanCheck } from "./liveness";
+import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore } from "./liveness";
 import { claudeDown } from "./router";
 import { isAsking } from "./stall";
 
@@ -125,7 +125,7 @@ interface Mission {
   status: "starting" | "running" | "needs-you" | "done" | "stopped" | "ready"; summary?: string; masterId?: string; subs: SubCard[];
   chat?: boolean /* a standing orchestrator console: tasks are messages to it; it goes back to "ready" after each */;
   base?: { fresh: number; byFamily: Record<string, number> } /* token totals when the current task was sent */;
-  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; sentAt?: number; acked?: boolean; sends?: number; checkedAt?: number;
+  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; acked?: boolean; sends?: number; checkedAt?: number;
   clock?: number /* session-clock steps already taken: 1 assess (3h), 2 handoff (3h15), 3 handoff-missed told (3h30), 4 stopped (3h45) */;
   sessionAt?: number /* wall-clock start of this orchestrator session (startedAt moves with each task) */;
   capped?: boolean /* the 4-hour limit was reached: nothing more goes into this console until the user confirms a new session */;
@@ -170,7 +170,12 @@ export interface MissionHost {
   failover(why: string): Promise<boolean>; // Claude is unavailable: move to free models, unless the user turned that off
   setFree(on: boolean): Promise<void>;     // the user's switch: free models only, or back to Claude
   routes(): string;           // which free model serves which tier, for the orchestrator
+  report(text: string): void; // what became of a task: tell the project's chat
 }
+export interface MissionControl { view(): ReturnType<typeof missionView>; masterId(): string | undefined; give(task: string): Promise<string>; start(): void; carryOn(): Promise<string>; trust(): void }
+const controls = new Map<string, MissionControl>();
+export const missionControl = (nodeId: string) => controls.get(nodeId);
+const CONTINUE_TASK = "Continue the work in this repository. First read HANDOFF.md, or the newest handoff under docs/, if one exists, and git status and log. Then carry on with the next step it lists. If nothing is listed, say what you found and ask me one short question.";
 
 /** The report text after a marker line, up to where Claude Code's own UI (spinner, tips, input box) starts. */
 export function reportAfter(lines: string[], at: number) {
@@ -255,6 +260,51 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     host.edges();
   }
 
+  const noWork = (c: Mission) => !c.sends && !totals(c.tokens ?? []).fresh;
+
+  /** Replace the current session after the user confirms (a finished non-chat mission needs no question). False = cancelled. */
+  async function newSession(): Promise<boolean> {
+    const c = m();
+    if (c && (c.chat || c.status === "stopped")) {
+      if (!(await ask(`${c.capped ? CAPPED_MSG + ".\n\n" : ""}Start a new orchestrator session? The current one (${Math.round((Date.now() - (c.sessionAt ?? c.startedAt)) / 60000)} min) is closed and the 4-hour clock starts again.`, { title: "New session", kind: "warning", okLabel: "Start new session" }))) return false;
+      if (c.masterId && host.running(c.masterId)) host.kill(c.masterId); // two orchestrators must not work one repository, and a stopped one has no clock
+      d.history.unshift({ task: c.task || "(chat)", at: c.sessionAt ?? c.startedAt, minutes: Math.round((Date.now() - (c.sessionAt ?? c.startedAt)) / 600) / 100, fresh: 0, cached: 0, byModel: {}, subs: c.subs.length,
+        outcome: `Session ${c.id} replaced by a new session at ${new Date().toISOString()} (confirmed by the user${c.capped ? ", after the session limit" : ""})` });
+      d.history.splice(12);
+    }
+    d.current = undefined; resumes = 0; host.save(); render(); host.edges();
+    return true;
+  }
+
+  /** Start a standing chat session unless the tick (or another caller) is already starting one. */
+  async function startOnce() { if (m() || starting) return; starting = true; try { await start(true); } catch (e) { host.notify(undefined, "Mission", `GIDEON could not start: ${String(e).slice(0, 200)}`, true); } finally { starting = false; } }
+
+  /** The only way the Chat hands work to GIDEON. */
+  async function give(task: string): Promise<string> {
+    if (!task.trim()) return "There was no task to give GIDEON.";
+    resumes = 0;
+    let c = m();
+    if (c && (c.capped || pastLimit(Date.now(), c.sessionAt ?? c.startedAt) || c.status === "stopped" || c.status === "done")) { if (!(await newSession())) return "Cancelled: GIDEON was not restarted."; }
+    if (!m()) await startOnce();
+    c = m();
+    if (!c) return starting ? "GIDEON is still starting. Try again in a moment." : "GIDEON could not start.";
+    if (c.status === "needs-you") return "GIDEON is waiting for you in its console. Answer it there first.";
+    if (c.status !== "ready") {
+      const id = c.masterId ?? "";
+      if (c.status === "running" && !c.pending && id && host.running(id) && !isAsking(host.read(id, 40).join("\n"))) { await host.send(id, task); return "Sent to GIDEON, which is already working. Its answer to this one shows in its console."; }
+      return "GIDEON is still starting a task. Try again in a moment.";
+    }
+    d.task = task; sendTask();
+    return "GIDEON has the task.";
+  }
+
+  controls.set(n.id, {
+    view: () => missionView({ has: !!m(), status: m()?.status, capped: m()?.capped, trustWaiting, running: !!m()?.masterId && host.running(m()!.masterId!), task: m()?.task }),
+    masterId: () => m()?.masterId, give, carryOn: () => give(CONTINUE_TASK),
+    start: () => void startOnce(),
+    trust: () => { d.trust = true; if (trustWaiting && m()) m()!.trusted = false; host.save(); },
+  });
+
   function sendTask() {
     const c = m(), task = d.task.trim();
     if (c && (c.capped || pastLimit(Date.now(), c.sessionAt ?? c.startedAt))) { if (!c.capped) capSession(c, c.masterId ?? ""); c.summary = CAPPED_MSG; host.save(); render(); return; }
@@ -270,9 +320,10 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
   window.addEventListener("gideon:free-mode", onEngine);
 
   // ----- deliver the task once the orchestrator is up; keep the token meter fresh; pick up late reports -----
-  let lastTokens = 0, starting = false, resumes = 0, unhookedSince: number | undefined, startFails = 0, nextStart = 0;
+  let trustWaiting = false, lastTokens = 0, starting = false, resumes = 0, unhookedSince: number | undefined, startFails = 0, nextStart = 0;
   const tick = setInterval(() => {
-    if (!root.isConnected) return clearInterval(tick);
+    if (!root.isConnected) { controls.delete(n.id); return clearInterval(tick); }
+    trustWaiting = false;
     // A standing orchestrator chat: start one when the project is on screen, resume it after a relaunch.
     if (!m() && host.shown() && !starting && startFails < 5 && Date.now() >= nextStart) {
       starting = true;
@@ -292,10 +343,19 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       trustPrompt: !!id && /Yes, I trust this folder/.test(host.read(id, 30).join("\n")) });
     unhookedSince = o.since;
     if (o.stale) {
+      if (c.pending) host.report(`**GIDEON did not get this task:** ${c.pending}\n\nIts console was not running. Use Continue from handoff.`);
       Object.assign(c, { status: "stopped", endedAt: Date.now(), pending: undefined, summary: "The orchestrator is not running; use Restart orchestrator." });
       unhookedSince = undefined; host.save(); render(); host.edges(); return;
     }
     if (!id) return;
+    if (c.status !== "stopped" && !c.capped) {
+      if (host.busy(id)) c.sends ||= 1; // work typed straight into the console counts as work
+      // The prompt only comes before any work. Later the same words on screen are output (a grep of this very code), not a question.
+      const tw = trustWait({ screen: host.read(id, 30).join("\n"), running: host.running(id), autoTrust: d.trust, worked: !noWork(c), notified: c.trustNotified });
+      trustWaiting = tw.waiting;
+      if (tw.waiting || sessionUnused({ chat: c.chat, status: c.status, sends: c.sends, fresh: totals(c.tokens ?? []).fresh })) c.sessionAt = Date.now(); // the clock waits for the user, and for the first task
+      if (tw.notify) { c.trustNotified = true; host.notify(id, "Mission", "GIDEON is waiting: answer the folder trust question in its console", true); host.save(); }
+    }
     if (c.status !== "stopped" && !c.capped) sessionClock(c, id); // wall clock: runs in every active status, the stop never waits for a quiet console
     if (c.capped) return;
     if (!host.freeReason() && host.running(id) && !relaunching) { // Claude stopped answering: carry on with the free models
@@ -309,12 +369,12 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       return;
     }
     if (c.chat && host.shown() && host.exists(id) && !host.running(id) && resumes < 3) { resumes++; unhookedSince = undefined; host.resume(id, !(c.tokens ?? []).length); return; } // no transcript yet: start fresh on the same session id
-    if (c.chat && !c.pending && d.trust && !c.trusted && /Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) {
+    if (c.chat && !c.pending && d.trust && !c.trusted && noWork(c) && !isAsking(host.read(id, 40).join("\n")) && /Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) {
       c.trusted = true; host.keys(id, "\x1b[B"); setTimeout(() => host.keys(id, "\r"), 300); return;
     }
     if (c.pending && c.status === "starting") {
-      if (/Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) {
-        if (d.trust && !c.trusted) {
+      if (noWork(c) && /Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) {
+        if (d.trust && !c.trusted && !isAsking(host.read(id, 40).join("\n"))) {
           c.trusted = true;
           c.trustedAt = Date.now();
           host.keys(id, "\x1b[B");
@@ -353,6 +413,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     const c = m(), id = c?.masterId;
     if (!c || !id || relaunching) return;
     relaunching = true;
+    if (c.status === "ready") c.task = ""; // nothing in hand: the check-in below is not that old task's report
     const free = !!host.freeReason(), wasFree = onFree;
     onFree = free;
     host.notify(id, free ? "GIDEON moved to free models" : "GIDEON moved back to Claude", free ? `${why}. Now on: ${host.routes()}` : "This session continues on Claude.", true);
@@ -497,6 +558,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     c.summary = onFree ? `A free model's report, not checked by Claude: ${summary}` : summary; // qwen3.5:0.8b reported done with the test still failing (2026-10-31)
     c.status = c.chat ? "ready" : "done";
     c.endedAt = Date.now();
+    if (c.task) host.report(`**GIDEON finished:** ${c.task}\n\n${c.summary || answerBefore(lines, at)}`);
     updateTokens().then(() => {
       const t = totals(c.tokens ?? []), base = c.base ?? { fresh: 0, byFamily: {} };
       const byModel = Object.fromEntries(Object.entries(t.byFamily).map(([k, v]) => [k, v - (base.byFamily[k] ?? 0)]));
@@ -627,15 +689,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       if (!(await ask("Stop this mission? The orchestrator console stays open.", { kind: "warning" }))) return;
       c.status = "stopped"; c.endedAt = Date.now(); host.save(); render(); host.edges();
     });
-    else b(c.capped ? "New session (confirm)" : c.chat || c.status === "stopped" ? "Restart orchestrator" : "New mission", async () => {
-      if (c.chat || c.status === "stopped") {
-        if (!(await ask(`${c.capped ? CAPPED_MSG + ".\n\n" : ""}Start a new orchestrator session? The current one (${Math.round((Date.now() - (c.sessionAt ?? c.startedAt)) / 60000)} min) is left behind and the 4-hour clock starts again.`, { title: "New session", kind: "warning", okLabel: "Start new session" }))) return;
-        d.history.unshift({ task: c.task || "(chat)", at: c.sessionAt ?? c.startedAt, minutes: Math.round((Date.now() - (c.sessionAt ?? c.startedAt)) / 600) / 100, fresh: 0, cached: 0, byModel: {}, subs: c.subs.length,
-          outcome: `Session ${c.id} replaced by a new session at ${new Date().toISOString()} (confirmed by the user${c.capped ? ", after the session limit" : ""})` });
-        d.history.splice(12);
-      }
-      d.current = undefined; resumes = 0; host.save(); render(); host.edges();
-    }, "primary");
+    else b(c.capped ? "New session (confirm)" : c.chat || c.status === "stopped" ? "Restart orchestrator" : "New mission", () => void newSession(), "primary");
     box.append(head);
     const engine = el("div", "row");
     const why = host.freeReason();

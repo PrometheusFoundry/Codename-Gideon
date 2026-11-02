@@ -19,7 +19,7 @@ import { mountGraphify } from "./graphify";
 import { mountFloorplan } from "./floorplan";
 import { mountAgents } from "./agents";
 import { mountOrchestrator, type OrchHost } from "./orchestrator";
-import { mountMission, mountSubagent, type MissionHost } from "./mission";
+import { mountMission, mountSubagent, missionControl, type MissionHost } from "./mission";
 import { runCli } from "./studios";
 import { mountPipeline, loadLocalModels, type PipelineHost } from "./pipeline";
 import { askTier, testModels, initFree, syncFree, failover, backToClaude, freeReason } from "./router";
@@ -1715,11 +1715,11 @@ async function runChat(text: string, history: { from: string; text: string }[]) 
   const b = active(), s = settings();
   cmdOut.textContent = "Planning…";
   // Titles and states only: what the consoles printed stays off the chat model, which may be a free outside endpoint.
-  const board = b ? { project: b.name, consoles: consoles(b).map((n) => ({ title: n.title, agent: n.agent ?? "custom", status: live.get(n.id)?.status ?? "stopped", team: n.team, role: n.role })) } : {};
+  const board = b ? { project: b.name, consoles: consoles(b).map((n) => ({ title: n.title, agent: n.agent ?? "custom", status: live.get(n.id)?.status ?? "stopped", team: n.team, role: n.role })), gideon: projectMission(b.cwd)?.control?.view().text ?? "GIDEON is not started" } : {};
   const p = await chat(text, history, board, s, b?.cwd ?? await invoke<string>("home_dir"));
   chatModelUsed = p.model; chatNote = p.note;
   const done = b ? await executePlan(p) : "";
-  return [p.reply, done && `Done: ${done}.`].filter(Boolean).join("\n\n");
+  return [p.reply, done && `Result: ${done.replace(/\.+$/, "")}.`].filter(Boolean).join("\n\n");
 }
 cmdIn.onkeydown = (e) => {
   if (e.key === "Enter") submitComposer(cmdIn.value.trim());
@@ -1769,6 +1769,11 @@ function targets(who: string) {
   if (byTeam.length) return byTeam;
   const exact = all.filter((n) => n.title.toLowerCase() === w);
   return exact.length ? exact : all.filter((n) => n.title.toLowerCase().includes(w) || n.agent === w || n.role?.toLowerCase() === w);
+}
+
+/** The project's one GIDEON: the first Mission on any of its workspaces. */
+function projectMission(cwd: string) {
+  for (const b of state.boards) { const o = b.cwd === cwd && b.nodes.find((n) => n.kind === "mission"); if (o) return { board: b.id, control: missionControl(o.id) }; }
 }
 
 /** Plain commands are parsed locally; anything else goes to the planner (your CLI or your endpoint). */
@@ -1870,7 +1875,12 @@ async function executePlan(p: Plan) {
     } else if (a.type === "tell") {
       const list = targets(String(a.to ?? "")).filter((n) => live.get(n.id)?.running);
       for (const n of list) await send(n.id, String(a.text ?? ""));
-      if (list.length) did.push(`told ${list.map((n) => n.title).join(", ")}`);
+      did.push(list.length ? `told ${list.map((n) => n.title).join(", ")}` : `nobody running matches ${a.to}`);
+    } else if (a.type === "gideon") {
+      const pm = projectMission(active()!.cwd); // a project has one GIDEON, whichever workspace is open
+      if (pm && pm.board !== state.active) { const page = gideon?.visible(); switchTo(pm.board); if (page) gideon?.show(); }
+      const o = pm ? undefined : addNode({ kind: "mission", title: "Mission" });
+      did.push((await (pm?.control ?? (o && missionControl(o.id)))?.give(String(a.task ?? ""))) || "GIDEON is not available.");
     } else if (a.type === "stop") {
       // Killing a live console is always confirmed, whoever asked.
       const list = targets(String(a.to ?? ""));
@@ -2798,6 +2808,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     settle: (id) => { setStatus(id, "idle"); clearUnread(id); },
     shown: () => state.active === b.id,
     running: (id) => !!live.get(id)?.running,
+    report: (text) => gideon?.report(b.cwd, text),
     resume: (id, fresh) => { const n = nodeOf(id); if (n) startConsole(b, n, !fresh); },
     vault: () => String(settings().vaultPath ?? "").trim(),
     freeReason,
@@ -3578,6 +3589,7 @@ document.addEventListener("keydown", (e) => {
     newWorkspace: (cwd) => { newWorkspace(cwd); }, closeWorkspace: async (id) => { const b = state.boards.find((x) => x.id === id); if (b && await closeBoard(b)) gideon?.show(); },
     openBoard: (id) => switchTo(id),
     showText: (t, x) => showText(t, x), openSettings: () => $<HTMLButtonElement>("#settingsBtn").click(), goBoards: () => { goHome(); }, switchBoard: (id) => { switchTo(id); gideon?.show(); }, goTo, save,
+    mission: (cwd) => projectMission(cwd)?.control, missionBoard: (cwd) => projectMission(cwd)?.board,
   });
   $("#gideonBtn").onclick = () => gideon?.show();
   gideon.show(); // GIDEON is the landing view; "Boards" or Home returns to the projects

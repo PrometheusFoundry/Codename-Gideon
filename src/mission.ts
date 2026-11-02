@@ -4,7 +4,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { type Node, el } from "./types";
 import { checkDispatch } from "./outcomes";
 import { appendOutcome } from "./outlog";
-import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore } from "./liveness";
+import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, countsAsWork } from "./liveness";
 import { claudeDown } from "./router";
 import { isAsking } from "./stall";
 
@@ -260,8 +260,6 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     host.edges();
   }
 
-  const noWork = (c: Mission) => !c.sends && !totals(c.tokens ?? []).fresh;
-
   /** Replace the current session after the user confirms (a finished non-chat mission needs no question). False = cancelled. */
   async function newSession(): Promise<boolean> {
     const c = m();
@@ -295,7 +293,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       return "GIDEON is still starting a task. Try again in a moment.";
     }
     d.task = task; sendTask();
-    return "GIDEON has the task.";
+    return trustWaiting ? "GIDEON has the task, but nothing starts until you press Trust this folder." : "GIDEON has the task.";
   }
 
   controls.set(n.id, {
@@ -349,12 +347,12 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     }
     if (!id) return;
     if (c.status !== "stopped" && !c.capped) {
-      if (host.busy(id)) c.sends ||= 1; // work typed straight into the console counts as work
-      // The prompt only comes before any work. Later the same words on screen are output (a grep of this very code), not a question.
-      const tw = trustWait({ screen: host.read(id, 30).join("\n"), running: host.running(id), autoTrust: d.trust, worked: !noWork(c), notified: c.trustNotified });
+      if (countsAsWork(host.busy(id), host.hooked(id))) c.sends ||= 1; // work typed straight into the console counts as work
+      // Claude Code fires no hook until the folder is trusted. After the first hook the same words on screen are output (a grep of this very code), not a question.
+      const tw = trustWait({ screen: host.read(id, 30).join("\n"), running: host.running(id), autoTrust: d.trust, worked: host.hooked(id), notified: c.trustNotified });
       trustWaiting = tw.waiting;
       if (tw.waiting || sessionUnused({ chat: c.chat, status: c.status, sends: c.sends, fresh: totals(c.tokens ?? []).fresh })) c.sessionAt = Date.now(); // the clock waits for the user, and for the first task
-      if (tw.notify) { c.trustNotified = true; host.notify(id, "Mission", "GIDEON is waiting: answer the folder trust question in its console", true); host.save(); }
+      if (tw.notify) { c.trustNotified = true; host.notify(id, "Mission", "GIDEON is waiting for you to trust this folder. Press Trust this folder on the project page, or answer in its console. Nothing starts until then.", true); host.save(); }
     }
     if (c.status !== "stopped" && !c.capped) sessionClock(c, id); // wall clock: runs in every active status, the stop never waits for a quiet console
     if (c.capped) return;
@@ -369,11 +367,11 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       return;
     }
     if (c.chat && host.shown() && host.exists(id) && !host.running(id) && resumes < 3) { resumes++; unhookedSince = undefined; host.resume(id, !(c.tokens ?? []).length); return; } // no transcript yet: start fresh on the same session id
-    if (c.chat && !c.pending && d.trust && !c.trusted && noWork(c) && !isAsking(host.read(id, 40).join("\n")) && /Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) {
+    if (c.chat && !c.pending && d.trust && !c.trusted && !host.hooked(id) && !isAsking(host.read(id, 40).join("\n")) && /Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) {
       c.trusted = true; host.keys(id, "\x1b[B"); setTimeout(() => host.keys(id, "\r"), 300); return;
     }
     if (c.pending && c.status === "starting") {
-      if (noWork(c) && /Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) {
+      if (!host.hooked(id) && /Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) {
         if (d.trust && !c.trusted && !isAsking(host.read(id, 40).join("\n"))) {
           c.trusted = true;
           c.trustedAt = Date.now();
@@ -393,9 +391,9 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       return;
     }
     if (c.status === "running" && !c.acked && c.sentAt) {
-      if (host.busy(id)) { c.acked = true; c.pending = undefined; }
+      if (host.busy(id)) { c.acked = true; c.pending = undefined; host.report(`GIDEON started on: ${c.task}`); }
       else if (Date.now() - c.sentAt > 12000) {
-        if ((c.sends ?? 0) < 2) c.status = "starting"; else { c.acked = true; c.pending = undefined; }
+        if ((c.sends ?? 0) < 2) c.status = "starting"; else { host.report(`**GIDEON did not pick up this task:** ${c.task}\n\nIts console did not react. Send it again, or open the console.`); c.acked = true; c.pending = undefined; }
       }
     }
     if (c.status === "needs-you" && Date.now() - (c.checkedAt ?? 0) > 3000) { c.checkedAt = Date.now(); checkReport(false); }

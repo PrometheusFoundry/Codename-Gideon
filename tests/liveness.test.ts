@@ -1,7 +1,7 @@
 // Tests for src/liveness.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerBefore, orphanCheck, trustWait, sessionUnused, missionView, GRACE_MS } from "../src/liveness.ts";
+import { answerBefore, countsAsWork, orphanCheck, trustWait, sessionUnused, missionView, GRACE_MS } from "../src/liveness.ts";
 
 const p = (o: Partial<Parameters<typeof orphanCheck>[0]> = {}) => ({ status: "running", running: true, hooked: true, trustPrompt: false, now: 1_000_000, ...o });
 
@@ -69,4 +69,10 @@ test("missionView checks its cases in order", () => {
 test("a one-line answer above the marker reaches the chat", () => {
   assert.equal(answerBefore(["old", "", "pong", "second line", "", "@@DONE"], 5), "pong second line");
   assert.equal(answerBefore(["@@DONE"], 0), "");
+});
+
+test("a trust prompt on screen is not work, though its output marks the console working", () => {
+  assert.equal(countsAsWork(true, false), false);
+  assert.equal(countsAsWork(true, true), true);
+  assert.equal(countsAsWork(false, true), false);
 });

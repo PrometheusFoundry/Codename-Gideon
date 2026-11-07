@@ -372,7 +372,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       relaunch(onFree ? "Claude is back" : host.freeReason());
       return;
     }
-    if (c.chat && host.shown() && host.exists(id) && !host.running(id) && resumes < 3) { resumes++; unhookedSince = undefined; host.resume(id, !(c.tokens ?? []).length); return; } // no transcript yet: start fresh on the same session id
+    // A pending task (given from the project page) wakes a console that died while its board was off screen.
+    if (c.chat && (host.shown() || c.pending) && host.exists(id) && !host.running(id) && resumes < 3) { resumes++; unhookedSince = undefined; host.resume(id, !(c.tokens ?? []).length); return; } // no transcript yet: start fresh on the same session id
     if (c.chat && !c.pending && d.trust && !c.trusted && !host.hooked(id) && !isAsking(host.read(id, 40).join("\n")) && /Yes, I trust this folder/.test(host.read(id, 30).join("\n"))) {
       c.trusted = true; host.keys(id, "\x1b[B"); setTimeout(() => host.keys(id, "\r"), 300); return;
     }

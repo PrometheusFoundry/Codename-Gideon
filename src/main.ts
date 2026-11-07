@@ -440,19 +440,23 @@ async function restoreRemoved(file: string) {
 }
 /** Points a project at another folder (the files are not moved). Claude Code's transcripts are copied to the new folder's slot so consoles can still resume. */
 async function moveProject(cwd: string) {
-  if (runningIn(cwd)) { await message(`Stop the ${runningIn(cwd)} running console(s) in ${projectName(cwd)} first: they are working in the old folder.`, { kind: "warning" }); return null; }
   const to = await invoke<string | null>("pick_folder", { title: `New folder for ${projectName(cwd)}` });
   if (typeof to !== "string" || to.replace(/\\/g, "/").toLowerCase() === cwd.replace(/\\/g, "/").toLowerCase()) return null;
   if (state.boards.some((b) => b.cwd.replace(/\\/g, "/").toLowerCase() === to.replace(/\\/g, "/").toLowerCase())) { await message(`${to} is already another project in Gideon.`, { kind: "warning" }); return null; }
-  if (!(await ask(`Point ${projectName(cwd)} at ${to}?\n\nGideon only changes where the project lives; nothing is moved or deleted in ${cwd}. Move the files yourself if they should come along. A copy of the boards goes to .paddock/removed first.`, { title: "Change project folder", kind: "info", okLabel: "Change folder" }))) return null;
+  const running = state.boards.filter((b) => b.cwd === cwd).flatMap((b) => b.nodes.filter((n) => live.get(n.id)?.running));
+  if (!(await ask(`Point ${projectName(cwd)} at ${to}?\n\nGideon only changes where the project lives; nothing is moved or deleted in ${cwd}. Move the files yourself if they should come along.${running.length ? ` Its ${running.length} running console(s) stop now and resume in the new folder.` : ""} A copy of the boards goes to .paddock/removed first.`, { title: "Change project folder", kind: "info", okLabel: "Change folder" }))) return null;
   try { await snapshotBoards(state.boards.filter((b) => b.cwd === cwd), `${projectName(cwd)}-before-move`); } catch (e) { await message(`Not changed: the safety copy failed. ${e}`, { kind: "error" }); return null; }
   const projects = `${await invoke<string>("home_dir")}\\.claude\\projects`;
-  const copy = await invoke<{ code: number; stderr: string }>("run_cmd", { cwd: ".", program: "robocopy", args: [`${projects}\\${slugOf(cwd)}`, `${projects}\\${slugOf(to)}`, "/E", "/XC", "/XN", "/XO", "/NP", "/NJH", "/NJS"], stdin: null }).catch((e) => ({ code: 16, stderr: String(e) }));
+  const copy = () => invoke<{ code: number; stderr: string }>("run_cmd", { cwd: ".", program: "robocopy", args: [`${projects}\\${slugOf(cwd)}`, `${projects}\\${slugOf(to)}`, "/E", "/NP", "/NJH", "/NJS"], stdin: null }).catch((e) => ({ code: 16, stderr: String(e) }));
+  let r = await copy(); // the bulk, while consoles still run
+  // From here on a standing GIDEON that restarts itself does so in the new folder; a last copy picks up what the stopped consoles wrote.
   repointProject(state, cwd, to);
   save();
+  running.forEach((n) => killConsole(n.id));
+  if (running.length) { await wait(500); r = await copy(); }
   renderTabs();
   renderSidebar();
-  if (copy.code >= 8) await message(`The project now points at ${to}, but Claude Code's past sessions were not copied (robocopy ${copy.code}), so its consoles start fresh. ${copy.stderr}`, { kind: "warning" });
+  if (r.code >= 8) await message(`The project now points at ${to}, but Claude Code's past sessions were not copied (robocopy ${r.code}), so its consoles start fresh. ${r.stderr}`, { kind: "warning" });
   return to;
 }
 function renameProject(cwd: string, name: string) {

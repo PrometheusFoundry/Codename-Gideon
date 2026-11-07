@@ -575,8 +575,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       writeRunLog(c, "done", byModel);
       appendOutcome(host.cwd, { kind: "mission", mission: c.id, role: "orchestrator", persona: "GIDEON", model: c.model, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500) });
     });
-    host.settle(c.masterId); // finishing isn't "needs you"…
-    host.notify(c.masterId, "Mission done", c.summary || "Finished", true); // …but it rings, so you know
+    host.notify(c.masterId, "Mission done", c.summary || "Finished", true); // it rings, so you know…
+    host.settle(c.masterId); // …but finishing isn't "needs you": settle after notify, which marks the card
     host.save(); render(); host.edges();
   }
 

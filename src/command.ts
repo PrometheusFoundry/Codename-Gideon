@@ -13,6 +13,7 @@ import { NODE_W, NODE_H, crewView, deriveFlow, deriveHives, toLangflow, type Hiv
 import { mountMatrix, type MatrixView } from "./matrix";
 import { PERSONA, PERSONAS, personaModel } from "./personas";
 import { sprite } from "./sprites";
+import { mountCode } from "./codesession";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
 // every value shown comes from that state, and anything not known is said plainly ("Not checked", "Unknown", ...).
@@ -31,6 +32,7 @@ export interface CommandCtx {
   restore(cwd: string): void;
   remove(cwd: string): Promise<boolean>;
   rename(cwd: string, name: string): void;
+  move(cwd: string): Promise<string | null>;
   listRemoved(): Promise<string[]>;
   restoreRemoved(file: string): Promise<number>;
   newProject(): void;
@@ -52,8 +54,8 @@ export interface CommandCtx {
 }
 export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean; openProject(cwd: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void }
 export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "project";
-type PTab = "overview" | "chat" | "threads" | "tasks" | "files" | "instructions" | "memory" | "workflows" | "settings";
-const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["workflows", "Workflows"], ["settings", "Settings"]];
+type PTab = "overview" | "chat" | "code" | "threads" | "tasks" | "files" | "instructions" | "memory" | "workflows" | "settings";
+const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["code", "Code"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["workflows", "Workflows"], ["settings", "Settings"]];
 
 const HOUR = 3600000, SESSION = 4 * HOUR, LOW = 3 * HOUR, HANDOFF = 3.75 * HOUR;
 const I: Record<string, string> = {
@@ -238,7 +240,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       notes = await invoke<string[]>("list_files", { root: `${vault}/Gideon`, ext: "md" }).then((l) => (l.length ? l : "none" as const)).catch(() => "none" as const);
     }
     if (page === "overview" || page === "agile" || page === "workflows" || page === "project") await loadOutcomes();
-    if (page === "project") projBranch = await invoke<{ code: number; stdout: string }>("run_cmd", { cwd: projCwd, program: "git", args: ["branch", "--show-current"], stdin: null }).then((r) => (r.code ? "" : r.stdout.trim()), () => "");
+    if (page === "project") { const c = projCwd, br = await invoke<{ code: number; stdout: string }>("run_cmd", { cwd: c, program: "git", args: ["branch", "--show-current"], stdin: null }).then((r) => (r.code ? "" : r.stdout.trim()), () => ""); if (c === projCwd) projBranch = br; } // the project may have changed while git ran
     await lfTick();
     refresh();
   }
@@ -584,7 +586,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   function pSettings() {
     const c = projCwd, arch = ctx.state().archived?.includes(c);
-    return `<section class="gdCard">${card("Project", "", `<label class="gdFilter gdPField">Name<input id="gdPName" value="${esc(projLabel(c))}" /></label><div class="gdBtns"><button class="gdBtn" data-act="prename">Save name</button></div><small class="mut mono">${esc(c)}</small>`)}</section>
+    return `<section class="gdCard">${card("Project", "", `<label class="gdFilter gdPField">Name<input id="gdPName" value="${esc(projLabel(c))}" /></label><div class="gdBtns"><button class="gdBtn" data-act="prename">Save name</button></div><small class="mut mono">${esc(c)}</small><div class="gdBtns"><button class="gdBtn" data-act="pmove" title="Point this project at another folder">Change folder…</button></div>`)}</section>
       <section class="gdCard">${card("Archive", "", `<p class="mut gdPHint">Archive takes the project out of your lists. Nothing is deleted and running consoles keep running. Restore brings it back exactly as it was.</p><div class="gdBtns">${arch ? `<button class="gdBtn primary" data-act="prestore" data-cwd="${esc(c)}">Restore project</button>` : `<button class="gdBtn" data-act="parchive">Archive project</button>`}</div>`)}</section>
       <section class="gdCard gdPDanger">${card("Remove from Gideon", "", `<p class="mut gdPHint">Takes the project out of Gideon and stops its consoles. The folder stays on disk, and a copy of its boards is kept, so you can bring it back from Archived. You will be asked to type the name.</p><div class="gdBtns"><button class="gdBtn" data-act="premove">Remove project…</button></div>`)}</section>`;
   }
@@ -609,6 +611,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const body: Record<PTab, () => string> = {
       overview: () => `<div class="gdFull"><section class="gdCard gdGideonCard" data-panel="pGideon"></section><div data-panel="pOverview" class="gdFull"></div><section class="gdCard" data-panel="pQueue"></section></div>`,
       chat: () => `<section class="gdCard gdGideonCard" data-panel="pGideon"></section>${chatBox(`What should we do in ${projLabel(projCwd)}?`, true)}`,
+      code: () => '<div class="gdCodeHost" data-code></div>',
       threads: () => `<div class="gdFull"><section class="gdCard" data-panel="pThreads"></section></div>`,
       tasks: kanban,
       files: () => `<div class="gdFull"><label class="gdFilter gdPField">Find a file<input id="gdPFilter" value="${esc(pFilter)}" autocomplete="off" /></label><section class="gdCard" data-panel="pFilesPanel"></section></div>`,
@@ -638,7 +641,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   function shell() {
     root.innerHTML = `<header class="gdTop" data-panel="topbar"></header>
       <nav class="gdNav">${NAV.slice(0, -2).map((n) => navBtn(n, page)).join("")}<div class="gdProjNav" data-panel="projNav"></div>${NAV.slice(-2).map((n) => navBtn(n, page)).join("")}</nav>
-      <main class="gdPage"><div class="gdBody${page === "project" && (projTab === "chat" || projTab === "instructions" || projTab === "memory") || (page === "overview" && ui().chatFull) ? " chatFull" : ""}">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer><aside class="gdInsp" data-panel="insp" hidden></aside>`;
+      <main class="gdPage"><div class="gdBody${page === "project" && (projTab === "chat" || projTab === "code" || projTab === "instructions" || projTab === "memory") || (page === "overview" && ui().chatFull) ? " chatFull" : ""}">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer><aside class="gdInsp" data-panel="insp" hidden></aside>`;
     neural?.destroy(); neural = null; matrix?.destroy(); matrix = null;
     const mh = root.querySelector<HTMLElement>("[data-matrix]");
     if (mh) matrix = mountMatrix(mh, { open: (id) => { inspId = id; refresh(); } });
@@ -652,6 +655,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   /** Inputs of the project tabs live outside the patched panels, so a refresh never eats what is being typed. */
   function mountProjectTab() {
     if (page !== "project") return;
+    if (projTab === "code") { const h = root.querySelector<HTMLElement>("[data-code]"); if (h) mountCode(h, { cwd: projCwd, ui: (ui().code ??= {}), save: () => ctx.save() }); }
     if (projTab === "files") {
       if (pFilesFor !== projCwd) { pFiles = null; pFilesFor = projCwd; invoke<string[]>("list_files", { root: projCwd, ext: "*" }).then((l) => { pFiles = l; refresh(); }, () => { pFiles = []; refresh(); }); }
       const f = root.querySelector<HTMLInputElement>("#gdPFilter");
@@ -674,6 +678,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   function openProject(cwd: string, tab?: PTab) {
     const same = page === "project";
+    if (cwd !== projCwd) projBranch = ""; // never show the last project's branch under this one
     projCwd = cwd;
     if (tab) projTab = tab;
     show("project");
@@ -891,6 +896,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "punremove": { const n = await ctx.restoreRemoved(act.dataset.file!); ctx.showText("Bring back", n ? `Restored ${n} workspace(s).` : "Those workspaces are already in Gideon, so nothing changed."); return refresh(); }
       case "parchive": if (await ctx.archive(projCwd)) show("overview"); return;
       case "premove": if (await ctx.remove(projCwd)) show("overview"); return;
+      case "pmove": { const to = await ctx.move(projCwd); if (to) { projCwd = to; shell(); } return; }
       case "prename": ctx.rename(projCwd, root.querySelector<HTMLInputElement>("#gdPName")?.value ?? ""); return shell();
       case "pboard": return ctx.openBoard(act.dataset.id!);
       case "gstart": case "gcontinue": case "gconsole": case "gtrust": case "ggive": return void gideonAct(act.dataset.act);

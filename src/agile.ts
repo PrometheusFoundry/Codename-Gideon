@@ -87,7 +87,8 @@ export function parseWork(text: string): WorkIn[] {
 function workCard(w: WorkIn, now: number): Card | undefined {
   const col = WORK_COL[w.status], fail = /fail/.test(w.status), stale = col !== "done" && now - w.at > WORK_STALE;
   if (col === "done" && now - w.at > WORK_DONE_TTL) return undefined;
-  const state: ExecState = fail ? "failed" : /cancel|drop/.test(w.status) ? "cancelled" : WORK_STATE[col];
+  // A row with no update for hours is not evidence of a live agent: it counts as exited, so headlines and agent seats stop saying "running" or "needs you".
+  const state: ExecState = fail ? "failed" : /cancel|drop/.test(w.status) ? "cancelled" : stale ? "exited" : WORK_STATE[col];
   const activity = stale ? `No update for ${fmtAge(now - w.at)}` : w.note ?? (col === "needs" ? "Waiting for you" : col === "review" ? "Ready for your review" : "");
   return { id: "w:" + w.id, col, source: "Claude", title: w.title, agent: w.agent, model: w.model, project: w.project, at: w.at, fail, draggable: true, phase: phaseFor(col, { fail, cancelled: /cancel|drop/.test(w.status), hint: w.status }), url: w.url, detail: stale ? "Stale" : undefined,
     exec: { kind: "external", agent: w.agent, model: w.model, models: w.model ? [w.model] : [], state, activity, startedAt: w.startedAt, endedAt: col === "done" ? w.at : undefined, agents: [], running: 0, done: 0, subs: [], stages: [], stoppable: false } };

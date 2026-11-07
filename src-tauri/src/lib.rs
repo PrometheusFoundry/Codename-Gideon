@@ -323,7 +323,7 @@ pub fn run() {
             pty_spawn, pty_write, pty_resize, pty_kill, load_state, save_state,
             extras::app_dir, extras::claude_hook_settings, extras::run_cmd, extras::claude_usage,
             extras::list_dir, extras::list_files, extras::read_text, extras::write_file, extras::codex_usage,
-            extras::http_post_json, extras::open_devtools, extras::hook_url, extras::run_stream, extras::codex_tokens,
+            extras::http_post_json, extras::open_devtools, extras::hook_url, extras::run_stream, extras::stream_kill, extras::claude_sessions, extras::claude_session_messages, extras::claude_session_search, extras::codex_tokens,
             extras::api_reply, extras::home_dir, extras::remove_file, extras::make_dir, extras::mission_tokens, extras::nvidia_key, extras::nvidia_post, freeproxy::free_mode, freeproxy::claude_probe, extras::pick_folder, extras::pick_save, extras::new_project_dir, console_ports
         ])
         .run(tauri::generate_context!())

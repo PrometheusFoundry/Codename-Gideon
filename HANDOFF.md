@@ -34,7 +34,15 @@
 4. Run `npm run check`.
 5. Done: the 0.9.25-0.9.29 work is committed locally on main (Mubeen asked 2026-11-01); not pushed.
 
-## Latest: usability review, Chat hands work to GIDEON (2026-11-01, installed as 0.9.30, not committed)
+## Latest: hardening, Code tab, change folder (2026-11-06, installed as 0.9.34; not committed)
+
+- Picked up the uncommitted work of the two threads that failed on 2026-11-02: the project Code tab (`src/codesession.ts`, `src/codeparse.ts`, Rust `claude_sessions`/`claude_session_messages`/`claude_session_search`/`stream_kill`) and the GIDEON restart fix (`interruptedByRestart`: a mission saved mid-task comes back as ready, so Continue from handoff delivers).
+- Fixed: sub-agent cards saved as Running are ended at startup (`endStaleSubs`, in the boot of `src/main.ts`); a project's Settings has Change folder… (`moveProject` in `src/main.ts`, `repointProject` in `src/repoint.ts`): refuses while its consoles run, snapshots to `.paddock/removed`, repoints every path-keyed piece, robocopies Claude Code transcripts to the new folder's slot so resumes work; mounted hosts read `cwd` live through getters.
+- 0.9.33-0.9.34 (both checked in the installed app): the project title no longer shows the previous project's branch; Code tab sessions started from a project thread are titled by the coordinator's note (0 of 63 untitled now, was 52); ledger rows with no update for 6 h count as exited, so Agile no longer says "2 running" and GIDEON no longer "Needs you" for 5-day-old rows.
+- Checked in the installed 0.9.32 over the debug port: version 0.9.32; 4 stale Running sub-agents now Done; Code tab lists 62 sessions, loads one, sends a real haiku turn (PONG, 15 s) and resumes it; Change folder… shows; every project tab and nav page opens with no errors. `npm test` 149/149, Rust `claude_session` tests 2/2. Backup: `~/.paddock/appdata-20261107-pre0932`.
+- NOT RUN: Change folder through its real folder dialog; Continue from handoff after a real mid-task restart; Trust this folder on a real first-run prompt; mic, needs-you alerts, real-mouse drag, Opus takeover after a Claude limit, Move to Claude app on a running console.
+
+## Earlier: usability review, Chat hands work to GIDEON (2026-11-01, installed as 0.9.30, not committed)
 
 - Why: Mubeen's "lets continue on this project - waypoint" in Project Chat got a reply saying GIDEON was being restarted, and nothing happened. The chat model has no tools, and `tell` silently dropped messages to a stopped console.
 - Added: chat action `gideon` and a "Give to GIDEON" button, both through `give()` in `src/mission.ts`; the `pGideon` row on a project's Overview and Chat tabs (`missionView` in `src/liveness.ts`) with Start, Continue from handoff, Open console, Trust this folder; GIDEON's report posted to the project chat (flagged `report`, kept off the chat model).

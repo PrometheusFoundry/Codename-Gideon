@@ -1,3 +1,6 @@
+import { repointProject } from "./repoint";
+import { slugOf } from "./codeparse";
+import { endStaleSubs } from "./liveness";
 import { Terminal, type IMarker } from "@xterm/xterm";
 import { overLimit, startOrNow } from "./sessionclock";
 import { FitAddon } from "@xterm/addon-fit";
@@ -123,7 +126,7 @@ const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x
 
 function ctxFor(b: Board): Ctx {
   return {
-    cwd: b.root ?? b.cwd, save, send, settings, consoles: () => consoles(b),
+    get cwd() { return b.root ?? b.cwd; }, save, send, settings, consoles: () => consoles(b),
     addNode: (p) => addNode(p),
     memory: {
       get: (s) => (s === "repo" ? b.memory : state.memory) ?? "",
@@ -435,6 +438,23 @@ async function restoreRemoved(file: string) {
   renderSidebar();
   return fresh.length;
 }
+/** Points a project at another folder (the files are not moved). Claude Code's transcripts are copied to the new folder's slot so consoles can still resume. */
+async function moveProject(cwd: string) {
+  if (runningIn(cwd)) { await message(`Stop the ${runningIn(cwd)} running console(s) in ${projectName(cwd)} first: they are working in the old folder.`, { kind: "warning" }); return null; }
+  const to = await invoke<string | null>("pick_folder", { title: `New folder for ${projectName(cwd)}` });
+  if (typeof to !== "string" || to.replace(/\\/g, "/").toLowerCase() === cwd.replace(/\\/g, "/").toLowerCase()) return null;
+  if (state.boards.some((b) => b.cwd.replace(/\\/g, "/").toLowerCase() === to.replace(/\\/g, "/").toLowerCase())) { await message(`${to} is already another project in Gideon.`, { kind: "warning" }); return null; }
+  if (!(await ask(`Point ${projectName(cwd)} at ${to}?\n\nGideon only changes where the project lives; nothing is moved or deleted in ${cwd}. Move the files yourself if they should come along. A copy of the boards goes to .paddock/removed first.`, { title: "Change project folder", kind: "info", okLabel: "Change folder" }))) return null;
+  try { await snapshotBoards(state.boards.filter((b) => b.cwd === cwd), `${projectName(cwd)}-before-move`); } catch (e) { await message(`Not changed: the safety copy failed. ${e}`, { kind: "error" }); return null; }
+  const projects = `${await invoke<string>("home_dir")}\\.claude\\projects`;
+  const copy = await invoke<{ code: number; stderr: string }>("run_cmd", { cwd: ".", program: "robocopy", args: [`${projects}\\${slugOf(cwd)}`, `${projects}\\${slugOf(to)}`, "/E", "/XC", "/XN", "/XO", "/NP", "/NJH", "/NJS"], stdin: null }).catch((e) => ({ code: 16, stderr: String(e) }));
+  repointProject(state, cwd, to);
+  save();
+  renderTabs();
+  renderSidebar();
+  if (copy.code >= 8) await message(`The project now points at ${to}, but Claude Code's past sessions were not copied (robocopy ${copy.code}), so its consoles start fresh. ${copy.stderr}`, { kind: "warning" });
+  return to;
+}
 function renameProject(cwd: string, name: string) {
   (state.projectNames ??= {})[cwd] = name.trim() || folderName(cwd);
   save();
@@ -673,7 +693,7 @@ function mountNode(b: Board, n: Node, start: boolean) {
     case "graphify": mountGraphify(body, n, ctx); break;
     case "floorplan": mountFloorplan(body, n, ctx); break;
     case "agents": mountAgents(body, n, {
-      cwd: b.cwd,
+      get cwd() { return b.cwd; },
       openFile: (path, title) => addNode({ kind: "file", title, data: { path } }),
       runAgent: (name, model) => addNode({ kind: "console", agent: "claude", title: name, resume: "claude --continue",
         command: `claude --agent ${name}${model && model !== "inherit" ? " --model " + model : ""}` }),
@@ -2771,7 +2791,7 @@ function missionHost(b: Board, o: Node): MissionHost {
   // Only output since this app session started the console: restored scrollback is a picture, not a live prompt.
   const readLines = (id: string, k: number) => { const L = live.get(id); return L?.mark ? termLines(L.term, Math.max(k, 60), L.mark.isDisposed ? 0 : L.mark.line).slice(-k) : []; };
   return {
-    cwd: b.cwd,
+    get cwd() { return b.cwd; },
     save,
     spawnMaster: (m) => {
       if (b.id !== state.active) switchTo(b.id);
@@ -2823,7 +2843,7 @@ function missionHost(b: Board, o: Node): MissionHost {
 // ---------- a review pipeline's view of the board ----------
 function pipelineHost(b: Board, o: Node): PipelineHost {
   return {
-    cwd: b.root ?? b.cwd,
+    get cwd() { return b.root ?? b.cwd; },
     save,
     runCli: (cwd, cli, prompt) => runCli(cwd, cli, prompt),
     git: (args, cwd) => gitIn(cwd, args),
@@ -2853,7 +2873,7 @@ function pipelineHost(b: Board, o: Node): PipelineHost {
 // ---------- the orchestrator's view of the board ----------
 function orchHost(b: Board, o: Node): OrchHost {
   return {
-    cwd: b.cwd,
+    get cwd() { return b.cwd; },
     save,
     spawnWorker: (w) => {
       if (b.id !== state.active) switchTo(b.id);
@@ -3569,6 +3589,8 @@ document.addEventListener("keydown", (e) => {
   await initFree(settings).catch(() => {}); // after the load: before it, a saved "Free models only" looked on in the UI while consoles ran on Claude
   // Loops never restart by themselves after a relaunch.
   state.boards.forEach((b) => b.nodes.forEach((n) => n.loop && (n.loop.on = false)));
+  // No console survives a restart, so no sub-agent is still running: both copies (card and mission) are ended.
+  state.boards.forEach((b) => b.nodes.forEach((n) => { if (n.kind === "subagent" && n.data) endStaleSubs([n.data]); if (n.kind === "mission" && n.data?.current?.subs) endStaleSubs(n.data.current.subs); }));
   scrollDir = await invoke<string>("app_dir", { sub: "scrollback" });
   // Terminals measure their font when they open; wait for JetBrains Mono so columns line up.
   await Promise.race([document.fonts.load('13px "JetBrains Mono Variable"'), wait(1500)]).catch(() => {});
@@ -3587,7 +3609,7 @@ document.addEventListener("keydown", (e) => {
     detectAgents, status: () => $("#cmdOut").textContent ?? "", toggleVoice: () => { ensureBoard(); toggleVoice("board"); },
     submit: async (text) => { ensureBoard(); return submitComposer(text); },
     chat: async (text, history) => { ensureBoard(); chatModelUsed = chatNote = ""; return { text: await submitChat(text, history), model: chatModelUsed, note: chatNote }; },
-    archive: archiveProject, restore: restoreProject, remove: removeProject, rename: renameProject, listRemoved, restoreRemoved, newProject: () => newProjectDialog(), openFolder: openProject,
+    archive: archiveProject, restore: restoreProject, remove: removeProject, rename: renameProject, move: moveProject, listRemoved, restoreRemoved, newProject: () => newProjectDialog(), openFolder: openProject,
     newWorkspace: (cwd) => { newWorkspace(cwd); }, closeWorkspace: async (id) => { const b = state.boards.find((x) => x.id === id); if (b && await closeBoard(b)) gideon?.show(); },
     openBoard: (id) => switchTo(id),
     showText: (t, x) => showText(t, x), openSettings: () => $<HTMLButtonElement>("#settingsBtn").click(), goBoards: () => { goHome(); }, switchBoard: (id) => { switchTo(id); gideon?.show(); }, goTo, save,

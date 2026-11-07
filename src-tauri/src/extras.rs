@@ -904,6 +904,22 @@ struct StreamDone {
     stderr: String,
 }
 
+/// Process ids of running `run_stream` children, by stream id, so `stream_kill` can stop them.
+static STREAM_PIDS: std::sync::LazyLock<Mutex<HashMap<String, u32>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Stops a stream's process and everything it started (claude runs under cmd.exe, hence /T).
+#[tauri::command]
+pub fn stream_kill(id: String) -> Result<(), String> {
+    let pid = *STREAM_PIDS.lock().unwrap().get(&id).ok_or("Not running")?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).creation_flags(0x0800_0000).output().map(|_| ()).map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    std::process::Command::new("kill").args(["-9", &pid.to_string()]).output().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Like run_cmd, but streams stdout as `stream-out` events (for live previews) and ends with `stream-done`.
 #[tauri::command]
 pub fn run_stream(app: AppHandle, id: String, cwd: String, program: String, args: Vec<String>, stdin: String) -> Result<(), String> {
@@ -919,6 +935,7 @@ pub fn run_stream(app: AppHandle, id: String, cwd: String, program: String, args
         c.creation_flags(0x0800_0000);
     }
     let mut child = c.spawn().map_err(|e| e.to_string())?;
+    STREAM_PIDS.lock().unwrap().insert(id.clone(), child.id());
     let mut pipe = child.stdin.take().unwrap();
     std::thread::spawn(move || {
         let _ = pipe.write_all(stdin.as_bytes());
@@ -948,6 +965,7 @@ pub fn run_stream(app: AppHandle, id: String, cwd: String, program: String, args
             let _ = app.emit("stream-out", StreamChunk { id: id.clone(), chunk });
         }
         let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
+        STREAM_PIDS.lock().unwrap().remove(&id);
         let stderr = err_text.join().unwrap_or_default();
         let _ = app.emit("stream-done", StreamDone { id, code, stderr });
     });
@@ -1052,4 +1070,244 @@ pub async fn codex_tokens(home: String, since: String) -> Vec<DayTokens> {
         e.1 += u["output_tokens"].as_u64().unwrap_or(0);
     }
     per.into_iter().map(|(day, (input, output))| DayTokens { day, input, output }).collect()
+}
+
+// ---------- Claude Code sessions (the Code tab) ----------
+
+/// Claude Code's folder name for a project: cwd with every non-alphanumeric character replaced by '-'.
+fn claude_slug(cwd: &str) -> String {
+    cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
+}
+
+fn claude_proj_dir(cwd: &str) -> PathBuf {
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
+    Path::new(&home).join(".claude").join("projects").join(claude_slug(cwd))
+}
+
+fn is_uuid(s: &str) -> bool {
+    s.len() == 36 && s.char_indices().all(|(i, c)| if matches!(i, 8 | 13 | 18 | 23) { c == '-' } else { c.is_ascii_hexdigit() })
+}
+
+/// Text the harness injects in the user role, not something the person typed.
+fn injected_text(t: &str) -> bool {
+    let t = t.trim_start();
+    ["<system-reminder", "<relay", "<wake", "<command-", "<local-command"].iter().any(|p| t.starts_with(p))
+}
+
+/// The readable text of a message line: a string, or its text blocks (tool results and thinking are left out).
+fn msg_text(v: &serde_json::Value) -> String {
+    let c = &v["message"]["content"];
+    if let Some(s) = c.as_str() {
+        return s.to_string();
+    }
+    c.as_array().map(|a| a.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n")).unwrap_or_default()
+}
+
+const MAX_LINE: usize = 2_000_000;
+
+/// Calls `f` with every line of a file as text, skipping lines over 2 MB. `f` returns false to stop.
+fn each_line(path: &Path, mut f: impl FnMut(&str) -> bool) {
+    let Ok(file) = std::fs::File::open(path) else { return };
+    let mut r = BufReader::new(file);
+    let mut buf = vec![];
+    loop {
+        buf.clear();
+        if r.read_until(b'\n', &mut buf).unwrap_or(0) == 0 {
+            break;
+        }
+        if buf.len() > MAX_LINE {
+            continue;
+        }
+        if !f(&String::from_utf8_lossy(&buf)) {
+            break;
+        }
+    }
+}
+
+/// The coordinator's note inside a `<relay>` message, which is how project-thread sessions begin.
+fn relay_note(t: &str) -> Option<String> {
+    let t = t.trim_start();
+    if !t.starts_with("<relay") {
+        return None;
+    }
+    let s = t.find("<note>")? + "<note>".len();
+    let e = t[s..].find("</note>")? + s;
+    Some(t[s..e].trim().to_string()).filter(|n| !n.is_empty())
+}
+
+fn is_msg_line(l: &str) -> bool {
+    (l.contains("\"type\":\"user\"") || l.contains("\"type\":\"assistant\"")) && !l.contains("\"isSidechain\":true")
+}
+
+#[derive(serde::Serialize)]
+pub struct ClaudeSession {
+    id: String,
+    title: String,
+    size: u64,
+    modified_ms: u64,
+    messages_hint: u32,
+}
+
+/// Past Claude Code sessions of a project, newest first (max 300). The title is read from the first 512 KB of each file.
+#[tauri::command]
+pub async fn claude_sessions(cwd: String) -> Vec<ClaudeSession> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut files: Vec<(PathBuf, u64, u64)> = std::fs::read_dir(claude_proj_dir(&cwd))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
+            .filter_map(|e| {
+                let m = e.metadata().ok()?;
+                let ms = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+                Some((e.path(), m.len(), ms))
+            })
+            .collect();
+        files.sort_by(|a, b| b.2.cmp(&a.2));
+        let mut out = vec![];
+        for (path, size, modified_ms) in files.into_iter().take(300) {
+            let Some(id) = path.file_stem().map(|s| s.to_string_lossy().into_owned()).filter(|s| is_uuid(s)) else { continue };
+            let Ok(file) = std::fs::File::open(&path) else { continue };
+            let mut head = vec![];
+            let _ = file.take(512 * 1024).read_to_end(&mut head);
+            let (mut first, mut ai, mut custom, mut n) = (String::new(), String::new(), String::new(), 0u32);
+            for l in String::from_utf8_lossy(&head).lines() {
+                let msg = is_msg_line(l);
+                if !msg && !l.contains("-title\"") {
+                    continue;
+                }
+                let Ok(v) = serde_json::from_str::<serde_json::Value>(l) else { continue };
+                match v["type"].as_str() {
+                    Some("ai-title") => ai = v["aiTitle"].as_str().unwrap_or("").to_string(),
+                    Some("custom-title") => custom = v["customTitle"].as_str().unwrap_or("").to_string(),
+                    Some("user") if msg => {
+                        n += 1;
+                        if first.is_empty() {
+                            let t = msg_text(&v);
+                            if v["isMeta"] != true && !t.trim().is_empty() && !injected_text(&t) {
+                                first = t;
+                            } else if let Some(n) = relay_note(&t) {
+                                first = n; // a session started from a project thread (stored as meta): its brief is the best title there is
+                            }
+                        }
+                    }
+                    Some("assistant") if msg => n += 1,
+                    _ => {}
+                }
+            }
+            if n == 0 {
+                continue;
+            }
+            let pick = [custom, ai, first].into_iter().find(|t| !t.trim().is_empty()).unwrap_or_default();
+            let title: String = pick.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
+            out.push(ClaudeSession { id, title: if title.is_empty() { "(untitled)".into() } else { title }, size, modified_ms, messages_hint: n });
+        }
+        out
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// The last `limit` user and assistant lines of one session, raw (sub-agent lines left out).
+#[tauri::command]
+pub async fn claude_session_messages(cwd: String, id: String, limit: usize) -> Result<Vec<String>, String> {
+    if !is_uuid(&id) {
+        return Err("Bad session id".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut keep = std::collections::VecDeque::new();
+        each_line(&claude_proj_dir(&cwd).join(format!("{id}.jsonl")), |l| {
+            if is_msg_line(l) {
+                if keep.len() >= limit.max(1) {
+                    keep.pop_front();
+                }
+                keep.push_back(l.trim_end().to_string());
+            }
+            true
+        });
+        keep.into_iter().collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+pub struct SessionHit {
+    id: String,
+    snippet: String,
+}
+
+/// Sessions of a project whose messages contain `query` (case-insensitive), one hit per session, max 50.
+#[tauri::command]
+pub async fn claude_session_search(cwd: String, query: String) -> Vec<SessionHit> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return vec![];
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut files: Vec<(PathBuf, std::time::SystemTime)> = std::fs::read_dir(claude_proj_dir(&cwd))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
+            .map(|e| (e.path(), e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH)))
+            .collect();
+        files.sort_by(|a, b| b.1.cmp(&a.1));
+        let mut out = vec![];
+        for (path, _) in files {
+            let Some(id) = path.file_stem().map(|s| s.to_string_lossy().into_owned()).filter(|s| is_uuid(s)) else { continue };
+            let mut snippet = None;
+            each_line(&path, |l| {
+                if !is_msg_line(l) {
+                    return true;
+                }
+                let Ok(v) = serde_json::from_str::<serde_json::Value>(l) else { return true };
+                let text = msg_text(&v);
+                if injected_text(&text) {
+                    return true;
+                }
+                let low = text.to_lowercase();
+                if let Some(at) = low.find(&q) {
+                    let ci = low[..at].chars().count();
+                    let s: String = text.chars().skip(ci.saturating_sub(50)).take(140).collect();
+                    snippet = Some(s.split_whitespace().collect::<Vec<_>>().join(" "));
+                    return false;
+                }
+                true
+            });
+            if let Some(snippet) = snippet {
+                out.push(SessionHit { id, snippet });
+                if out.len() >= 50 {
+                    break;
+                }
+            }
+        }
+        out
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod claude_session_tests {
+    use super::*;
+    #[test]
+    fn relay_note_is_the_title() {
+        assert_eq!(relay_note("<relay from=\"c\">
+ <note>
+  Fix the build
+ </note>
+</relay>").as_deref(), Some("Fix the build"));
+        assert_eq!(relay_note("plain text <note>x</note>"), None);
+        assert_eq!(relay_note("<relay><note>  </note></relay>"), None);
+    }
+    #[test]
+    fn slug_and_uuid() {
+        assert_eq!(claude_slug("C:\\Users\\m.ahmed\\gideon"), "C--Users-m-ahmed-gideon");
+        assert!(is_uuid("2abfef75-1406-43d4-851c-d10c4a402260"));
+        for bad in ["", "../../etc/passwd", "2abfef75-1406-43d4-851c-d10c4a40226", "2abfef75_1406-43d4-851c-d10c4a402260", "2abfef75-1406-43d4-851c-d10c4a40226g"] {
+            assert!(!is_uuid(bad), "{bad}");
+        }
+        assert!(injected_text("  <relay from=\"x\">") && !injected_text("fix the <relay> bug"));
+    }
 }

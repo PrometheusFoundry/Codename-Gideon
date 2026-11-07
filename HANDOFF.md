@@ -349,3 +349,9 @@ The GIDEON team roster (ATLAS, FORGE, ORACLE, SHERLOCK, SENTINEL, AEGIS, SCRIBE,
 - Install note: a force-killed Gideon with live consoles made the NSIS update fail with rc 2. Close Gideon cleanly first (answer its quit dialog), then install.
 - Not run: removing a real MCP server (classifier-blocked, needs Mubeen), the import into the Claude app on a running console, mic, Opus takeover after a real Claude limit.
 - Known small issue: each new GIDEON session leaves the old console card on the board (GIDEON, GIDEON 2, GIDEON 3).
+
+### 0.9.38 (2026-11-07, installed)
+- A new GIDEON session now removes the old console card (`drop` on the mission host); leftover old GIDEON cards are cleared at startup. Verified: one GIDEON card per board (pipe-test had 3, trust-test 2, tknl-os 1 extra).
+- Fixed: connector and plugin changes ran `claude` in Gideon's own folder, so removing a project-scope MCP server failed ("No MCP server named ... in .mcp.json"). They now run in the project's folder. Verified live: a dummy server added to trust-test was removed through the Agents studio; the user's real servers were untouched.
+- Verified live: Code tab Split view shows a second project's Code pane beside the first (trust-test and Paddock side by side, each with its own session list).
+- Closing Gideon from a script: `taskkill` without /F sometimes does nothing; posting WM_CLOSE to the "Tauri Window" works and runs the normal quit (and its dialog when consoles run).

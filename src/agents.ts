@@ -98,9 +98,9 @@ export function agentFile(a: { name: string; description: string; model?: string
 }
 
 /** Runs `claude <args>` (no shell) for connector and plugin changes; the names come from config files, so they are checked first. */
-async function claudeCli(args: string[]) {
+async function claudeCli(cwd: string, args: string[]) {
   if (!args.every((a) => /^[\w.@:/-]+$/.test(a))) throw new Error("Unexpected characters in a name.");
-  const r = await invoke<{ code: number; stdout: string; stderr: string }>("run_cmd", { cwd: ".", program: "claude", args, stdin: null });
+  const r = await invoke<{ code: number; stdout: string; stderr: string }>("run_cmd", { cwd, program: "claude", args, stdin: null }); // project and local scopes are found from the folder it runs in
   if (r.code) throw new Error((r.stderr || r.stdout).trim().slice(0, 600) || `claude exited with ${r.code}`);
 }
 
@@ -142,7 +142,7 @@ export function mountAgents(body: HTMLElement, _n: Node, host: StudioHost) {
 
   async function change(question: string, args: string[]) {
     if (!(await ask(question, { kind: "warning" }))) return;
-    try { await claudeCli(args); } catch (e) { await message(String(e instanceof Error ? e.message : e), { kind: "error" }); }
+    try { await claudeCli(host.cwd, args); } catch (e) { await message(String(e instanceof Error ? e.message : e), { kind: "error" }); }
     render();
   }
   async function render() {

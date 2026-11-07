@@ -334,3 +334,10 @@ The GIDEON team roster (ATLAS, FORGE, ORACLE, SHERLOCK, SENTINEL, AEGIS, SCRIBE,
 
 - claude-mem searches worth re-running: `paddock pipeline ollama`, `paddock install wipes boards.json`, `paddock mission resend loop`.
 - Memory files: `C:\Users\m.ahmed\.claude\projects\C--Users-m-ahmed\memory\paddock-purpose.md` and `paddock-install-wipes-data.md`.
+
+### 0.9.35 live tests (2026-11-06, installed)
+- Fixed: Change folder could never be used, because GIDEON auto-restarts on the project page and the move refused while consoles ran. Now it stops them, repoints, recopies transcripts, and GIDEON resumes in the new folder. Real dialog run NOT RUN yet after the fix.
+- Fixed: a task given while GIDEON's console was dead and its board off screen waited 90 s and failed ("did not get this task"). A pending task now wakes the console.
+- Verified live on trust-test: a Bash task ran and reported (42); an AskUserQuestion task showed "GIDEON needs you in its console", posted "The orchestrator is waiting for you" in Chat and raised the bell.
+- OPEN DEFECT: after the question was answered (color.txt written), the row stayed "needs you" for 60 s+. The needs-you to running step (`mission.ts` near line 410) only fires if the console is seen busy, and the turn-end check only acts on "running". Fix next.
+- NOT RUN: Git tab, connector/plugin controls and file editor from the "Bring Claude desktop features" thread (in 0.9.35, uncommitted, not checked); real-mouse drag; Move to Claude app on a running console; mic; Opus takeover after a Claude limit.

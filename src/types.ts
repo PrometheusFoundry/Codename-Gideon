@@ -40,12 +40,14 @@ export interface Settings {
   shell: "powershell" | "pwsh" | "cmd"; // plain shell consoles on Windows; agents always start through cmd.exe
   projectsDir?: string; // where "New project" puts folders (last location used)
   background: "dots" | "grid" | "plain";
+  theme: "system" | "light" | "dark"; // colour theme; "system" follows the OS
   fontSize: string;      // terminal font size in px
   voice: boolean;        // push-to-talk and spoken replies at all
   announce: boolean;     // speak "done" / "needs you" / failures
   roles: string;         // role library, one per line: "Name: instructions"
   maxWorkers: number | string; // visible workers one orchestrator may run at once
   maxRetries: number | string; // fix-and-escalate attempts per Team worker before it needs you
+  dailyTokens: number | string; // Claude token budget per day (fresh tokens of finished GIDEON tasks; free models not counted); 0 = no limit. Warn at 80%, refuse new tasks at 100%
   routeLight: string; routeGeneral: string; routeStrong: string; // model router tiers: nv:<id>, local:<ollama>, or a Claude model
   routeBrain: string;    // second brain: the model GIDEON asks for a second opinion, same forms as the tiers
   routeFallback: string; // free model used when a tier's model fails (never a paid one); in free mode it goes first
@@ -62,7 +64,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoApprove: false, claudeApp: true, plannerEngine: "cli", plannerCli: "claude -p", plannerUrl: "https://api.groq.com/openai/v1",
   plannerModel: "openai/gpt-oss-120b", plannerKey: "", studioCli: "claude -p", voiceModel: "Xenova/whisper-base", speak: true,
   ttsVoice: "af_heart", dumpModel: "light", voiceBrain: "local:qwen3.5:0.8b", // free NVIDIA tier, then the local fallback: works when Claude is capped
-  gpu: true, desktopNotify: true, shell: "powershell", background: "dots", fontSize: "13", voice: true, announce: true, maxWorkers: 4, maxRetries: 2,
+  gpu: true, desktopNotify: true, shell: "powershell", background: "dots", theme: "system", fontSize: "13", voice: true, announce: true, maxWorkers: 4, maxRetries: 2, dailyTokens: 0,
   // Matrix 2026-10-24 (docs/gideon-directive-assessment.md §5): bolt-e4b 0.2-0.5 s, minimax-m3.1-flash 0.2-0.7 s, lightning 2-5 s, all PASS
   // (text, classify, JSON, tools). super-vl answers as private/nvidia/nemotron-3.5-super-120b-a12b, gpt-oss-20b 7-13 s: kept as options only.
   // deepseek-v4.1-flash and glm-5.3-flash timed out at 60 s.

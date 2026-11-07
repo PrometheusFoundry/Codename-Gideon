@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { personaFor } from "../src/personas.ts";
 
 // mission.ts imports Tauri and the DOM, so it is checked as text.
 const mission = readFileSync(new URL("../src/mission.ts", import.meta.url), "utf8");
@@ -24,4 +25,15 @@ test("floorplan can be added from the rail", () => {
 });
 test("floorplan view executes nothing from the repo", () => {
   assert.ok(!floorplan.includes("run_cmd") && !floorplan.includes("query.mjs"));
+});
+test("debugger, security and docs are on the roster, delegable and mapped to their personas", () => {
+  for (const [k, p, writes] of [["debugger", "sherlock", false], ["security", "aegis", false], ["docs", "scribe", true]] as const) {
+    const m = mission.match(new RegExp(String.raw`^  ${k}: \{([\s\S]*?)\n  \},`, "m"));
+    assert.ok(m, k);
+    for (const f of ["description:", "prompt:", "tools: [", "model:"]) assert.ok(m[1].includes(f), `${k} ${f}`);
+    const tools = m[1].match(/tools: \[(.*?)\]/)![1];
+    assert.equal(/"Edit"|"Write"/.test(tools), writes, `${k} tools`);
+    assert.ok(mission.includes(`${k} (`), `${k} in contract team line`);
+    assert.equal(personaFor(k).id, p, k);
+  }
 });

@@ -34,11 +34,12 @@
 4. Run `npm run check`.
 5. Done: the 0.9.25-0.9.29 work is committed locally on main (Mubeen asked 2026-11-01); not pushed.
 
-## Latest: audit gaps closed by the crew, light theme (2026-11-07, 0.9.39; committed locally, NOT installed)
+## Latest: audit gaps closed by the crew, light theme (2026-11-07, installed as 0.9.39; committed locally as 85fc73a)
 
 - Done (four sonnet FORGE workers in parallel, then a CRITIC review; GIDEON on Opus wired and fixed): daily Claude token budget (`src/budget.ts`, Settings → Limits `dailyTokens`, 0 = off; `give()` in `src/mission.ts` warns at 80% and refuses new tasks at 100%; counts fresh Claude tokens of finished tasks in `MissionData.spent`; `llm-usage.jsonl` holds only free NVIDIA/Ollama calls, so it is not counted). Verified-only completion (`src/evidence.ts`, wired in `checkReport`): a task with sub-agents is "done" only with a tester pass and, when code changed, a reviewer `SPEC: pass`; otherwise "done (unverified)" or "failed" in the summary and the chat report. ROSTER gains `debugger`, `security` (both read-only) and `docs` (haiku), lighting SHERLOCK, AEGIS, SCRIBE. Settings repaired at load (`src/settingscheck.ts`; field names logged, never values). Top-bar health says "No errors / nothing probed" instead of "Healthy". Theme setting System/Light/Dark (`applyLook` in `src/main.ts`, `:root[data-theme="light"]` in `src/styles.css`, terminals follow); status colour literals moved to tokens.
 - Checked: `npx tsc --noEmit` 0, `npm test` 169/169, `npx vite build` OK. CRITIC found a tester-summary false pass ("ℹ pass 160" read as a verdict) and a fail-open budget read; both fixed with tests.
-- NOT RUN: `npx tauri build`, install, any look at the light theme, the budget refusal in the app, a real Mission with the verdict label, the file editor's HTML preview under the CSP (static `srcdoc` with `sandbox=""` should render, scripts stay off by design).
+- Installed through the scheduled-task script `~/.paddock/thread-diag/install0939.cmd` (backup `~/.paddock/appdata-20261107-pre0939`; the real `boards.json` still has its 7 boards). Checked over the debug port 9333: version 0.9.39; the Theme select and the daily budget field are in Settings; the light palette renders (checked by switching `data-theme` for a screenshot only, the saved setting was not changed); top-bar health reads "Attention, 1 stopped"; a sandboxed `srcdoc` preview renders its inline-styled HTML with no CSP violation.
+- NOT RUN: the budget refusal in the app, a real Mission showing the verdict label, terminals redrawn in light mode, contrast measured.
 - Known limits: the budget does not count a task still running, and a task's tokens land on the day it finished. Persona art and iframes keep their dark colours in light mode.
 
 ## Latest: hardening, Code tab, change folder (2026-11-06, installed as 0.9.34; not committed)

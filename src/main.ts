@@ -34,6 +34,7 @@ import { quickOpen } from "./quickopen";
 import { mountCommand, type CommandApi } from "./command";
 import { Recorder, transcribe, speak, warmVoice, plan, chat, brainDump, previewVoice, type Plan } from "./voice";
 import { chirp, chirpFor, greet } from "./chirp";
+import { checkSettings, repairSettings } from "./settingscheck";
 import { type Board, type Ctx, type Kind, type Link, type LinkType, type Node, type Profile, type Saved, type Settings, DEFAULT_SETTINGS, uid, esc } from "./types";
 import { safeToken, safeUrl, insideRoot } from "./guard";
 import { SearchAddon } from "@xterm/addon-search";
@@ -812,10 +813,7 @@ function mountConsole(b: Board, n: Node, el: HTMLElement, body: HTMLElement, sta
   el.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove("dropping"); dropOnConsole(b, n, e); });
   const term = new Terminal({
     fontFamily: '"JetBrains Mono Variable", "Cascadia Mono", Consolas, monospace', fontSize: +settings().fontSize || 13, scrollback: 5000,
-    theme: { background: "#0e0e0e", foreground: "#e6e6e6", cursor: "#e8604d", cursorAccent: "#0e0e0e",
-      selectionBackground: "rgba(232, 96, 77, 0.35)", black: "#1a1a1a", brightBlack: "#555555", red: "#d94545",
-      green: "#6db86d", yellow: "#e8b048", blue: "#5a8fd4", magenta: "#a78bfa", cyan: "#2bbcb3", white: "#c0c0c0",
-      brightWhite: "#f5f5f5" },
+    theme: termTheme(),
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
@@ -2843,6 +2841,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     freeReason,
     failover,
     setFree: async (on) => { state.settings = { ...state.settings, freeOnly: on }; save(); if (on) await syncFree(); else await backToClaude(); },
+    dailyTokens: () => Number(settings().dailyTokens) || 0,
     routes: () => { const s = settings(); return `${s.routeFallback} first; if it fails, haiku → ${s.routeLight}, sonnet → ${s.routeGeneral}, opus and fable → ${s.routeStrong}`; },
   };
 }
@@ -3336,8 +3335,23 @@ function renderInspector() {
   }
 }
 
-/** Canvas background and terminal font size, from Settings. */
+const DARK_TERM = { background: "#0e0e0e", foreground: "#e6e6e6", cursor: "#e8604d", cursorAccent: "#0e0e0e",
+  selectionBackground: "rgba(232, 96, 77, 0.35)", black: "#1a1a1a", brightBlack: "#555555", red: "#d94545",
+  green: "#6db86d", yellow: "#e8b048", blue: "#5a8fd4", magenta: "#a78bfa", cyan: "#2bbcb3", white: "#c0c0c0",
+  brightWhite: "#f5f5f5" };
+const LIGHT_TERM = { background: "#fbfaf7", foreground: "#1f1d1a", cursor: "#c2432f", cursorAccent: "#fbfaf7",
+  selectionBackground: "rgba(194, 67, 47, 0.25)", black: "#1f1d1a", brightBlack: "#6b665e", red: "#b32d2d",
+  green: "#2f7a35", yellow: "#8a5a00", blue: "#2a5fa8", magenta: "#7c4dbd", cyan: "#0b7a74", white: "#4a4640",
+  brightWhite: "#1f1d1a" };
+const lightMq = window.matchMedia("(prefers-color-scheme: light)");
+const termTheme = () => (document.documentElement.dataset.theme === "light" ? LIGHT_TERM : DARK_TERM);
+lightMq.addEventListener("change", () => { if (settings().theme === "system") applyLook(); });
+
+/** Canvas background, theme and terminal font size, from Settings. */
 function applyLook() {
+  const t = settings().theme ?? "system";
+  document.documentElement.dataset.theme = t === "system" ? (lightMq.matches ? "light" : "dark") : t;
+  live.forEach((L) => { L.term.options.theme = termTheme(); });
   board.dataset.bg = settings().background;
   const fs = +settings().fontSize || 13;
   live.forEach((L, id) => { if (L.term.options.fontSize !== fs) { L.term.options.fontSize = fs; fitNode(id); } });
@@ -3588,6 +3602,7 @@ document.addEventListener("keydown", (e) => {
   try {
     const raw = await invoke<string>("load_state");
     if (raw) state = JSON.parse(raw);
+    if (state.settings) { const bad = checkSettings({ ...DEFAULT_SETTINGS, ...state.settings }); if (bad.length) { console.warn("settings repaired:", bad.map((p) => `${p.field} (${p.problem})`).join(", ")); state.settings = repairSettings({ ...DEFAULT_SETTINGS, ...state.settings }); } }
   } catch (e) {
     canSave = false;
     message(`Your saved boards (boards.json in the app data folder) could not be read, so Gideon will not save ` +

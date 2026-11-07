@@ -139,6 +139,7 @@
             <select name="shell"><option value="powershell">Windows PowerShell</option><option value="pwsh">PowerShell 7 (pwsh)</option>
               <option value="cmd">Command Prompt</option><option value="wsl">WSL (default distribution)</option></select></label>
           <div class="row"><label class="grow">Terminal font size <input name="fontSize" type="number" min="9" max="24"></label>
+            <label class="grow">Theme <select name="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
             <label class="grow">Canvas background <select name="background"><option value="dots">Dots</option><option value="grid">Grid</option><option value="plain">Plain</option></select></label></div>
           <div class="row"><button type="button" id="setupBtn2">AI agent setup: check installed CLIs</button></div>
         </fieldset>
@@ -202,6 +203,7 @@
           <legend>Limits</legend>
           <label>Max workers running at once per orchestrator <input name="maxWorkers" type="number" min="1" /></label>
           <label>Max retries per Team worker (fix and escalate) before it needs you <input name="maxRetries" type="number" min="1" /></label>
+          <label>Daily Claude token budget for GIDEON (0 = no limit; free models not counted; warns at 80%, stops new tasks at 100%) <input name="dailyTokens" type="number" min="0" step="100000" /></label>
         </fieldset>
         <fieldset>
           <legend>Model router</legend>

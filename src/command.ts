@@ -294,7 +294,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   function topbar() {
     const live = ctx.live(), exited = [...live.values()].filter((l) => l.status === "exited").length;
     const errs = ctx.events().filter((e) => e.kind === "error" && Date.now() - e.at < 600000).length;
-    const health = errs ? { c: "bad", t: "Errors", s: `${errs} in the last 10 min` } : exited ? { c: "wait", t: "Attention", s: `${exited} stopped` } : { c: "ok", t: "Healthy", s: "no errors seen" };
+    const health = errs ? { c: "bad", t: "Errors", s: `${errs} in the last 10 min` } : exited ? { c: "wait", t: "Attention", s: `${exited} stopped` } : { c: "ok", t: "No errors", s: "nothing probed; last 10 min" };
     const claude = claudeFound === undefined ? { c: "dim", t: "Not checked", s: "" } : claudeFound ? { c: "ok", t: "CLI found", s: "sign-in not checked" } : { c: "bad", t: "Claude CLI not found", s: "" };
     const nv = nvKey === undefined ? { c: "dim", t: "Not checked", s: "" } : nvKey ? { c: "ok", t: "Key set", s: "not tested" } : { c: "dim", t: "No NVIDIA key", s: "" };
     const ts = tasks(), busy = ts.some((t) => t.status === "Running" || t.status === "Waiting for approval");

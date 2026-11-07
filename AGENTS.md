@@ -5,7 +5,7 @@
 Honest note: these names are documentation. Gideon does not enforce them technically; they map onto the real roster in `src/mission.ts` (ROSTER) and the `gideon` CLI (alias `paddock`). GIDEON runs on `claude-opus-5-5` (user decision; verified working on Claude Code 2.1.310).
 
 ## Invocation mechanisms (verified 2026-10-24)
-- Built-in sub-agents (`--agents`): Explore (haiku), quick-edit (haiku), coder (sonnet), tester (haiku), reviewer (sonnet, read-only), researcher (sonnet, read-only web; ORACLE, added 2026-10-31), architect (opus).
+- Built-in sub-agents (`--agents`): Explore (haiku), quick-edit (haiku), coder (sonnet), tester (haiku), reviewer (sonnet, read-only), researcher (sonnet, read-only web; ORACLE, added 2026-10-31), architect (opus), debugger (sonnet, read+Bash, no edits; SHERLOCK), security (sonnet, read-only; AEGIS), docs (haiku; SCRIBE).
 - Floorplan (2026-10-31, `docs/integrations/floorplan-safo-doia-2026-10-31.md`): a Claude Code plugin, skill `floorplan`, for the plain-English app map, health check and PRD blueprints. Not installed until Mubeen runs its install commands. Gideon shows its map in a board node and reads `floorplan/graph.json` as hints; it never runs scripts from a project's `floorplan/` folder.
 - Visible worker consoles: `paddock worker <agent> --model M "<brief>"`.
 - Free text-only models: `paddock llm light|general|strong "<prompt>"` (in Gideon) or `node ~/.claude/bin/nv.mjs light|general|strong <file>` (from Claude Code). light = `nvidia/nemotron-3.5-bolt-e4b`, general = `minimaxai/minimax-m3.1-flash`, strong = `nvidia/nemotron-3.5-lightning-30b-a3b`; fallback `local:qwen3.5:0.8b`. All three PASS the 2026-10-24 matrix (text, classify, JSON, tool calls; `docs/gideon-directive-assessment.md` §5) and returned `served=` equal to the requested id. Options only: super-vl (served id is `private/nvidia/nemotron-3.5-super-120b-a12b`, LIMITED), gpt-oss-20b (7-13 s, LIMITED). FAIL, not used: deepseek-v4.1-flash, z-ai/glm-5.3-flash (60 s timeouts). Free-tier terms: UNVERIFIED (no official page found; no billing seen). Reasoning is off by default in `nv.mjs` and `src/router.ts` (`chat_template_kwargs.enable_thinking=false`; `NV_THINK=1` turns it on in nv.mjs); with reasoning on, all three models returned empty answers on a real code review. NVIDIA models are not Claude sub-agents: no files, no tools inside Gideon. Never send secrets.
@@ -73,7 +73,7 @@ First word is one status: VERIFIED (checked, with evidence) / PARTIALLY VERIFIED
 - Bias: alarm fatigue. Countermeasure: rank findings by severity, report only real ones.
 - Responsibilities: check NVIDIA_API_KEY handling, prompt contents, shell commands.
 - Boundaries: read-only; never touches keys.
-- Tools: Read, Grep, Glob. Invocation: `architect` (opus) for risky changes; a dedicated security mode is UNVERIFIED (not in ROSTER).
+- Tools: Read, Grep, Glob. Invocation: `architect` (opus) for risky changes; `security` (sonnet, read-only threat review of a diff) is in ROSTER.
 
 ### SCRIBE — docs and knowledge
 - Role: README, docs, Obsidian notes under `Gideon/`. Personality: concise, tidy.

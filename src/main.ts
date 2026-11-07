@@ -1037,7 +1037,9 @@ listen<{ id: string; event: string; body: string }>("agent-hook", ({ payload: { 
     try { n.sessionId = JSON.parse(body).session_id ?? n.sessionId; save(); } catch { /* keep the old id */ }
   }
   if (event === "working") { setStatus(id, "working"); L.since = performance.now(); }
-  if (event === "needs" || event === "done") {
+  // A mission's orchestrator ending a turn is not "your turn": the mission decides that (finished, or waiting for you) and says so itself.
+  if (event === "done" && n.role === "orchestrator") setStatus(id, "idle");
+  else if (event === "needs" || event === "done") {
     setStatus(id, focused === id ? "idle" : "needs");
     let msg = event === "done" ? "Finished its turn" : "Needs your input";
     try { msg = JSON.parse(body).message || msg; } catch { /* plain body */ }

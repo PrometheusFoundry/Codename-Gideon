@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { openInBrowser } from "./nodes";
 
 interface CmdOut { code: number; stdout: string; stderr: string }
 const h = (html: string) => Object.assign(document.createElement("div"), { className: "panel", innerHTML: html });
@@ -6,7 +7,7 @@ const q = <T extends HTMLElement>(root: HTMLElement, s: string) => root.querySel
 
 /** Branch, status, log, and commit/pull/push through the user's own git. */
 export function mountGit(body: HTMLElement, cwd: string) {
-  const p = h(`<div class="row"><b class="branch">…</b><span class="sync"></span><span class="grow"></span>
+  const p = h(`<div class="row"><b class="branch">…</b><span class="sync"></span><a class="pr" hidden></a><span class="grow"></span>
     <button data-a="refresh" title="Refresh">↻</button><button data-a="pull">Pull</button><button data-a="push">Push</button></div>
     <pre class="status"></pre>
     <div class="row"><input class="msg grow" placeholder="Commit message"><button data-a="commit">Commit all</button></div>
@@ -28,6 +29,18 @@ export function mountGit(body: HTMLElement, cwd: string) {
     q(p, ".status").textContent = files.join("\n") || "Working tree clean";
     q(p, ".log").textContent = (await git("log", "--oneline", "-8")).stdout;
   }
+  /** The branch's pull request through the user's gh. Network: on open and Refresh only, not every 5 s. */
+  async function pr() {
+    const a = q<HTMLAnchorElement>(p, ".pr");
+    const r = await invoke<CmdOut>("run_cmd", { cwd, program: "gh", args: ["pr", "view", "--json", "number,title,state,isDraft,url,statusCheckRollup"] }).catch(() => null);
+    let j: any;
+    try { j = r && !r.code ? JSON.parse(r.stdout) : null; } catch { j = null; }
+    a.hidden = !j;
+    if (!j) return;
+    const checks: any[] = j.statusCheckRollup ?? [], ok = checks.filter((c) => /^(SUCCESS|NEUTRAL|SKIPPED)$/.test(c.conclusion ?? c.state ?? "")).length;
+    a.textContent = `PR #${j.number} · ${j.isDraft ? "draft" : String(j.state).toLowerCase()}${checks.length ? ` · checks ${ok}/${checks.length}` : ""}`;
+    a.title = j.title; a.href = j.url;
+  }
   async function act(args: string[][]) {
     err.textContent = "Working…";
     for (const a of args) {
@@ -40,15 +53,18 @@ export function mountGit(body: HTMLElement, cwd: string) {
   p.onclick = (e) => {
     const a = (e.target as HTMLElement).dataset.a;
     const msg = q<HTMLInputElement>(p, ".msg");
-    if (a === "refresh") refresh();
+    const link = (e.target as HTMLElement).closest<HTMLAnchorElement>("a.pr");
+    if (link) { e.preventDefault(); void openInBrowser(link.href).catch((x) => (err.textContent = String(x))); return; }
+    if (a === "refresh") { refresh(); pr(); }
     if (a === "pull") act([["pull", "--ff-only"]]);
-    if (a === "push") act([["push"]]);
+    if (a === "push") act([["push", "-u", "origin", "HEAD"]]).then(pr);
     if (a === "commit") {
       if (!msg.value.trim()) return msg.focus();
       act([["add", "-A"], ["commit", "-m", msg.value.trim()]]).then(() => (msg.value = ""));
     }
   };
   refresh();
+  pr();
   const t = setInterval(() => (p.isConnected ? p.offsetParent && refresh() : clearInterval(t)), 5000);
 }
 

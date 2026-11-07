@@ -117,6 +117,8 @@ input, textarea, select { font: inherit; color: var(--ink); background: var(--te
 .panel .status { color: var(--needs); }
 .panel .log { color: var(--muted); }
 .panel .err { color: var(--bad); }
+.panel .pr { color: var(--accent, #2bbcb3); font-size: 12px; cursor: pointer; }
+.gdGitHost { position: relative; flex: 1; min-height: 420px; }
 .panel .sync { color: var(--muted); font-family: var(--mono); font-size: 12px; }
 .bars { display: flex; align-items: flex-end; gap: 4px; height: 140px; padding-bottom: 16px; }
 .bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; position: relative; }
@@ -1214,3 +1216,17 @@ button.gdAgentRow:hover, button.gdExec:hover { background: var(--panel-3); }
 .cdComposer label { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
 .cdComposer select { font-size: 12px; padding: 3px 6px; }
 .cdComposer .gdBtn.stop { background: var(--bad); color: var(--on-accent); }
+
+.achip.off { opacity: 0.55; }
+.gdFePrev { flex: 1; min-height: 300px; margin-top: 8px; overflow: auto; }
+.gdFePrev iframe { width: 100%; height: 100%; min-height: 500px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.gdCodeHost.withDiff { grid-template-columns: 240px minmax(0, 1fr) minmax(320px, 40%); }
+.cdDiff { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.cdDFiles { display: flex; flex-direction: column; gap: 4px; max-height: 30%; overflow: auto; }
+.cdDText { flex: 1; margin: 0; overflow: auto; font: 12px/1.45 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.cdDText .add { color: var(--ok, #6db86d); background: rgba(109, 184, 109, 0.08); }
+.cdDText .del { color: var(--bad); background: rgba(217, 69, 69, 0.08); }
+.cdDText .hunk { color: var(--muted); }
+.cdScope { display: flex; gap: 4px; }
+.cdScope .gdMini { flex: 1; }
+.gdMini.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }

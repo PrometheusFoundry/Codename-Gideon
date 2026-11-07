@@ -16,6 +16,7 @@ interface Att { name: string; path: string }
 interface Sess {
   cwd: string; list: Row[]; sel?: string; items: Item[]; note: string; model?: string; fold?: Fold; streamId?: string; running: boolean; stopped: boolean;
   err: string; query: string; hits: Map<string, string> | null; atts: Att[]; open: Set<string>; pick: { model: string; effort: string; mode: string };
+  diff: { open: boolean; files: [string, string][]; sel?: string; text: string };
   draft: string; allowed: Set<string>; mine: Set<string>; host?: HTMLElement; draw?: () => void; save?: () => void;
 }
 const S = new Map<string, Sess>(), BY_STREAM = new Map<string, Sess>();
@@ -27,7 +28,7 @@ let wired: Promise<void> | undefined;
 
 const sess = (cwd: string): Sess => {
   let s = S.get(cwd);
-  if (!s) S.set(cwd, (s = { cwd, list: [], items: [], note: "", running: false, stopped: false, err: "", query: "", hits: null, atts: [], open: new Set(), draft: "", allowed: new Set(), mine: new Set(), pick: { model: "opus", effort: "default", mode: "acceptEdits" } }));
+  if (!s) S.set(cwd, (s = { cwd, list: [], items: [], note: "", running: false, stopped: false, err: "", query: "", hits: null, atts: [], open: new Set(), diff: { open: false, files: [], text: "" }, draft: "", allowed: new Set(), mine: new Set(), pick: { model: "opus", effort: "default", mode: "acceptEdits" } }));
   return s;
 };
 const cap = (t: string) => (t.length > CAP ? `${t.slice(0, CAP)}\n… (${t.length - CAP} more characters not shown)` : t);
@@ -52,6 +53,19 @@ function wire() {
     });
   })());
 }
+
+const git = (cwd: string, args: string[]) => invoke<{ code: number; stdout: string; stderr: string }>("run_cmd", { cwd, program: "git", args, stdin: null });
+/** The Changes panel, like the desktop app's diff pane: what the working tree differs from HEAD, file by file. */
+async function loadDiff(s: Sess) {
+  if (!s.diff.open) return;
+  const st = await git(s.cwd, ["status", "--porcelain=v1", "-uall"]).catch(() => null);
+  s.diff.files = st && !st.code ? st.stdout.split("\n").filter(Boolean).map((l) => [l.slice(0, 2).trim(), l.slice(3).replace(/^.* -> /, "").replace(/^"|"$/g, "")]) : [];
+  const sel = s.diff.files.find(([, p]) => p === s.diff.sel);
+  if (!sel) { s.diff.sel = undefined; s.diff.text = st?.code ? (st.stderr || "Not a git repository.") : ""; }
+  else s.diff.text = sel[0] === "??" ? "New file, not tracked by git yet." : (await git(s.cwd, ["diff", "HEAD", "--", sel[1]]).catch(() => null))?.stdout || "No differences.";
+  s.draw?.();
+}
+const diffHtml = (text: string) => text.split("\n").map((l) => `<div class="${/^\+(?!\+\+)/.test(l) ? "add" : /^-(?!--)/.test(l) ? "del" : /^@@/.test(l) ? "hunk" : ""}">${esc(l) || " "}</div>`).join("");
 
 async function refreshList(s: Sess) {
   s.list = await invoke<Row[]>("claude_sessions", { cwd: s.cwd }).catch(() => s.list);
@@ -96,6 +110,7 @@ function finish(s: Sess, code: number, stderr: string) {
   s.fold = undefined; s.streamId = undefined; s.running = false;
   s.draw?.();
   void refreshList(s);
+  void loadDiff(s);
   void notify(s);
 }
 
@@ -151,6 +166,8 @@ function logHtml(s: Sess) {
     } else if (i.k === "result") {
       if (i.error) out.push(`<div class="cdMsg err"><div class="cdBub">${esc(i.error)}</div></div>`);
       if (n === lastRes && !s.running) for (const d of i.denials) out.push(`<div class="cdDeny">Claude was not allowed to use <b>${esc(d.tool)}</b> <button class="gdMini" data-allow="${esc(d.tool)}">Allow and retry</button></div>`);
+      // Headless Claude has no ExitPlanMode, so in plan mode it ends its turn with the plan as text. Approving switches the mode and goes on.
+      if (n === lastRes && !s.running && !i.error && s.pick.mode === "plan") out.push(`<div class="cdDeny">Plan mode: Claude only planned. <button class="gdBtn primary" data-act="approve">Approve plan and start</button> <span class="mut">switches to acceptEdits</span></div>`);
     }
   });
   if (s.running) out.push(`<div class="cdMsg"><span class="mut cdRun">Working…</span></div>`);
@@ -158,7 +175,15 @@ function logHtml(s: Sess) {
   return (s.note ? `<small class="mut">${esc(s.note)}</small>` : "") + out.join("");
 }
 
-export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string, CodeSaved>; save: () => void }) {
+/** The sidebar's "All projects" view, like the desktop app's session list: newest sessions across every open project. */
+let allMode = false, allRows: (Row & { cwd: string; label: string })[] = [];
+async function loadAll(projects: { cwd: string; label: string }[], redraw: () => void) {
+  const per = await Promise.all(projects.map(async (p) => (await invoke<Row[]>("claude_sessions", { cwd: p.cwd }).catch(() => [] as Row[])).slice(0, 40).map((r) => ({ ...r, cwd: p.cwd, label: p.label }))));
+  allRows = per.flat().sort((a, b) => b.modified_ms - a.modified_ms).slice(0, 200);
+  redraw();
+}
+
+export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string, CodeSaved>; save: () => void; projects?: () => { cwd: string; label: string }[]; go?: (cwd: string) => void }) {
   const s = sess(o.cwd);
   s.host = host;
   const saved = o.ui[o.cwd] ?? {};
@@ -168,14 +193,15 @@ export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string
   }
   s.save = () => { o.ui[o.cwd] = { ...s.pick, mode: s.pick.mode === "bypassPermissions" ? saved.mode : s.pick.mode, session: s.sel }; o.save(); };
   const opts = (list: readonly string[], v: string) => list.map((x) => `<option value="${x}"${x === v ? " selected" : ""}>${x}</option>`).join("");
-  host.innerHTML = `<aside class="cdSide"><button class="gdBtn primary" data-act="new">New session</button><input class="cdSearch" type="search" placeholder="Search sessions" autocomplete="off" spellcheck="false" value="${esc(s.query)}" />
+  host.innerHTML = `<aside class="cdSide"><button class="gdBtn primary" data-act="new">New session</button>${o.projects ? `<div class="cdScope"><button class="gdMini${allMode ? "" : " on"}" data-act="scope1">This project</button><button class="gdMini${allMode ? " on" : ""}" data-act="scopeall">All projects</button></div>` : ""}<input class="cdSearch" type="search" placeholder="Search sessions" autocomplete="off" spellcheck="false" value="${esc(s.query)}" />
       <div class="cdList" data-list></div></aside>
     <section class="cdMain"><header class="cdHead" data-head></header><div class="cdLog" data-log></div>
       <div class="gdCmd cdComposer" data-drop><div class="cdChips" data-chips></div><textarea rows="3" placeholder="Message Claude Code…  Enter sends, Shift+Enter for a new line" spellcheck="false"></textarea>
         <div class="gdCmdBar"><button data-act="attach" title="Attach files">📎</button><input type="file" multiple hidden />
           <label>Model <select data-pick="model">${opts(MODELS, s.pick.model)}</select></label><label>Effort <select data-pick="effort">${opts(EFFORTS, s.pick.effort)}</select></label>
           <label>Permissions <select data-pick="mode">${opts(MODES, s.pick.mode)}</select></label><span class="grow"></span><small class="bad" data-err></small>
-          <button class="gdBtn primary" data-act="send">Send</button></div></div></section>`;
+          <button class="gdBtn primary" data-act="send">Send</button></div></div></section>
+    <aside class="cdDiff" data-diff hidden></aside>`;
   const q = <T extends HTMLElement>(sel: string) => host.querySelector<T>(sel)!;
   const log = q("[data-log]"), ta = q<HTMLTextAreaElement>("textarea"), files = q<HTMLInputElement>("input[type=file]");
   let raf = 0;
@@ -183,12 +209,19 @@ export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string
     raf = 0;
     if (!host.isConnected) return;
     const near = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
-    q("[data-list]").innerHTML = s.list.filter((r) => !s.hits || s.hits.has(r.id)).map((r) => `<button class="cdRow${r.id === s.sel ? " on" : ""}" data-sid="${esc(r.id)}"${s.running && r.id !== s.sel ? " disabled" : ""}><b>${esc(r.title)}</b>
+    if (allMode) q("[data-list]").innerHTML = allRows.filter((r) => !s.hits || r.cwd !== o.cwd || s.hits.has(r.id)).map((r) => `<button class="cdRow${r.id === s.sel ? " on" : ""}" data-sid="${esc(r.id)}" data-cwd="${esc(r.cwd)}"${s.running ? " disabled" : ""}><b>${esc(r.title)}</b>
+      <small>${esc(r.label)} · ${age(r.modified_ms)}</small></button>`).join("") || '<small class="mut">Loading…</small>';
+    else q("[data-list]").innerHTML = s.list.filter((r) => !s.hits || s.hits.has(r.id)).map((r) => `<button class="cdRow${r.id === s.sel ? " on" : ""}" data-sid="${esc(r.id)}"${s.running && r.id !== s.sel ? " disabled" : ""}><b>${esc(r.title)}</b>
       <small>${age(r.modified_ms)} · ${kb(r.size)}</small>${s.hits?.get(r.id) ? `<em>${esc(s.hits.get(r.id)!)}</em>` : ""}</button>`).join("") || `<small class="mut">${s.hits ? "No matches." : "No sessions yet."}</small>`;
     const all = items(s), cost = all.reduce((t, i) => t + (i.k === "result" ? i.cost ?? 0 : 0), 0), link = claudeAppLink(s.sel);
     q("[data-head]").innerHTML = `<b>${esc(title(s))}</b>${s.model ? `<span class="gdChip">${esc(shortModel(s.model))}</span>` : ""}${cost ? `<span class="mut">$${cost.toFixed(3)}</span>` : ""}<span class="grow"></span>
-      <button class="gdMini" data-act="export"${all.length ? "" : " disabled"}>Export</button><button class="gdMini" data-act="app"${link && !s.running ? "" : " disabled"} title="Continue this session in the Claude desktop app">Open in Claude app</button>`;
+      <button class="gdMini${s.diff.open ? " on" : ""}" data-act="diff" title="What changed in this project's files">Changes${s.diff.open && s.diff.files.length ? ` (${s.diff.files.length})` : ""}</button><button class="gdMini" data-act="export"${all.length ? "" : " disabled"}>Export</button><button class="gdMini" data-act="app"${link && !s.running ? "" : " disabled"} title="Continue this session in the Claude desktop app">Open in Claude app</button>`;
     log.innerHTML = logHtml(s);
+    const dp = q("[data-diff]");
+    host.classList.toggle("withDiff", s.diff.open); dp.hidden = !s.diff.open;
+    if (s.diff.open) dp.innerHTML = `<header class="cdHead"><b>Changes</b><span class="grow"></span><button class="gdMini" data-act="diffrefresh">↻</button></header>
+      <div class="cdDFiles">${s.diff.files.map(([k, p]) => `<button class="cdRow${p === s.diff.sel ? " on" : ""}" data-dfile="${esc(p)}"><b class="mono">${esc(p)}</b><small>${esc(k)}</small></button>`).join("") || '<small class="mut">No changes.</small>'}</div>
+      ${s.diff.sel || s.diff.text ? `<pre class="cdDText">${diffHtml(s.diff.text)}</pre>` : ""}`;
     if (near) log.scrollTop = log.scrollHeight;
     q("[data-chips]").innerHTML = s.atts.map((a, n) => `<span class="gdChip">${esc(a.name)} <button class="gdMini" data-rm="${n}" title="Remove">×</button></span>`).join("");
     q("[data-err]").textContent = s.err;
@@ -198,6 +231,7 @@ export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string
   s.draw = () => { if (!raf) raf = requestAnimationFrame(paint); };
   paint();
   void refreshList(s);
+  if (allMode && o.projects) void loadAll(o.projects(), () => s.draw?.());
   ta.value = s.draft; ta.oninput = () => { s.draft = ta.value; };
 
   const send = () => { if (s.running) { s.stopped = true; void invoke("stream_kill", { id: s.streamId }).catch((e) => { s.err = String(e); s.draw?.(); }); return; } const t = ta.value; if (!t.trim()) return; ta.value = ""; s.draft = ""; void runTurn(s, t).then(() => { if (s.draft && ta.isConnected) ta.value = s.draft; }); };
@@ -231,9 +265,18 @@ export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string
     const a = t.closest<HTMLAnchorElement>(".cdBub a[href]");
     if (a) { e.preventDefault(); const h = a.getAttribute("href") ?? ""; if (/^https?:\/\//.test(h)) void openInBrowser(h).catch((er) => { s.err = String(er); s.draw?.(); }); return; }
     const row = t.closest<HTMLElement>("[data-sid]"), allow = t.closest<HTMLElement>("[data-allow]")?.dataset.allow, rm = t.closest<HTMLElement>("[data-rm]")?.dataset.rm;
+    if (act === "scope1" || act === "scopeall") { allMode = act === "scopeall"; host.querySelectorAll("[data-act^=scope]").forEach((b) => b.classList.toggle("on", (b as HTMLElement).dataset.act === act)); if (allMode && o.projects) void loadAll(o.projects(), () => s.draw?.()); s.draw?.(); return; }
+    if (row?.dataset.cwd && row.dataset.cwd !== o.cwd && !s.running) { const other = sess(row.dataset.cwd); if (!other.running) { void loadSession(other, row.dataset.sid); o.go?.(row.dataset.cwd); } return; }
     if (row && !s.running) void loadSession(s, row.dataset.sid);
     else if (allow) void runTurn(s, `Permission granted for ${allow}. Continue.`, [allow]);
     else if (rm !== undefined) { s.atts.splice(Number(rm), 1); s.draw?.(); }
+    else if (act === "approve") {
+      s.pick.mode = "acceptEdits"; s.save?.();
+      const sel = host.querySelector<HTMLSelectElement>("select[data-pick=mode]"); if (sel) sel.value = "acceptEdits";
+      void runTurn(s, "The plan is approved. Implement it now.");
+    } else if (act === "diff") { s.diff.open = !s.diff.open; s.draw?.(); void loadDiff(s); }
+    else if (act === "diffrefresh") void loadDiff(s);
+    else if (t.closest<HTMLElement>("[data-dfile]")) { s.diff.sel = t.closest<HTMLElement>("[data-dfile]")!.dataset.dfile; void loadDiff(s); }
     else if (act === "new") void loadSession(s);
     else if (act === "attach") files.click();
     else if (act === "send") send();

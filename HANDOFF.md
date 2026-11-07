@@ -341,3 +341,11 @@ The GIDEON team roster (ATLAS, FORGE, ORACLE, SHERLOCK, SENTINEL, AEGIS, SCRIBE,
 - Verified live on trust-test: a Bash task ran and reported (42); an AskUserQuestion task showed "GIDEON needs you in its console", posted "The orchestrator is waiting for you" in Chat and raised the bell.
 - OPEN DEFECT: after the question was answered (color.txt written), the row stayed "needs you" for 60 s+. The needs-you to running step (`mission.ts` near line 410) only fires if the console is seen busy, and the turn-end check only acts on "running". Fix next.
 - NOT RUN: Git tab, connector/plugin controls and file editor from the "Bring Claude desktop features" thread (in 0.9.35, uncommitted, not checked); real-mouse drag; Move to Claude app on a running console; mic; Opus takeover after a Claude limit.
+
+### 0.9.36-0.9.37 live tests (2026-11-07, installed as 0.9.37)
+- Fixed: a finished GIDEON task left its console card on "needs" with a ring, because the "Mission done" notification marks the card after `settle` cleared it; `settle` now runs after `notify` (`mission.ts`). A mission orchestrator's Stop hook no longer marks its card "needs" either (`main.ts`). Verified: card idle, no ring, after a real task.
+- Fixed: connector/plugin controls refused every real name (`/^[w.@:/-]+$/` was missing its backslash, `agents.ts`).
+- Verified live: Change folder end to end through the real dialogs on trust-test (boards, chat, transcripts and snapshot; GIDEON then did a task in the new folder); Git tab status, log, commit, push error on a throwaway repo; file editor edit, save and Markdown preview; plugin toggle confirm (cancelled); Code tab plan mode with Approve plan and start; Changes panel with per-file diff; All projects session list opening another project's session; real-mouse drag (moved exactly 150,60); Move to Claude app's "Stop and move" dialog on a running console (cancelled).
+- Install note: a force-killed Gideon with live consoles made the NSIS update fail with rc 2. Close Gideon cleanly first (answer its quit dialog), then install.
+- Not run: removing a real MCP server (classifier-blocked, needs Mubeen), the import into the Claude app on a running console, mic, Opus takeover after a real Claude limit.
+- Known small issue: each new GIDEON session leaves the old console card on the board (GIDEON, GIDEON 2, GIDEON 3).

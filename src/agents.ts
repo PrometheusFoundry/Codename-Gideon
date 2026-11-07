@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
 import { type Node, el } from "./types";
 
 // ---------- reading a project's Claude Code setup ----------
@@ -13,7 +13,7 @@ export interface Inventory {
   subagents: SubAgent[];
   commands: Item[];
   skills: Item[];
-  mcp: { name: string; scope: Scope; def: unknown }[];
+  mcp: { name: string; scope: Scope; def: unknown; cli: "project" | "user" | "local" /* claude mcp's -s */ }[];
   plugins: { name: string; enabled: boolean }[];
 }
 
@@ -79,12 +79,12 @@ export async function inventory(cwd: string): Promise<Inventory> {
   }
   // MCP servers: project .mcp.json, then the user's ~/.claude.json (global and this project's entry).
   const proj = await readJson(join(cwd, ".mcp.json"));
-  Object.entries(proj?.mcpServers ?? {}).forEach(([name, def]) => inv.mcp.push({ name, scope: "project", def }));
+  Object.entries(proj?.mcpServers ?? {}).forEach(([name, def]) => inv.mcp.push({ name, scope: "project", def, cli: "project" }));
   const user = await readJson(join(home, ".claude.json"));
-  Object.entries(user?.mcpServers ?? {}).forEach(([name, def]) => inv.mcp.push({ name, scope: "user", def }));
+  Object.entries(user?.mcpServers ?? {}).forEach(([name, def]) => inv.mcp.push({ name, scope: "user", def, cli: "user" }));
   const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
   const pe = Object.entries(user?.projects ?? {}).find(([p]) => norm(p) === norm(cwd))?.[1] as any;
-  Object.entries(pe?.mcpServers ?? {}).forEach(([name, def]) => inv.mcp.push({ name, scope: "project", def }));
+  Object.entries(pe?.mcpServers ?? {}).forEach(([name, def]) => inv.mcp.push({ name, scope: "project", def, cli: "local" }));
   const installed = await readJson(join(home, ".claude", "plugins", "installed_plugins.json"));
   Object.keys(installed?.plugins ?? {}).forEach((name) => inv.plugins.some((p) => p.name === name) || inv.plugins.push({ name, enabled: false }));
   return inv;
@@ -95,6 +95,13 @@ export function agentFile(a: { name: string; description: string; model?: string
   if (a.tools?.length) lines.push(`tools: ${a.tools.join(", ")}`);
   if (a.model && a.model !== "inherit") lines.push(`model: ${a.model}`);
   return lines.concat("---", "", a.prompt.trim(), "").join("\n");
+}
+
+/** Runs `claude <args>` (no shell) for connector and plugin changes; the names come from config files, so they are checked first. */
+async function claudeCli(args: string[]) {
+  if (!args.every((a) => /^[\w.@:/-]+$/.test(a))) throw new Error("Unexpected characters in a name.");
+  const r = await invoke<{ code: number; stdout: string; stderr: string }>("run_cmd", { cwd: ".", program: "claude", args, stdin: null });
+  if (r.code) throw new Error((r.stderr || r.stdout).trim().slice(0, 600) || `claude exited with ${r.code}`);
 }
 
 // ---------- the Agents studio node ----------
@@ -133,6 +140,11 @@ export function mountAgents(body: HTMLElement, _n: Node, host: StudioHost) {
     return b;
   };
 
+  async function change(question: string, args: string[]) {
+    if (!(await ask(question, { kind: "warning" }))) return;
+    try { await claudeCli(args); } catch (e) { await message(String(e instanceof Error ? e.message : e), { kind: "error" }); }
+    render();
+  }
   async function render() {
     root.replaceChildren(el("p", "hint", "Reading the project's Claude Code setup…"));
     inv = await inventory(host.cwd);
@@ -160,8 +172,10 @@ export function mountAgents(body: HTMLElement, _n: Node, host: StudioHost) {
     const bot = el("div", "atier");
     bot.append(
       box("Hooks", "hooks", hooks.map(({ h, s }) => chip(h, s.scope, `defined in ${s.path}`, () => host.openFile(s.path, "settings"))), "No hooks."),
-      box("MCP servers", "mcp", i.mcp.map((m) => chip(m.name, m.scope, JSON.stringify(m.def).slice(0, 300))), "No MCP servers."),
-      box("Plugins", "plugins", i.plugins.map((p) => chip(p.name.split("@")[0], "", `${p.name}${p.enabled ? " (enabled)" : " (installed)"}`)), "No plugins."),
+      box("MCP servers", "mcp", i.mcp.map((m) => chip(m.name, m.scope, `${JSON.stringify(m.def).slice(0, 300)}
+Click to remove`, () => change(`Remove the MCP server "${m.name}" (${m.cli} scope)? Claude Code sessions started afterwards won't have it. Add it back with claude mcp add.`, ["mcp", "remove", m.name, "-s", m.cli]))), "No MCP servers."),
+      box("Plugins", "plugins", i.plugins.map((p) => { const c = chip(p.name.split("@")[0], "", `${p.name}${p.enabled ? " (enabled)" : " (off)"}
+Click to turn ${p.enabled ? "off" : "on"}`, () => change(`Turn ${p.enabled ? "off" : "on"} the plugin "${p.name}"? New Claude Code sessions pick up the change.`, ["plugin", p.enabled ? "disable" : "enable", p.name])); c.classList.toggle("off", !p.enabled); return c; }), "No plugins."),
     );
     const legend = el("div", "alegend");
     legend.innerHTML = `<span class="achip project">project</span><span class="achip user">user</span><span class="grow"></span>`;

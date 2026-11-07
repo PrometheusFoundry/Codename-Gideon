@@ -14,6 +14,8 @@ import { mountMatrix, type MatrixView } from "./matrix";
 import { PERSONA, PERSONAS, personaModel } from "./personas";
 import { sprite } from "./sprites";
 import { mountCode } from "./codesession";
+import { mountGit } from "./panels";
+import { mountFileEdit } from "./fileedit";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
 // every value shown comes from that state, and anything not known is said plainly ("Not checked", "Unknown", ...).
@@ -54,8 +56,8 @@ export interface CommandCtx {
 }
 export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean; openProject(cwd: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void }
 export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "project";
-type PTab = "overview" | "chat" | "code" | "threads" | "tasks" | "files" | "instructions" | "memory" | "workflows" | "settings";
-const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["code", "Code"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["workflows", "Workflows"], ["settings", "Settings"]];
+type PTab = "overview" | "chat" | "code" | "git" | "threads" | "tasks" | "files" | "instructions" | "memory" | "workflows" | "settings";
+const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["code", "Code"], ["git", "Git"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["workflows", "Workflows"], ["settings", "Settings"]];
 
 const HOUR = 3600000, SESSION = 4 * HOUR, LOW = 3 * HOUR, HANDOFF = 3.75 * HOUR;
 const I: Record<string, string> = {
@@ -99,7 +101,7 @@ const pill = (s: Task["status"]) => `<span class="gdPill ${{ Running: "run", "Wa
 
 export function mountCommand(ctx: CommandCtx): CommandApi {
   const root = document.getElementById("gideon")!;
-  let projCwd = "", projTab: PTab = "overview", projBranch = "", pFiles: string[] | null = null, pFilesFor = "", pFilter = "", showArchived = false, removedList: string[] = [], instr = { cwd: "", text: "", dirty: false, note: "" };
+  let pOpen = "" /* file open in the Files tab's editor */, projCwd = "", projTab: PTab = "overview", projBranch = "", pFiles: string[] | null = null, pFilesFor = "", pFilter = "", showArchived = false, removedList: string[] = [], instr = { cwd: "", text: "", dirty: false, note: "" };
   let lf: "unknown" | "down" | "starting" | "up" | "failed" = "unknown", lfErr = "", lfStartedAt = 0, lfPolled = 0, lfBusy = false, lfTried = false, home = "";
   const thinking = new Set<string>(), mdHtml = new WeakMap<ChatMsg, string>();
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
@@ -612,9 +614,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       overview: () => `<div class="gdFull"><section class="gdCard gdGideonCard" data-panel="pGideon"></section><div data-panel="pOverview" class="gdFull"></div><section class="gdCard" data-panel="pQueue"></section></div>`,
       chat: () => `<section class="gdCard gdGideonCard" data-panel="pGideon"></section>${chatBox(`What should we do in ${projLabel(projCwd)}?`, true)}`,
       code: () => '<div class="gdCodeHost" data-code></div>',
+      git: () => '<section class="gdCard gdFull gdGitHost" data-git></section>',
       threads: () => `<div class="gdFull"><section class="gdCard" data-panel="pThreads"></section></div>`,
       tasks: kanban,
-      files: () => `<div class="gdFull"><label class="gdFilter gdPField">Find a file<input id="gdPFilter" value="${esc(pFilter)}" autocomplete="off" /></label><section class="gdCard" data-panel="pFilesPanel"></section></div>`,
+      files: () => pOpen.startsWith(`${projCwd}/`) ? '<section class="gdCard gdFull gdPEdit" data-fedit></section>' : `<div class="gdFull"><label class="gdFilter gdPField">Find a file<input id="gdPFilter" value="${esc(pFilter)}" autocomplete="off" /></label><section class="gdCard" data-panel="pFilesPanel"></section></div>`,
       instructions: () => `<section class="gdCard gdFull gdPEdit"><header class="gdHead"><h3>Instructions</h3><span class="gdCount">CLAUDE.md</span><span class="grow"></span><small class="mut" data-instrnote></small><button class="gdBtn primary" data-act="instrsave">Save</button></header><small class="mut">Claude Code reads this file in every session started in this project.</small><textarea id="gdInstr" spellcheck="false"></textarea></section>`,
       memory: () => `<section class="gdCard gdFull gdPEdit"><header class="gdHead"><h3>Project memory</h3><span class="grow"></span><small class="mut">Saved as you type</small></header><small class="mut">The same notes as this project's Memory panel on the board.</small><textarea id="gdPMem" spellcheck="false"></textarea></section>`,
       workflows: () => `<div class="gdFull"><section class="gdCard" data-panel="pLangflow"></section>${P("flow")}${P("workflows")}</div>`,
@@ -655,8 +658,11 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   /** Inputs of the project tabs live outside the patched panels, so a refresh never eats what is being typed. */
   function mountProjectTab() {
     if (page !== "project") return;
-    if (projTab === "code") { const h = root.querySelector<HTMLElement>("[data-code]"); if (h) mountCode(h, { cwd: projCwd, ui: (ui().code ??= {}), save: () => ctx.save() }); }
+    if (projTab === "git") { const h = root.querySelector<HTMLElement>("[data-git]"); if (h) mountGit(h, projCwd); }
+    if (projTab === "code") { const h = root.querySelector<HTMLElement>("[data-code]"); if (h) mountCode(h, { cwd: projCwd, ui: (ui().code ??= {}), save: () => ctx.save(), projects: () => openProjects().map((c) => ({ cwd: c, label: projLabel(c) })), go: (c) => openProject(c, "code") }); }
     if (projTab === "files") {
+      const fe = root.querySelector<HTMLElement>("[data-fedit]");
+      if (fe) return mountFileEdit(fe, pOpen, pOpen.slice(projCwd.length + 1), () => { pOpen = ""; shell(); });
       if (pFilesFor !== projCwd) { pFiles = null; pFilesFor = projCwd; invoke<string[]>("list_files", { root: projCwd, ext: "*" }).then((l) => { pFiles = l; refresh(); }, () => { pFiles = []; refresh(); }); }
       const f = root.querySelector<HTMLInputElement>("#gdPFilter");
       if (f) f.oninput = () => { pFilter = f.value; refresh(); };
@@ -842,7 +848,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       return;
     }
     const pf = q("[data-pfile]")?.dataset.pfile;
-    if (pf) return ctx.showText(pf, await invoke<string>("read_text", { path: `${projCwd}/${pf}` }).catch(() => `Cannot read ${pf}.`));
+    if (pf) { pOpen = `${projCwd}/${pf}`; return shell(); }
     const lfu = q("[data-lf]")?.dataset.lf;
     if (lfu) return void openInBrowser(lfu).catch(() => ctx.showText("Langflow", lfu));
     const hv = q("[data-hive]")?.dataset.hive;

@@ -155,6 +155,7 @@ export interface MissionHost {
   send(id: string, text: string): Promise<boolean>;
   keys(id: string, data: string): void;
   kill(id: string): void;     // end the console for good (the session cap)
+  drop(id: string): void;     // take a console card off the board (its Claude session stays on disk)
   onHook(cb: (consoleId: string, event: string, body: any) => void): () => void;
   onTurnDone(cb: (id: string) => void): () => void;
   notify(id: string | undefined, title: string, body: string, alert?: boolean): void;
@@ -271,7 +272,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     const c = m();
     if (c && (c.chat || c.status === "stopped")) {
       if (!(await ask(`${c.capped ? CAPPED_MSG + ".\n\n" : ""}Start a new orchestrator session? The current one (${Math.round((Date.now() - (c.sessionAt ?? c.startedAt)) / 60000)} min) is closed and the 4-hour clock starts again.`, { title: "New session", kind: "warning", okLabel: "Start new session" }))) return false;
-      if (c.masterId && host.running(c.masterId)) host.kill(c.masterId); // two orchestrators must not work one repository, and a stopped one has no clock
+      // Two orchestrators must not work one repository, and a stopped one has no clock. Its card goes too, so old GIDEONs do not pile up; the session stays in the Code tab list.
+      if (c.masterId) host.drop(c.masterId);
       d.history.unshift({ task: c.task || "(chat)", at: c.sessionAt ?? c.startedAt, minutes: Math.round((Date.now() - (c.sessionAt ?? c.startedAt)) / 600) / 100, fresh: 0, cached: 0, byModel: {}, subs: c.subs.length,
         outcome: `Session ${c.id} replaced by a new session at ${new Date().toISOString()} (confirmed by the user${c.capped ? ", after the session limit" : ""})` });
       d.history.splice(12);

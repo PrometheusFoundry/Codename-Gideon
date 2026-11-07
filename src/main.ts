@@ -2827,6 +2827,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     send: (id, text) => send(id, text),
     keys: (id, data) => { invoke("pty_write", { id, data }); },
     kill: killConsole,
+    drop: (id) => { const n = nodeOf(id); if (n) { removeNode(boardOf(id), n); save(); } },
     onHook: (cb) => { hookListeners.add(cb); return () => { hookListeners.delete(cb); }; },
     onTurnDone: (cb) => { turnListeners.add(cb); return () => { turnListeners.delete(cb); }; },
     notify: (id, title, body, alert) => { notify(id, title, body, alert); if (title !== "Mission done") gideon?.report(b.cwd, body); }, // "Mission done" has its own full report
@@ -3597,6 +3598,14 @@ document.addEventListener("keydown", (e) => {
   state.boards.forEach((b) => b.nodes.forEach((n) => n.loop && (n.loop.on = false)));
   // No console survives a restart, so no sub-agent is still running: both copies (card and mission) are ended.
   state.boards.forEach((b) => b.nodes.forEach((n) => { if (n.kind === "subagent" && n.data) endStaleSubs([n.data]); if (n.kind === "mission" && n.data?.current?.subs) endStaleSubs(n.data.current.subs); }));
+  // GIDEON consoles of replaced sessions (before 0.9.38 they stayed on the board); their sessions stay on disk for the Code tab.
+  for (const b of state.boards) {
+    const masters = new Set(b.nodes.filter((n) => n.kind === "mission").map((n) => n.data?.current?.masterId));
+    const old = new Set(b.nodes.filter((n) => n.kind === "console" && n.role === "orchestrator" && /^GIDEON( \d+)?$/.test(n.title) && !masters.has(n.id)).map((n) => n.id));
+    if (!old.size || !b.nodes.some((n) => n.kind === "mission")) continue;
+    b.nodes = b.nodes.filter((n) => !old.has(n.id));
+    b.links = (b.links ?? []).filter((l) => !old.has(l.from) && !old.has(l.to));
+  }
   scrollDir = await invoke<string>("app_dir", { sub: "scrollback" });
   // Terminals measure their font when they open; wait for JetBrains Mono so columns line up.
   await Promise.race([document.fonts.load('13px "JetBrains Mono Variable"'), wait(1500)]).catch(() => {});

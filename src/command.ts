@@ -101,7 +101,7 @@ const pill = (s: Task["status"]) => `<span class="gdPill ${{ Running: "run", "Wa
 
 export function mountCommand(ctx: CommandCtx): CommandApi {
   const root = document.getElementById("gideon")!;
-  let pOpen = "" /* file open in the Files tab's editor */, projCwd = "", projTab: PTab = "overview", projBranch = "", pFiles: string[] | null = null, pFilesFor = "", pFilter = "", showArchived = false, removedList: string[] = [], instr = { cwd: "", text: "", dirty: false, note: "" };
+  let codeSplit = "" /* second project shown beside the Code tab (split view) */, pOpen = "" /* file open in the Files tab's editor */, projCwd = "", projTab: PTab = "overview", projBranch = "", pFiles: string[] | null = null, pFilesFor = "", pFilter = "", showArchived = false, removedList: string[] = [], instr = { cwd: "", text: "", dirty: false, note: "" };
   let lf: "unknown" | "down" | "starting" | "up" | "failed" = "unknown", lfErr = "", lfStartedAt = 0, lfPolled = 0, lfBusy = false, lfTried = false, home = "";
   const thinking = new Set<string>(), mdHtml = new WeakMap<ChatMsg, string>();
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
@@ -613,7 +613,12 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const body: Record<PTab, () => string> = {
       overview: () => `<div class="gdFull"><section class="gdCard gdGideonCard" data-panel="pGideon"></section><div data-panel="pOverview" class="gdFull"></div><section class="gdCard" data-panel="pQueue"></section></div>`,
       chat: () => `<section class="gdCard gdGideonCard" data-panel="pGideon"></section>${chatBox(`What should we do in ${projLabel(projCwd)}?`, true)}`,
-      code: () => '<div class="gdCodeHost" data-code></div>',
+      code: () => {
+        const others = openProjects().filter((c) => c !== projCwd);
+        if (!others.includes(codeSplit)) codeSplit = "";
+        return `<div class="cdSplitBar"><span class="grow"></span><label class="mut">Split view <select data-codesplit><option value="">Off</option>${others.map((c) => `<option value="${esc(c)}"${c === codeSplit ? " selected" : ""}>${esc(projLabel(c))}</option>`).join("")}</select></label></div>
+          <div class="cdSplit${codeSplit ? " two" : ""}"><div class="gdCodeHost" data-code></div>${codeSplit ? '<div class="gdCodeHost" data-code2></div>' : ""}</div>`;
+      },
       git: () => '<section class="gdCard gdFull gdGitHost" data-git></section>',
       threads: () => `<div class="gdFull"><section class="gdCard" data-panel="pThreads"></section></div>`,
       tasks: kanban,
@@ -659,7 +664,13 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   function mountProjectTab() {
     if (page !== "project") return;
     if (projTab === "git") { const h = root.querySelector<HTMLElement>("[data-git]"); if (h) mountGit(h, projCwd); }
-    if (projTab === "code") { const h = root.querySelector<HTMLElement>("[data-code]"); if (h) mountCode(h, { cwd: projCwd, ui: (ui().code ??= {}), save: () => ctx.save(), projects: () => openProjects().map((c) => ({ cwd: c, label: projLabel(c) })), go: (c) => openProject(c, "code") }); }
+    if (projTab === "code") {
+      const projects = () => openProjects().map((c) => ({ cwd: c, label: projLabel(c) }));
+      const h = root.querySelector<HTMLElement>("[data-code]"); if (h) mountCode(h, { cwd: projCwd, ui: (ui().code ??= {}), save: () => ctx.save(), projects, go: (c) => openProject(c, "code") });
+      // One session per project, so the second pane is another project; picking a session there keeps the split.
+      const h2 = root.querySelector<HTMLElement>("[data-code2]"); if (h2) mountCode(h2, { cwd: codeSplit, ui: (ui().code ??= {}), save: () => ctx.save(), projects, go: (c) => { codeSplit = c === projCwd ? "" : c; shell(); } });
+      const sp = root.querySelector<HTMLSelectElement>("[data-codesplit]"); if (sp) sp.onchange = () => { codeSplit = sp.value; shell(); };
+    }
     if (projTab === "files") {
       const fe = root.querySelector<HTMLElement>("[data-fedit]");
       if (fe) return mountFileEdit(fe, pOpen, pOpen.slice(projCwd.length + 1), () => { pOpen = ""; shell(); });

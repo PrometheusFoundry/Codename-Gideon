@@ -1230,3 +1230,9 @@ button.gdAgentRow:hover, button.gdExec:hover { background: var(--panel-3); }
 .cdScope { display: flex; gap: 4px; }
 .cdScope .gdMini { flex: 1; }
 .gdMini.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
+.cdSplitBar { display: flex; align-items: center; gap: 8px; }
+.cdSplit { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.cdSplit.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.cdSplit.two .gdCodeHost { grid-template-columns: 200px minmax(0, 1fr); }
+.cdSplit.two .gdCodeHost.withDiff { grid-template-columns: 0 minmax(0, 1fr) minmax(260px, 45%); }
+.cdSplit.two .gdCodeHost.withDiff .cdSide { display: none; }

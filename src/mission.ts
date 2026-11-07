@@ -4,7 +4,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { type Node, el } from "./types";
 import { checkDispatch } from "./outcomes";
 import { appendOutcome } from "./outlog";
-import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, countsAsWork } from "./liveness";
+import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, countsAsWork, interruptedByRestart } from "./liveness";
 import { claudeDown } from "./router";
 import { isAsking } from "./stall";
 
@@ -214,6 +214,12 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
   body.append(root);
   const m = () => d.current;
   { const mg = d.current && migrateClock(d.current); if (mg) { Object.assign(d.current!, mg); host.save(); } }
+  if (d.current && interruptedByRestart(d.current)) { // the app just started, so no console is alive: "working" is a leftover, and Continue must be able to send
+    const task = d.current.task;
+    Object.assign(d.current, { status: "ready", pending: undefined, acked: true });
+    setTimeout(() => host.report(`**A restart stopped GIDEON during:** ${task}\n\nPress Continue from handoff to pick it up.`), 2000); // after the chat exists
+    host.save();
+  }
   const active = () => !!m() && ["starting", "running", "needs-you", "ready"].includes(m()!.status);
 
   async function start(chat = false) {

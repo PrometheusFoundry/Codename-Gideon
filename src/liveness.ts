@@ -45,3 +45,13 @@ export function answerBefore(lines: string[], at: number) {
 
 /** Output before the first hook marks a console "working" too, and a trust prompt is such output: only a hooked console can be doing work. */
 export const countsAsWork = (busy: boolean, hooked: boolean) => busy && hooked;
+
+/** Checked once, when the app starts: a standing session saved mid-task, whose console died with the app. */
+export const interruptedByRestart = (c: { chat?: boolean; status: string; capped?: boolean }) => !!c.chat && !c.capped && (c.status === "running" || c.status === "starting" || c.status === "needs-you");
+
+/** Sub-agents saved as running died with the app: mark them done so cards stop saying "Running" and a turn end is not held back. Returns how many changed. */
+export function endStaleSubs(cards: { status: string; endedAt?: number; result?: string }[], now = Date.now()) {
+  let n = 0;
+  for (const s of cards) if (s.status === "running") { Object.assign(s, { status: "done", endedAt: now, result: s.result || "Stopped: Gideon restarted before this sub-agent finished." }); n++; }
+  return n;
+}

@@ -154,7 +154,7 @@ test("work ledger: statuses map to columns, junk rows are skipped, old done rows
   assert.equal(col(i, "needs")[0].id, "w:b"); assert.equal(col(i, "review")[0].id, "w:c");
   assert.equal(col(i, "done").length, 0);
   const a = col(i, "progress").find((c) => c.id === "w:a")!; assert.equal(a.source, "Claude"); assert.equal(a.exec!.state, "running"); assert.equal(a.url, "https://claude.ai/x"); assert.equal(a.agent, "Claude");
-  const e = col(i, "progress").find((c) => c.id === "w:e")!; assert.equal(e.detail, "Stale"); assert.match(e.exec!.activity, /No update/);
+  const e = col(i, "progress").find((c) => c.id === "w:e")!; assert.equal(e.detail, "Stale"); assert.match(e.exec!.activity, /No update/); assert.equal(e.exec!.state, "exited");
   assert.equal(metrics(i).wip, 4); assert.equal(metrics(i).needs, 1);
   assert.deepEqual(parseWork("not json"), []); assert.deepEqual(parseWork(""), []);
 });

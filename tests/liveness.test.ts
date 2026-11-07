@@ -1,7 +1,7 @@
 // Tests for src/liveness.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerBefore, countsAsWork, orphanCheck, trustWait, sessionUnused, missionView, GRACE_MS } from "../src/liveness.ts";
+import { answerBefore, countsAsWork, endStaleSubs, interruptedByRestart, orphanCheck, trustWait, sessionUnused, missionView, GRACE_MS } from "../src/liveness.ts";
 
 const p = (o: Partial<Parameters<typeof orphanCheck>[0]> = {}) => ({ status: "running", running: true, hooked: true, trustPrompt: false, now: 1_000_000, ...o });
 
@@ -75,4 +75,18 @@ test("a trust prompt on screen is not work, though its output marks the console 
   assert.equal(countsAsWork(true, false), false);
   assert.equal(countsAsWork(true, true), true);
   assert.equal(countsAsWork(false, true), false);
+});
+
+test("a session saved mid-task counts as interrupted at startup; idle, stopped and capped ones do not", () => {
+  for (const status of ["running", "starting", "needs-you"]) assert.equal(interruptedByRestart({ chat: true, status }), true);
+  for (const status of ["ready", "stopped", "done"]) assert.equal(interruptedByRestart({ chat: true, status }), false);
+  assert.equal(interruptedByRestart({ chat: true, status: "running", capped: true }), false);
+  assert.equal(interruptedByRestart({ status: "running" }), false);
+});
+
+test("sub-agents saved as running are ended at startup; finished ones keep their result", () => {
+  const cards = [{ status: "running" }, { status: "done", result: "ok", endedAt: 5 }] as { status: string; endedAt?: number; result?: string }[];
+  assert.equal(endStaleSubs(cards, 9), 1);
+  assert.deepEqual(cards[0], { status: "done", endedAt: 9, result: "Stopped: Gideon restarted before this sub-agent finished." });
+  assert.deepEqual(cards[1], { status: "done", result: "ok", endedAt: 5 });
 });

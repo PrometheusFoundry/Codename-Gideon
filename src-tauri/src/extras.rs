@@ -627,7 +627,11 @@ pub struct UsageRow {
 fn jsonl_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = e.path();
-        if p.is_dir() {
+        let Ok(ft) = e.file_type() else { continue };
+        if ft.is_symlink() {
+            continue; // no links or junctions: a loop would recurse forever (AEGIS)
+        }
+        if ft.is_dir() {
             jsonl_files(&p, out);
         } else if p.extension().is_some_and(|x| x == "jsonl") {
             out.push(p);
@@ -678,6 +682,152 @@ pub async fn claude_usage(dirs: Vec<String>, since: String) -> Vec<UsageRow> {
         }
     }
     agg.into_values().collect()
+}
+
+// ---------- usage page: Claude Code transcripts as numbers only (no message text leaves the parser) ----------
+#[derive(Clone, Default, serde::Serialize)]
+pub struct ClaudeRow {
+    at: u64,
+    model: String,
+    input: u64,
+    output: u64,
+    cache_read: u64,
+    cache_write_5m: u64,
+    cache_write_1h: u64,
+}
+
+/// RFC3339 ("2026-11-07T12:34:56.789Z", or with +hh:mm) to unix ms. None when it does not parse.
+fn parse_ts_ms(s: &str) -> Option<u64> {
+    let b = s.as_bytes();
+    let d = |i: usize, n: usize| -> Option<i64> { s.get(i..i + n)?.parse::<i64>().ok() };
+    if b.len() < 19 || b[4] != b'-' || b[7] != b'-' || !(b[10] == b'T' || b[10] == b' ') || b[13] != b':' || b[16] != b':' {
+        return None;
+    }
+    let (y, m, day, h, mi, sec) = (d(0, 4)?, d(5, 2)?, d(8, 2)?, d(11, 2)?, d(14, 2)?, d(17, 2)?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&day) || h > 23 || mi > 59 || sec > 60 {
+        return None;
+    }
+    let mut i = 19;
+    let mut ms = 0i64;
+    if b.get(i) == Some(&b'.') {
+        let digits: String = s[i + 1..].chars().take_while(|c| c.is_ascii_digit()).collect();
+        ms = format!("{:0<3}", digits).get(..3)?.parse().ok()?;
+        i += 1 + digits.len();
+    }
+    let off = match b.get(i) {
+        Some(b'+') | Some(b'-') => {
+            let sign = if b[i] == b'+' { 1 } else { -1 };
+            sign * (d(i + 1, 2)? * 60 + d(i + 4, 2).unwrap_or(0))
+        }
+        _ => 0,
+    };
+    // days from civil (Howard Hinnant)
+    let (yy, mm) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * mm + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    let secs = days * 86400 + h * 3600 + mi * 60 + sec - off * 60;
+    u64::try_from(secs * 1000 + ms).ok()
+}
+
+/// One transcript line to (dedupe key, row). Unknown shapes give None, never a panic.
+fn parse_usage_line(line: &str) -> Option<(Option<String>, ClaudeRow)> {
+    if !line.contains("\"usage\"") {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    let u = &v["message"]["usage"];
+    if !u.is_object() {
+        return None;
+    }
+    let at = parse_ts_ms(v["timestamp"].as_str()?)?;
+    let n = |x: &serde_json::Value| x.as_u64().unwrap_or(0);
+    let total_w = n(&u["cache_creation_input_tokens"]);
+    let cc = &u["cache_creation"];
+    let (w5, w1) = if cc.is_object() { (n(&cc["ephemeral_5m_input_tokens"]), n(&cc["ephemeral_1h_input_tokens"])) } else { (total_w, 0) };
+    let (id, rid) = (v["message"]["id"].as_str().unwrap_or(""), v["requestId"].as_str().unwrap_or(""));
+    let key = (!id.is_empty() || !rid.is_empty()).then(|| format!("{id}:{rid}"));
+    let model: String = v["message"]["model"].as_str().unwrap_or("").chars().take(100).collect();
+    Some((key, ClaudeRow { at, model, input: n(&u["input_tokens"]), output: n(&u["output_tokens"]), cache_read: n(&u["cache_read_input_tokens"]), cache_write_5m: w5, cache_write_1h: w1 }))
+}
+
+type ParsedFile = Vec<(Option<String>, ClaudeRow)>;
+// Per-file parse cache keyed by path; valid while (size, mtime) match. Numbers only.
+static USAGE_CACHE: Mutex<Option<HashMap<PathBuf, (u64, std::time::SystemTime, ParsedFile)>>> = Mutex::new(None);
+
+fn scan_projects(root: &Path, since_ms: u64) -> Vec<ClaudeRow> {
+    let mut files = vec![];
+    jsonl_files(root, &mut files);
+    let mut metas: Vec<(PathBuf, u64, std::time::SystemTime)> = files.into_iter().filter_map(|f| {
+        let m = std::fs::metadata(&f).ok()?;
+        let mt = m.modified().ok()?;
+        let ms = mt.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        (ms >= since_ms).then_some((f, m.len(), mt))
+    }).collect();
+    metas.sort_by(|a, b| b.2.cmp(&a.2)); // newest first: the caps drop the oldest
+    let mut guard = USAGE_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let cache = guard.get_or_insert_with(HashMap::new);
+    cache.retain(|p, _| metas.iter().any(|m| &m.0 == p)); // drop deleted or aged-out files
+    let (mut seen, mut rows, mut bytes) = (HashSet::new(), Vec::<ClaudeRow>::new(), 0u64);
+    for (path, size, mt) in metas {
+        bytes += size;
+        if bytes > 2 << 30 {
+            break;
+        }
+        if cache.get(&path).is_none_or(|c| c.0 != size || c.1 != mt) {
+            let parsed: ParsedFile = std::fs::File::open(&path).map(|f| BufReader::new(f).lines().map_while(Result::ok).filter_map(|l| parse_usage_line(&l)).collect()).unwrap_or_default();
+            cache.insert(path.clone(), (size, mt, parsed));
+        }
+        for (key, row) in &cache[&path].2 {
+            if row.at >= since_ms && key.as_ref().is_none_or(|k| seen.insert(k.clone())) {
+                rows.push(row.clone());
+            }
+        }
+    }
+    rows.sort_by(|a, b| b.at.cmp(&a.at));
+    rows.truncate(200_000);
+    rows
+}
+
+/// Claude Code usage rows since `since_ms` from <config dir or ~/.claude>/projects (subagents included). Numbers and model ids only.
+#[tauri::command]
+pub async fn usage_scan(since_ms: u64, config_dir: String) -> Result<Vec<ClaudeRow>, String> {
+    // Only the default ~/.claude: a caller-chosen folder (e.g. a UNC path) would open outbound SMB (AEGIS).
+    if !config_dir.is_empty() {
+        return Err("Only the default Claude folder can be scanned.".into());
+    }
+    let base = Path::new(&home_dir()).join(".claude");
+    if scope::has_stream(&base) || scope::is_denied(&base) || scope::is_denied(&scope::resolve(&base)) || !base.is_dir() {
+        return Err("Claude config folder is missing or not allowed.".into());
+    }
+    let root = base.join("projects");
+    tauri::async_runtime::spawn_blocking(move || scan_projects(&root, since_ms)).await.map_err(|e| e.to_string())
+}
+
+/// The last 2 MB of llm-usage.jsonl (a cut first line is dropped). parseUsageLog reads it.
+#[tauri::command]
+pub fn usage_llm_log(app: AppHandle) -> String {
+    use std::io::{Seek, SeekFrom};
+    let Some(mut f) = usage_log(&app).and_then(|p| std::fs::File::open(p).ok()) else { return String::new() };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let cut = len > 2 << 20;
+    if cut && f.seek(SeekFrom::Start(len - (2 << 20))).is_err() {
+        return String::new();
+    }
+    let mut buf = vec![];
+    let _ = f.read_to_end(&mut buf);
+    let s = String::from_utf8_lossy(&buf).into_owned();
+    if cut { s.split_once('\n').map(|x| x.1.to_string()).unwrap_or_default() } else { s }
+}
+
+/// One direct Ollama call (router.ts ollama()). Model id and numbers only, never prompt or reply text.
+#[tauri::command]
+pub fn usage_log_write(app: AppHandle, model: String, ok: bool, ms: u64, prompt_tokens: u64, completion_tokens: u64) {
+    let model: String = model.chars().filter(|c| !c.is_control()).take(100).collect();
+    let t0 = std::time::Instant::now().checked_sub(std::time::Duration::from_millis(ms.min(86_400_000))).unwrap_or_else(std::time::Instant::now);
+    log_llm(&app, "ollama", &model, ok, t0, &serde_json::json!({ "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens }));
 }
 
 const SKIP: [&str; 6] = [".git", "node_modules", "target", "dist", ".next", "__pycache__"];
@@ -1309,5 +1459,45 @@ mod claude_session_tests {
             assert!(!is_uuid(bad), "{bad}");
         }
         assert!(injected_text("  <relay from=\"x\">") && !injected_text("fix the <relay> bug"));
+    }
+}
+
+#[cfg(test)]
+mod usage_tests {
+    use super::*;
+    fn line(id: &str, rid: &str, ts: &str, extra: &str) -> String {
+        format!(r#"{{"timestamp":"{ts}","requestId":"{rid}","message":{{"id":"{id}","model":"claude-opus-5-5","content":"SECRET TEXT","usage":{{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":2,"cache_creation_input_tokens":7{extra}}}}}}}"#)
+    }
+    #[test]
+    fn timestamps() {
+        assert_eq!(parse_ts_ms("1970-01-01T00:00:01.5Z"), Some(1500));
+        assert_eq!(parse_ts_ms("2026-11-07T00:00:00Z"), Some(1_794_009_600_000));
+        assert_eq!(parse_ts_ms("2026-11-07T01:00:00+01:00"), Some(1_794_009_600_000));
+        assert_eq!(parse_ts_ms("garbage"), None);
+    }
+    #[test]
+    fn line_parse_splits_cache_writes() {
+        let (_, r) = parse_usage_line(&line("m", "r", "2026-11-07T00:00:00Z", r#","cache_creation":{"ephemeral_5m_input_tokens":3,"ephemeral_1h_input_tokens":4}"#)).unwrap();
+        assert_eq!((r.cache_write_5m, r.cache_write_1h, r.input, r.output, r.cache_read), (3, 4, 10, 5, 2));
+        let (_, r) = parse_usage_line(&line("m", "r", "2026-11-07T00:00:00Z", "")).unwrap();
+        assert_eq!((r.cache_write_5m, r.cache_write_1h), (7, 0));
+        assert!(parse_usage_line("{not json \"usage\"").is_none());
+        assert!(parse_usage_line(&line("m", "r", "bad", "")).is_none());
+    }
+    #[test]
+    fn scan_dedupes_subagents_mtime_and_cache() {
+        let root = std::env::temp_dir().join(format!("gideon-usage-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("p/sess/subagents")).unwrap();
+        let a = [line("m1", "r1", "2026-11-07T10:00:00Z", ""), "garbage \"usage\"".into(), line("", "", "2026-11-07T10:01:00Z", ""), line("", "", "2026-11-07T10:02:00Z", "")].join("\n");
+        std::fs::write(root.join("p/s.jsonl"), a).unwrap();
+        std::fs::write(root.join("p/sess/subagents/a.jsonl"), line("m1", "r1", "2026-11-07T10:00:00Z", "")).unwrap(); // same message in a second file
+        let cold = scan_projects(&root, 0);
+        assert_eq!(cold.len(), 3, "m1 counted once, two id-less lines kept");
+        let warm = scan_projects(&root, 0);
+        assert_eq!(cold.iter().map(|r| r.at).collect::<Vec<_>>(), warm.iter().map(|r| r.at).collect::<Vec<_>>());
+        assert_eq!(scan_projects(&root, 1_794_045_630_000).len(), 2, "since filters rows");
+        assert!(scan_projects(&root, u64::MAX / 2).is_empty(), "mtime filter skips every file");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

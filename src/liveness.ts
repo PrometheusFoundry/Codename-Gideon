@@ -55,3 +55,6 @@ export function endStaleSubs(cards: { status: string; endedAt?: number; result?:
   for (const s of cards) if (s.status === "running") { Object.assign(s, { status: "done", endedAt: now, result: s.result || "Stopped: Gideon restarted before this sub-agent finished." }); n++; }
   return n;
 }
+
+/** The sidebar's last-notification line: unread ones always show; a read one only for an hour, so an old "Session limit reached" does not linger. */
+export const showNote = (x: { read: boolean; at: number }, now: number) => !x.read || now - x.at < 3600000;

@@ -31,8 +31,13 @@ export async function ollama(model: string, prompt: string) {
   const call = (num_ctx: number) => invoke<string>("http_post_json", { url: "http://localhost:11434/api/chat", key: "",
     body: JSON.stringify({ model, stream: false, think: false, messages: [{ role: "user", content: prompt }], options: { num_ctx } }), timeoutSecs: 900 });
   // With about 2 GB of commit memory free, llama-server crashes loading 16384 (500, GGML_ASSERT mem_buffer) and 4096 loads (2026-10-31).
-  const raw = await call(16384).catch((e) => { if (!/llama-server process has terminated|mem_buffer/.test(String(e))) throw e; return call(4096); });
-  return String(JSON.parse(raw).message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  // One call = one llm-usage row (model id and token counts only, never text). Free-mode rows come from freeproxy.rs, a separate path, so nothing is counted twice.
+  const t0 = Date.now(), log = (ok: boolean, p = 0, c = 0) => invoke("usage_log_write", { model, ok, ms: Date.now() - t0, promptTokens: p, completionTokens: c }).catch(() => {});
+  let raw: string;
+  try { raw = await call(16384).catch((e) => { if (!/llama-server process has terminated|mem_buffer/.test(String(e))) throw e; return call(4096); }); } catch (e) { log(false); throw e; }
+  const j = JSON.parse(raw);
+  log(true, Number(j.prompt_eval_count) || 0, Number(j.eval_count) || 0);
+  return String(j.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }
 
 /** One prompt to an NVIDIA Build free endpoint. Reasoning text (reasoning_content) is dropped, never taken as the answer. */

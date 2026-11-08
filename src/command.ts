@@ -16,7 +16,9 @@ import { sprite, orbHtml, orbState } from "./sprites";
 import { mountCode } from "./codesession";
 import { mountGit } from "./panels";
 import { mountFileEdit } from "./fileedit";
-import { budgetLevel, startOfLocalDay } from "./budget";
+import { budgetLevel, startOfLocalDay, parseUsageLog, type UsageRow } from "./budget";
+import { MODELS } from "./models";
+import { COST_LABEL, byDay, claudeRows, limitsView, totals, window5h, window7d, type ClaudeRow, type Totals } from "./usage";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
 // every value shown comes from that state, and anything not known is said plainly ("Not checked", "Unknown", ...).
@@ -56,7 +58,7 @@ export interface CommandCtx {
   save(): void;
 }
 export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean; openProject(cwd: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void }
-export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "project";
+export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "usage" | "project";
 type PTab = "overview" | "chat" | "code" | "git" | "threads" | "tasks" | "files" | "instructions" | "memory" | "workflows" | "settings";
 const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["code", "Code"], ["git", "Git"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["workflows", "Workflows"], ["settings", "Settings"]];
 
@@ -68,6 +70,7 @@ const I: Record<string, string> = {
   workflows: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.3 11l7.4-4M8.3 13l7.4 4"/>',
   knowledge: '<path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5z"/><path d="M12 6v13.5"/>',
   agile: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="9.5" y="4" width="5" height="10" rx="1"/><rect x="16" y="4" width="5" height="13" rx="1"/>',
+  usage: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   activity: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
   boards: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>', at: '<circle cx="12" cy="12" r="3.5"/><path d="M15.5 8.5v5a2.5 2.5 0 005 0V12a8.5 8.5 0 10-3.4 6.8"/>',
@@ -82,7 +85,7 @@ const I: Record<string, string> = {
   close: '<path d="M6 6l12 12M18 6L6 18"/>', chev: '<path d="M9 6l6 6-6 6"/>',
 };
 const svg = (n: string, s = 16) => `<svg class="gi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] ?? ""}</svg>`;
-const NAV: [Page | "settings" | "boards", string][] = [["overview", "Overview"], ["agile", "Agile"], ["tasks", "Tasks"], ["agents", "Agents"], ["models", "Models"], ["workflows", "Workflows"],
+const NAV: [Page | "settings" | "boards", string][] = [["overview", "Overview"], ["agile", "Agile"], ["tasks", "Tasks"], ["agents", "Agents"], ["models", "Models"], ["usage", "Usage"], ["workflows", "Workflows"],
   ["knowledge", "Knowledge"], ["activity", "Activity & Logs"], ["settings", "Settings"], ["boards", "Boards"]];
 
 const navBtn = ([id, label]: [Page | "settings" | "boards", string], page: Page) => `<button data-nav="${id}" class="${id === page ? "on" : ""}"${id === page ? ' aria-current="page"' : ""}>${svg(id)}<span>${label}</span><i class="gdBadge" data-badge="${id}" hidden></i></button>`;
@@ -107,6 +110,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   let lf: "unknown" | "down" | "starting" | "up" | "failed" = "unknown", lfErr = "", lfStartedAt = 0, lfPolled = 0, lfBusy = false, lfTried = false, home = "";
   const thinking = new Set<string>(), mdHtml = new WeakMap<ChatMsg, string>();
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
+  // Usage (wave 4): rows come from the Rust scan of Claude transcripts plus llm-usage.jsonl; everything is derived in usage.ts.
+  let uRows: ClaudeRow[] = [], uLlm: UsageRow[] = [], uLimits = "", uAt = 0, uBusy = false, uTried = false;
   const dismissed = new Set<string>();
   let tFilter = "all", tQuery = "", aFilter = "all", outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false, hiveProj = "";
   // Knowledge: one neural graph per project (a project = a board folder). Built on demand, kept until Rescan.
@@ -351,6 +356,84 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return `<div class="gdTimeline">${rows.map((r) => { const d = dayLabel(r.at), head = d !== last ? `<h4 class="gdDay">${d}</h4>` : ""; last = d; const k = AKIND.find((x) => x[0] === r.kind) ?? AKIND[5]; return `${head}<div class="gdTl ${k[3]}"><i class="gdTlIc">${svg(k[2], 14)}</i><div><b>${esc(r.text)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</div><time title="${new Date(r.at).toLocaleString()}">${esc(ago(r.at))}<small>${hm(r.at)}</small></time></div>`; }).join("")}</div>`;
   }
 
+  // ----- Usage page (wave 4) -----
+  let uFail = false;
+  async function usageScan() {
+    if (uBusy) return;
+    uBusy = true;
+    try {
+      const home = await invoke<string>("home_dir").catch(() => "");
+      const [raw, log, lim] = await Promise.all([
+        invoke<unknown[]>("usage_scan", { sinceMs: Date.now() - 8 * 86400000, configDir: "" }).catch(() => null),
+        invoke<string>("usage_llm_log").catch(() => ""),
+        home ? invoke<string>("read_text", { path: `${home}/.paddock/claude-limits.json` }).catch(() => "") : Promise.resolve(""),
+      ]);
+      uFail = raw === null;
+      if (raw) uRows = claudeRows(raw);
+      uLlm = parseUsageLog(log); uLimits = lim; uAt = Date.now();
+    } finally { uBusy = false; uTried = true; refresh(); }
+  }
+  const CLAUDE_ID = /claude|opus|sonnet|haiku/i, FAMILY = /opus|sonnet|haiku/i;
+  const sumT = (l: Totals[]): Totals => l.reduce((a, t) => ({ calls: a.calls + t.calls, fresh: a.fresh + t.fresh, cached: a.cached + t.cached, costUsd: a.costUsd + t.costUsd, unpriced: a.unpriced + t.unpriced }), { calls: 0, fresh: 0, cached: 0, costUsd: 0, unpriced: 0 });
+  const claudeOf = (r: Record<string, Totals>) => sumT(Object.entries(r).filter(([k]) => CLAUDE_ID.test(k)).map(([, t]) => t));
+  const nTok = (n: number) => n.toLocaleString("en-US");
+  const kTok = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+  const usd = (t: Totals) => `${t.costUsd > 0 && t.costUsd < 0.01 ? "<$0.01" : "$" + t.costUsd.toFixed(2)}${t.unpriced ? ` + ${t.unpriced} unpriced` : ""}`;
+  const claudeToday = () => claudeOf(totals(uRows, uLlm, startOfLocalDay(Date.now())));
+  const limPct = (n: unknown) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
+  const usagePending = () => `<p class="mut">${uFail || (uTried && !uBusy) ? "Usage scan unavailable." : "Scanning…"}</p>`;
+  function usagePill() {
+    const now = Date.now(), lv = uAt ? limitsView(uLimits, now) : undefined, w = lv?.state === "ok" && lv.ageMs < 15 * 60000 ? (lv.fiveHour ?? lv.sevenDay) : undefined; // a stale file shows no live %
+    const t = uAt ? claudeToday() : undefined, txt = t ? `${kTok(t.fresh)} · ~${usd(t)}${w ? ` · ${limPct(w.pct)}%` : ""}` : uFail ? "Unavailable" : "Scanning…";
+    const tip = `Usage today: Claude fresh tokens and ${COST_LABEL}${w ? `; 5-hour plan limit from the status line, ${Math.round((lv as any).ageMs / 60000)} min old` : ""}. Click for details.`;
+    return `<button class="gdStat gdUsePill" data-nav="usage" title="${esc(tip)}" aria-label="${esc(tip)}">${svg("usage", 15)}<span class="gdSLabel">Usage</span><b>${esc(txt)}</b></button>`;
+  }
+  function usageClaude() {
+    if (!uAt) return `<section class="gdCard gdUsage">${card("Claude", "", usagePending())}</section>`;
+    const now = Date.now(), tot = totals(uRows, uLlm, now - 7 * 86400000), td = claudeToday(), w7 = window7d(uRows, now), w5 = window5h(uRows, now), lv = limitsView(uLimits, now);
+    const stat = (label: string, t: Totals | undefined, note = "") => `<div class="gdUStat"><small>${label}</small><b>${t ? nTok(t.fresh) : "No activity"}</b><span>${t ? esc(usd(t)) : ""}</span><small>${t ? `+ ${nTok(t.cached)} cached` : ""}${note ? ` · ${note}` : ""}</small></div>`;
+    const fam = (n: string) => sumT(Object.entries(tot).filter(([k]) => k.toLowerCase().includes(n)).map(([, t]) => t)), fams = ["opus", "sonnet", "haiku"].map((n) => [n, fam(n)] as const), max = Math.max(1, ...fams.map(([, t]) => t.fresh));
+    const bars = fams.map(([n, t]) => `<div class="gdUBar"><span>${n[0].toUpperCase() + n.slice(1)}</span><div class="gdMeter"><i style="width:${Math.round((t.fresh / max) * 100)}%"></i></div><small>${nTok(t.fresh)} · ${esc(usd(t))}</small></div>`).join("");
+    const at = (v: number) => { const ms = v < 1e12 ? v * 1000 : v, d = new Date(ms); return d.toDateString() === new Date().toDateString() ? hm(ms) : `${d.toLocaleDateString(undefined, { weekday: "short" })} ${hm(ms)}`; };
+    const meter = (label: string, x?: { pct: number; resetsAt: number }) => x ? `<div class="gdULim"><span>${label}</span><div class="gdMeter ${limPct(x.pct) >= 90 ? "hot" : ""}" role="progressbar" aria-valuenow="${limPct(x.pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${limPct(x.pct)}%"></i></div><b>${limPct(x.pct)}%</b><small>resets ${at(x.resetsAt)}</small></div>` : "";
+    const limits = lv.state === "ok" ? `<h4 class="gdUH">Plan limits <small class="mut">as of ${esc(ago(now - lv.ageMs))}</small></h4>${meter("Session (5 h)", lv.fiveHour)}${meter("Weekly", lv.sevenDay)}${lv.fiveHour || lv.sevenDay ? "" : '<p class="mut">No active limit window in the file.</p>'}`
+      : `<h4 class="gdUH">Plan limits</h4><p class="mut">Not connected. Gideon can show your plan limits once the status line bridge is installed (asks your OK).</p>`;
+    const five = stat("Rolling 5 h (estimate)", w5?.total, w5 ? (w5.live ? `until ${hm(w5.endMs)}` : "ended") : "");
+    return `<section class="gdCard gdUsage"><header class="gdHead"><h3>Claude</h3><span class="gdPill dim" title="${esc(COST_LABEL)}">cost: ${esc(COST_LABEL)}</span><span class="grow"></span><small class="mut">updated ${esc(ago(uAt))}</small></header><div class="gdUStats">${stat("Today", td)}${five}${stat("Last 7 days", w7)}</div><h4 class="gdUH">By model, last 7 days</h4>${bars}${limits}<p class="mut gdUNote">Tokens are fresh (input + output); cache reads and writes are shown apart. Claude chat on the web is not visible here.</p></section>`;
+  }
+  /** Which tiers and roles use a model right now, from settings only. */
+  function activeFor(m: { id: string; provider: string }) {
+    const st = ctx.settings(), out: string[] = [], fam = FAMILY.exec(m.id)?.[0].toLowerCase();
+    const hit = (spec: unknown) => { const x = String(spec ?? "").trim(); return m.provider === "nvidia" ? x === `nv:${m.id}` : m.provider === "ollama" ? x === `local:${m.id}` : !!fam && !/^(nv|local):/.test(x) && FAMILY.exec(x)?.[0].toLowerCase() === fam; };
+    for (const [spec, label] of [[st.routeLight, "Light"], [st.routeGeneral, "General"], [st.routeStrong, "Strong"], [st.routeFallback, "Fallback"], [st.chatModel, "Chat"]] as const) if (hit(spec)) out.push(label);
+    if (m.provider === "claude" && fam === "opus") out.push("GIDEON orchestrator");
+    return out;
+  }
+  function usageModels() {
+    if (!uAt) return card("Every model", "", usagePending());
+    const now = Date.now(), since = now - 7 * 86400000, tot = totals(uRows, uLlm, since), used = new Set<string>();
+    const fl = (id: string) => FAMILY.exec(id)![0].toLowerCase();
+    const lastOf = (m: { id: string; provider: string }) => m.provider === "claude" ? Math.max(0, ...uRows.filter((r) => r.at >= since && r.model.toLowerCase().includes(fl(m.id))).map((r) => r.at)) : Math.max(0, ...uLlm.filter((r) => r.at >= since && r.model === m.id).map((r) => r.at));
+    type R = { name: string; provider: string; t: Totals; fail: number | undefined; free: boolean; last: number; active: string[]; reg: boolean };
+    const rows: R[] = MODELS.map((m) => {
+      const keys = Object.keys(tot).filter((k) => m.provider === "claude" ? k.toLowerCase().includes(fl(m.id)) : k === m.id);
+      keys.forEach((k) => used.add(k));
+      return { name: m.id, provider: m.provider, t: sumT(keys.map((k) => tot[k])), fail: m.provider === "claude" ? undefined : uLlm.filter((r) => r.at >= since && r.model === m.id && !r.ok).length, free: m.free, last: lastOf(m), active: activeFor(m), reg: true };
+    });
+    for (const k of Object.keys(tot)) if (!used.has(k)) rows.push({ name: k, provider: CLAUDE_ID.test(k) ? "claude" : "unregistered", t: tot[k], fail: undefined, free: !CLAUDE_ID.test(k), last: Math.max(0, ...uRows.filter((r) => r.model === k).map((r) => r.at), ...uLlm.filter((r) => r.model === k).map((r) => r.at)), active: [], reg: false });
+    const PROV: Record<string, string> = { claude: "Claude", nvidia: "NVIDIA", ollama: "Ollama", unregistered: "Unregistered" };
+    const body = rows.map((r) => `<div class="gdTr gdUseT"><span class="mut">${esc(PROV[r.provider] ?? r.provider)}${r.reg ? "" : " · unregistered"}</span><span class="gdCell"><b title="${esc(r.name)}">${esc(r.name)}</b></span><span>${r.active.length ? `<span class="gdPill ok">${esc(r.active.join(", "))}</span>` : '<span class="mut">No</span>'}</span><span>${r.t.calls}</span><span title="${nTok(r.t.cached)} cached">${nTok(r.t.fresh)}</span><span>${r.free ? "Free" : esc(usd(r.t))}</span><span class="${r.fail ? "gdBadTxt" : "mut"}">${r.fail === undefined ? "Not recorded" : r.fail}</span><span class="mut">Not recorded</span><span class="mut">${r.last ? esc(ago(r.last)) : "Never"}</span></div>`).join("");
+    return card("Every model", "last 7 days", `<div class="gdTable gdUseTbl"><div class="gdTr gdTh gdUseT"><span>Provider</span><span>Model</span><span>Active now</span><span>Calls</span><span>Tokens</span><span>Cost</span><span>Failures</span><span>Fallbacks</span><span>Last used</span></div>${body}</div><p class="mut gdUNote">Claude cost is an ${esc(COST_LABEL)}; NVIDIA and Ollama are free. Claude failures are not tracked and fallbacks are not recorded yet.</p>`);
+  }
+  function usageDaily() {
+    if (!uAt) return card("Daily tokens", "", usagePending());
+    const now = Date.now(), nv = uLlm.filter((r) => r.provider === "nvidia"), ol = uLlm.filter((r) => r.provider === "ollama");
+    const c = byDay(uRows, [], now, 7), n = byDay([], nv, now, 7), o = byDay([], ol, now, 7), sum = (i: number) => c[i].total.fresh + (n[i]?.total.fresh ?? 0) + (o[i]?.total.fresh ?? 0), max = Math.max(1, ...c.map((_, i) => sum(i)));
+    const seg = (cls: string, v: number, name: string) => v ? `<i class="${cls}" style="height:${(v / max) * 100}%" title="${name}: ${nTok(v)}"></i>` : "";
+    const cols = c.map((d, i) => `<div class="gdUCol"><div class="gdUStack">${seg("o", o[i]?.total.fresh ?? 0, "Ollama")}${seg("n", n[i]?.total.fresh ?? 0, "NVIDIA")}${seg("c", d.total.fresh, "Claude")}</div><small>${esc(d.day.slice(5))}</small><small class="mut">${kTok(sum(i))}</small></div>`).join("");
+    return card("Daily tokens", "last 7 days", `<div class="gdUChart">${cols}</div><div class="gdULegend"><span><i class="c"></i>Claude</span><span><i class="n"></i>NVIDIA</span><span><i class="o"></i>Ollama</span></div>`);
+  }
+
   function topbar() {
     const live = ctx.live(), exited = [...live.values()].filter((l) => l.status === "exited").length;
     const errs = ctx.events().filter((e) => e.kind === "error" && Date.now() - e.at < 600000).length;
@@ -366,6 +449,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const cell = (icon: string, label: string, c: string, t: string, s: string) => `<div class="gdStat" tabindex="0" title="${esc(tip(label, t, s))}" aria-label="${esc(tip(label, t, s))}">${svg(icon, 15)}<span class="gdSLabel">${label}</span><i class="gdDot ${c}"></i><b>${esc(t)}</b></div>`;
     return `<div class="gdBrand"><svg class="gdRing ${ring}" viewBox="0 0 40 40" width="28" height="28" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="78 22" stroke-linecap="round"/><circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/><circle cx="20" cy="20" r="3" fill="currentColor"/></svg><b>GIDEON</b></div>
       <span class="grow"></span>
+      ${usagePill()}
       ${cell("agents", "GIDEON", busy ? "run" : "dim", busy ? "Active" : "Idle", "")}
       ${cell("heart", "Health", health.c, health.t, health.s)}
       ${cell("models", "Claude", claude.c, claude.t, claude.s)}${cell("models", "NVIDIA", nv.c, nv.t, nv.s)}
@@ -542,7 +626,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       + hc(need.length ? "n" : "", "alert", "Needs you", need.length ? `<p class="gdBig">${need.length}</p><p class="mut">${esc(need[0].who)}</p><button class="gdBtn primary" data-go="${esc(need[0].id)}">Review</button>` : `<p class="gdBig">All clear</p><p class="mut">Nothing is waiting on a decision.</p>`)
       + hc("", "pulse", `Running now · ${run.length}`, run.length ? run.slice(0, 4).map(row).join("") : `<p class="mut">No agents running.</p>`)
       + hc("", "check", "Recent work", done.length ? done.map(row).join("") : `<p class="mut">Finished work shows here.</p>`)
-      + hc("", "models", "Tokens this session", `<p class="gdBig">${m.tokens === null ? "Unknown" : m.tokens.toLocaleString("en-US")}</p><p class="mut">Reported by agents.</p>`);
+      + hc("", "usage", "Usage today", uAt ? `<p class="gdBig">${esc(kTok(claudeToday().fresh))} <small class="mut">tokens</small></p><p class="mut">${esc(usd(claudeToday()))} (estimate) · session ${m.tokens === null ? "unknown" : m.tokens.toLocaleString("en-US")}</p><button class="gdBtn" data-nav="usage">Open usage</button>` : `<p class="gdBig">${uFail ? "Unavailable" : "Scanning…"}</p><p class="mut">Session tokens: ${m.tokens === null ? "unknown" : m.tokens.toLocaleString("en-US")}</p>`);
   }
   const filtered = () => agileCols().flatMap((c) => c.cards);
   function agileBar() {
@@ -610,7 +694,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return head ? `<i class="gdColDot"></i><h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdColEmpty">${svg(id === "done" ? "check" : id === "needs" ? "hand" : "agile", 18)}<span>${EMPTY[id]}</span></div>`;
   };
   const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "tasksBar" ? tasksBar() : name === "tasksList" ? tasksList() : name === "budget" ? budgetCard() : name === "providers" ? providerCards() : name === "knowHead" ? knowHead() : name === "activityBar" ? activityBar() : name === "activityList" ? activityList() : name === "insp" ? inspector() : panel2(name);
-  const panel2 = (name: string) => (({ projNav, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: chatLog, queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+  const panel2 = (name: string) => (({ projNav, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: chatLog, queue: () => queue(false), queueFull: () => queue(true), models, usageClaude, usageModels, usageDaily, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
   // ----- projects: the list in the left nav, and each project's own tabbed page -----
   function projNav() {
@@ -675,7 +759,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return chatMsgs(key).map((m) => {
       let html = mdHtml.get(m);
       if (html === undefined) { html = m.from === "gideon" && !m.error ? md(m.text) : esc(m.text); mdHtml.set(m, html); }
-      return `<div class="gdMsg ${m.from}${m.error ? " err" : ""}"><div class="gdBubble">${html}</div><time>${hm(m.at)}${m.model ? ` · ${esc(shortModel(m.model))}${/^(nv|local):/.test(m.model) ? " (third-party)" : ""}` : ""}</time>${m.note ? `<small class="gdMsgNote">${esc(m.note)}</small>` : ""}</div>`;
+      return `<div class="gdMsg ${m.from}${m.error ? " err" : ""}"><div class="gdBubble">${html}</div><time>${hm(m.at)}${m.model ? ` · ${esc(shortModel(m.model))}${/^nv:/.test(m.model) ? " (third-party)" : ""}` : ""}</time>${m.note ? `<small class="gdMsgNote">${esc(m.note)}</small>` : ""}</div>`;
     }).join("") + (thinking.has(key) ? `<div class="gdMsg gideon"><div class="gdBubble gdTyping" aria-label="Gideon is thinking"><i></i><i></i><i></i></div></div>` : "");
   }
   const chatBox = (title: string, full: boolean) => `<div class="gdChat"><h1 class="gdH1 gdChatHero">${esc(title)}</h1>
@@ -723,6 +807,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (page === "agile") return `${pageHead("Agile", "Every card GIDEON and your agents are working, by stage. Drag to move a card; moving never starts an agent.", `<button class="gdBtn primary" data-act="addcard">${svg("plus", 14)} New card</button>`)}${kanban()}`;
     if (page === "tasks") return `${pageHead("Tasks", "Everything running or finished across your projects. Click a row for details.")}<div class="gdFull"><div class="gdTBar"><label class="gdSearch">${svg("search", 14)}<input id="gdTQ" type="search" placeholder="Search tasks, agents, projects" value="${esc(tQuery)}" autocomplete="off" aria-label="Search tasks" /></label><div class="gdSegs" data-panel="tasksBar"></div></div><div class="gdFull" data-panel="tasksList"></div></div>`;
     if (page === "models") return `${pageHead("Models", "Which provider answers each tier, what it costs, and your daily Claude budget.", `<button class="gdBtn" data-act="opensettings">${svg("settings", 14)} Routing in Settings</button>`)}<div class="gdFull"><div data-panel="budget" class="gdFull"></div><div class="gdProvGrid" data-panel="providers"></div></div>`;
+    if (page === "usage") return `${pageHead("Usage", "Claude tokens and estimated cost, plan limits, and every model Gideon can route to. Read-only; refreshes every minute.")}<div class="gdFull"><div data-panel="usageClaude" class="gdFull"></div><section class="gdCard" data-panel="usageDaily"></section><section class="gdCard" data-panel="usageModels"></section></div>`;
     if (page === "activity") return `${pageHead("Activity & Logs", "A timeline of events, alerts and handoffs, newest first.")}<div class="gdFull"><section class="gdCard"><div class="gdSegs gdSegsBar" data-panel="activityBar"></div><div data-panel="activityList"></div></section></div>`;
     if (page === "workflows") return `<h1 class="gdH1">Workflows</h1><div class="gdFull"><section class="gdCard gdMxSec"><header class="gdHead gdMxBar" data-panel="hiveBar"></header><div data-matrix></div>
       <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("flow")}${P("workflows")}</div>`;
@@ -835,7 +920,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (log) log.scrollTop = log.scrollHeight;
     // A project's chat acts on that project's board.
     if (key && board()?.cwd !== key) { const b = projBoards(key)[0]; if (b) ctx.switchBoard(b.id); }
-    try { const r = await ctx.chat(planFirst ? `Plan only, don't implement: ${text}` : text, history); msgs.push({ from: "gideon", text: r.text || "Done.", at: Date.now(), model: r.model, note: r.note }); }
+    try { const r = await ctx.chat(planFirst ? `Plan only, don't implement: ${text}` : text, history); if (!key && board()) viaGlobal.add(board()!.cwd); msgs.push({ from: "gideon", text: r.text || "Done.", at: Date.now(), model: r.model, note: r.note }); }
     catch (e) { msgs.push({ from: "gideon", text: `I could not get an answer: ${String(e).slice(0, 400)}`, at: Date.now(), error: true }); }
     thinking.delete(key);
     msgs.splice(0, Math.max(0, msgs.length - 200));
@@ -1036,8 +1121,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     root.hidden = false;
     document.body.classList.add("ongideon");
     if (!root.firstElementChild || was !== p) shell(); else refresh();
-    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > pollEveryMs(true)) void lfTick().then(refresh); }, 1000);
+    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - uAt > 60000 && !uBusy) void usageScan(); if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > pollEveryMs(true)) void lfTick().then(refresh); }, 1000);
     poll();
+    if (p === "usage" || !uTried) void usageScan();
   }
   function hide() {
     root.hidden = true;
@@ -1045,6 +1131,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     clearInterval(timer); timer = 0;
   }
   const heard = (you: string, reply: string) => { if (root.hidden) return; const m = chatMsgs(); m.push({ from: "you", text: you, at: Date.now() }); if (reply) m.push({ from: "gideon", text: reply, at: Date.now() }); ctx.save(); refresh(); };
-  const report = (cwd: string, text: string) => { const m = chatMsgs(cwd); m.push({ from: "gideon", text, at: Date.now(), report: true }); m.splice(0, Math.max(0, m.length - 200)); ctx.save(); refresh(); };
+  const viaGlobal = new Set<string>(); // projects the global chat acted on: their reports show there too
+  const report = (cwd: string, text: string) => { const m = chatMsgs(cwd); m.push({ from: "gideon", text, at: Date.now(), report: true }); if (viaGlobal.delete(cwd)) { const g = chatMsgs(""); g.push({ from: "gideon", text: `**${cwd.split(/[\/]/).pop()}:** ${text}`, at: Date.now(), report: true }); g.splice(0, Math.max(0, g.length - 200)); } m.splice(0, Math.max(0, m.length - 200)); ctx.save(); refresh(); };
   return { show, hide, visible: () => !root.hidden, openProject: (cwd) => openProject(cwd), heard, report };
 }

@@ -1,6 +1,6 @@
 import { repointProject } from "./repoint";
 import { slugOf } from "./codeparse";
-import { endStaleSubs } from "./liveness";
+import { endStaleSubs, showNote } from "./liveness";
 import { Terminal, type IMarker } from "@xterm/xterm";
 import { overLimit, startOrNow } from "./sessionclock";
 import { FitAddon } from "@xterm/addon-fit";
@@ -45,7 +45,7 @@ import { safeToken, safeUrl, insideRoot } from "./guard";
 import { SearchAddon } from "@xterm/addon-search";
 
 type Status = "stopped" | "idle" | "working" | "needs" | "exited";
-interface Live { term: Terminal; fit: FitAddon; ser: SerializeAddon; search: SearchAddon; el: HTMLElement; status: Status; last: number; running: boolean;
+interface Live { ended?: boolean; /* this turn's end already fired */ term: Terminal; fit: FitAddon; ser: SerializeAddon; search: SearchAddon; el: HTMLElement; status: Status; last: number; running: boolean;
   since: number; hooked: boolean; loopAt: number; decoder: TextDecoder; mark?: IMarker /* where this app session's process output starts */ }
 interface Agent { id: string; name: string; command: string; resume?: string; configEnv?: string; autoFlag?: string }
 
@@ -1017,6 +1017,7 @@ function setStatus(id: string, s: Status) {
   if (!L || L.status === s) return;
   const was = L.status;
   L.status = s;
+  if (s === "working") L.ended = false;
   L.el.dataset.status = s;
   renderMission();
   queueMap(); // group frames show how many are working
@@ -1088,7 +1089,7 @@ listen<{ id: string; event: string; body: string }>("agent-hook", ({ payload: { 
   }
   if (event === "working") { setStatus(id, "working"); L.since = performance.now(); }
   // A mission's orchestrator ending a turn is not "your turn": the mission decides that (finished, or waiting for you) and says so itself.
-  if (event === "done" && n.role === "orchestrator") setStatus(id, "idle");
+  if (event === "done" && n.role === "orchestrator") { const was = L.status; setStatus(id, "idle"); if (was !== "working") onTurnDone(id); } // setStatus fires the turn end only from "working"; the hook is the authority
   else if (event === "needs" || event === "done") {
     setStatus(id, focused === id ? "idle" : "needs");
     let msg = event === "done" ? "Finished its turn" : "Needs your input";
@@ -1209,6 +1210,9 @@ function loopForm(n: Node) {
 /** A console just finished a turn: feed after-each-turn loops and pick up a pending handoff brief. */
 const turnListeners = new Set<(id: string) => void>();
 function onTurnDone(id: string) {
+  const Lt = live.get(id);
+  if (Lt?.ended) return; // one turn end per turn, whichever path (status change or hook) reports it first (CRITIC)
+  if (Lt) Lt.ended = true;
   turnListeners.forEach((f) => f(id));
   const n = nodeOf(id);
   if (n?.loop?.on && n.loop.every === 0 && !n.loop.match) setTimeout(() => live.get(id)?.status !== "working" && fireLoop(n), 2000);
@@ -2117,7 +2121,7 @@ async function desktopNotify(title: string, body: string) {
   } catch { /* notifications unavailable on this system */ }
 }
 
-window.addEventListener("gideon:model-call", (e) => notify(undefined, "Third-party model", `Calling ${(e as CustomEvent<string>).detail}`));
+window.addEventListener("gideon:model-call", (e) => notify(undefined, (e as CustomEvent<string>).detail.startsWith("local:") ? "Local model" : "Third-party model", `Calling ${(e as CustomEvent<string>).detail}`));
 window.addEventListener("gideon:claude-back", () => notify(undefined, "Claude is back", "Claude is answering again: consoles started from now on use it, and GIDEON moves back when it is between turns.", true));
 listen<{ model: string; why: string }>("free-model", ({ payload: { model, why } }) => notify(undefined, "Third-party model", `${why ? why + ". " : ""}Claude Code is using ${model}`, !!why));
 
@@ -2332,7 +2336,7 @@ function renderSidebar() {
       const count = (s: Status) => cons.filter((n) => live.get(n.id)?.status === s).length;
       const un = cons.reduce((a, n) => a + (unread.get(n.id) ?? 0), 0);
       const ps = [...new Set(cons.flatMap((n) => ports.get(n.id) ?? []))].sort((x, y) => x - y);
-      const last = notifs.find((x) => x.node && b.nodes.some((n) => n.id === x.node));
+      const last = notifs.find((x) => x.node && b.nodes.some((n) => n.id === x.node) && showNote(x, Date.now()));
       const wst = count("needs") ? "needs" : count("working") ? "working" : count("idle") ? "idle" : "stopped";
       const row = mk("div", "sbWs" + (b.id === state.active ? " on" : "") + (un ? " unread" : ""));
       const top = mk("div", "sbTop");

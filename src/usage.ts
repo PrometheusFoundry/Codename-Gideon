@@ -1,0 +1,103 @@
+// Usage page maths: Claude Code transcript rows (Rust usage_scan) plus llm-usage.jsonl rows. Pure: types only from budget.ts and models.ts.
+import type { UsageRow } from "./budget.ts";
+import { PRICES, type Price } from "./models.ts";
+export type { Price };
+
+export type ClaudeRow = { at: number; model: string; input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number };
+export type Totals = { calls: number; fresh: number; cached: number; costUsd: number; unpriced: number };
+export const COST_LABEL = "estimate (API-equivalent, not a bill)";
+const H = 3_600_000, DAY = 24 * H;
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+const empty = (): Totals => ({ calls: 0, fresh: 0, cached: 0, costUsd: 0, unpriced: 0 });
+
+/** Rows from Rust (snake_case). Anything that is not a row with a usable time is dropped. */
+export function claudeRows(raw: unknown[]): ClaudeRow[] {
+  const out: ClaudeRow[] = [];
+  for (const r of Array.isArray(raw) ? raw : []) {
+    const o = r as Record<string, unknown> | null;
+    if (!o || typeof o !== "object" || !(num(o.at) > 0)) continue;
+    out.push({ at: num(o.at), model: String(o.model ?? ""), input: num(o.input), output: num(o.output), cacheRead: num(o.cache_read), cacheWrite5m: num(o.cache_write_5m), cacheWrite1h: num(o.cache_write_1h) });
+  }
+  return out;
+}
+
+/** Longest listed prefix of the model id. The rest of the id may only be a date stamp ("-20260101"), so "claude-opus-5-1" is unknown, not Opus 5. */
+export function priceFor(model: string, table: Record<string, Price> = PRICES): Price | undefined {
+  const m = String(model ?? "");
+  const key = Object.keys(table).filter((k) => m === k || new RegExp(`^${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-\\d{8}$`).test(m)).sort((a, b) => b.length - a.length)[0];
+  return key ? table[key] : undefined;
+}
+
+/** USD for one row, or undefined when the model has no listed price. Never a guess. */
+export function costOf(r: ClaudeRow, table: Record<string, Price> = PRICES): number | undefined {
+  const p = priceFor(r.model, table);
+  return p ? (r.input * p.input + r.output * p.output + r.cacheRead * p.read + r.cacheWrite5m * p.write5m + r.cacheWrite1h * p.write1h) / 1e6 : undefined;
+}
+
+function addClaude(t: Totals, r: ClaudeRow) {
+  const c = costOf(r);
+  t.calls++; t.fresh += r.input + r.output; t.cached += r.cacheRead + r.cacheWrite5m + r.cacheWrite1h;
+  if (c === undefined) t.unpriced++; else t.costUsd += c;
+}
+const addLlm = (t: Totals, r: UsageRow) => { if (r.ok) { t.calls++; t.fresh += r.tokens; } }; // NVIDIA and Ollama are free: cost stays 0
+
+/** Per model id over [sinceMs, untilMs). Claude cost comes only from Claude rows. */
+export function totals(rows: ClaudeRow[], llm: UsageRow[], sinceMs: number, untilMs = Infinity): Record<string, Totals> {
+  const out: Record<string, Totals> = {};
+  for (const r of rows) if (r.at >= sinceMs && r.at < untilMs) addClaude((out[r.model] ??= empty()), r);
+  for (const r of llm) if (r.at >= sinceMs && r.at < untilMs) addLlm((out[r.model] ??= empty()), r);
+  return out;
+}
+
+function sum(rows: ClaudeRow[], llm: UsageRow[], a: number, b: number): Totals {
+  const t = empty();
+  for (const x of Object.values(totals(rows, llm, a, b))) { t.calls += x.calls; t.fresh += x.fresh; t.cached += x.cached; t.costUsd += x.costUsd; t.unpriced += x.unpriced; }
+  return t;
+}
+
+/** The last `days` local days, oldest first, the last one being today. */
+export function byDay(rows: ClaudeRow[], llm: UsageRow[], nowMs: number, days: number): { day: string; total: Totals }[] {
+  const out: { day: string; total: Totals }[] = [];
+  const now = new Date(nowMs);
+  for (let i = days - 1; i >= 0; i--) {
+    const a = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), b = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i + 1);
+    const day = `${a.getFullYear()}-${String(a.getMonth() + 1).padStart(2, "0")}-${String(a.getDate()).padStart(2, "0")}`;
+    out.push({ day, total: sum(rows, llm, a.getTime(), b.getTime()) });
+  }
+  return out;
+}
+
+/** Estimated 5 h window: a block starts at the first row and runs 5 h; the next row at or after its end (or after a 5 h gap) starts a new block. Local activity only, so always an estimate. */
+export function window5h(rows: ClaudeRow[], nowMs: number): { startMs: number; endMs: number; live: boolean; total: Totals } | undefined {
+  const at = rows.map((r) => r.at).filter((t) => t <= nowMs).sort((a, b) => a - b);
+  if (!at.length) return undefined;
+  let start = at[0];
+  for (const t of at) if (t >= start + 5 * H) start = t;
+  const end = start + 5 * H, t = empty();
+  for (const r of rows) if (r.at >= start && r.at < end && r.at <= nowMs) addClaude(t, r);
+  return { startMs: start, endMs: end, live: nowMs < end, total: t };
+}
+
+/** Rolling [now - 7 d, now]. */
+export function window7d(rows: ClaudeRow[], nowMs: number): Totals {
+  return sum(rows.filter((r) => r.at <= nowMs), [], nowMs - 7 * DAY, Infinity);
+}
+
+export type LimitsView = { state: "none" } | { state: "ok"; ageMs: number; fiveHour?: { pct: number; resetsAt: number }; sevenDay?: { pct: number; resetsAt: number } };
+
+/** ~/.paddock/claude-limits.json is untrusted: numbers only, pct clamped to 0-100, a window whose reset has passed is dropped. */
+export function limitsView(raw: string, nowMs: number): LimitsView {
+  let o: any;
+  try { o = JSON.parse(raw); } catch { return { state: "none" }; }
+  const w = num(o?.written_at);
+  if (w > nowMs + 60000) return { state: "none" }; // a future timestamp would look fresh forever (AEGIS)
+  if (!w) return { state: "none" };
+  const win = (x: any) => {
+    const used = x?.used_percentage, reset = x?.resets_at;
+    if (typeof used !== "number" || !Number.isFinite(used) || typeof reset !== "number" || !Number.isFinite(reset)) return undefined;
+    const resetsAt = reset * 1000; // epoch seconds in the file
+    return resetsAt > nowMs ? { pct: Math.min(100, Math.max(0, used)), resetsAt } : undefined;
+  };
+  const rl = o?.rate_limits;
+  return { state: "ok", ageMs: Math.max(0, nowMs - w), fiveHour: win(rl?.five_hour), sevenDay: win(rl?.seven_day) };
+}

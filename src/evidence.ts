@@ -11,7 +11,7 @@ const last = (subs: SubRecord[], type: string) => subs.filter((s) => s.type === 
 /** Tester prompt: "pass or fail" first, "status is pass, fail or not-run". The latest run wins (a rerun after a fix). */
 function testsOf(text?: string): Check {
   // Every line that leads with a verdict; "pass 160" / "fail 7" are node's summary counts, not verdicts. Any fail fails.
-  const all = [...(text ?? "").matchAll(/^\W*(?:status\W*)?(pass|fail|not-run)\b(?!\s*\d)/gim)].map((m) => m[1].toLowerCase());
+  const all = [...(text ?? "").matchAll(/^\W*(?:status\W*)?(pass|fail|not-run)\b(?![ \t]*\d)/gim)].map((m) => m[1].toLowerCase());
   return all.includes("fail") ? "fail" : all.at(-1) === "pass" ? "pass" : "none";
 }
 /** Reviewer prompt: "SPEC: pass or fail, QUALITY: pass or fail". Accepts "SPEC PASS" too. Any fail fails; pass needs SPEC pass. */

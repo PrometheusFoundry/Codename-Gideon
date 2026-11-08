@@ -228,7 +228,7 @@
           <label>Free fallback when a model fails <input name="routeFallback" placeholder="local:qwen3.5:2b" /></label>
           <label>Enabled NVIDIA models (free endpoints only, comma-separated) <input name="nvidiaModels" /></label>
           <label class="check"><input type="checkbox" name="freeOnly" /> Free models only: GIDEON and every Claude Code console started from now on use the free fallback, then the tiers above if it fails, never Claude</label>
-          <label class="check"><input type="checkbox" name="haikuOnNvidia" /> Run Haiku sub-agents on the free NVIDIA light model, in every project (their prompts, including code, go to NVIDIA; Sonnet and Opus stay on Claude)</label>
+          <label class="check"><input type="checkbox" name="haikuOnNvidia" /> Run read-only Haiku sub-agents (search, tests) on the free NVIDIA light model, in every project (their prompts, including code, go to NVIDIA; Sonnet and Opus stay on Claude)</label>
           <label class="check"><input type="checkbox" name="failover" /> When Claude is capped or down, move GIDEON to the free models on its own</label>
           <div class="row"><button type="button" id="testModels">Test models</button><small class="hint grow" id="testModelsOut"></small></div>
         </fieldset>

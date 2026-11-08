@@ -354,6 +354,12 @@ fn error_json(code: u16, msg: &str) -> Value {
 }
 
 /// Hybrid decision: only a POST /v1/messages for a Haiku model, with an nv: light route, is served by NVIDIA. Everything else is Anthropic's.
+/// Haiku turns that carry tools but none that edit files. Live test 2026-11-08: a Haiku coder on NVIDIA lightning said it had
+/// written a file without making any tool call; the tester caught it. Read-only agents (Explore, tester) go to NVIDIA, editors stay on Claude.
+fn read_only_tools(req: &Value) -> bool {
+    const EDIT: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+    req["tools"].as_array().is_some_and(|t| !t.is_empty() && !t.iter().any(|x| EDIT.contains(&x["name"].as_str().unwrap_or_default())))
+}
 /// Only Haiku turns that carry tools (sub-agent work) go to NVIDIA; tool-less Haiku calls (titles, Bash permission prefix checks) stay on Claude (AEGIS).
 fn hybrid_route(r: &Routes, method: &str, rest: &[&str], model: &str, has_tools: bool) -> Option<String> {
     let messages = rest.len() == 1 && rest[0].split('?').next() == Some("messages");
@@ -409,7 +415,7 @@ pub fn serve(app: &AppHandle, mut s: TcpStream, method: &str, rest: &[&str], hea
     if !ACTIVE.load(Ordering::Relaxed) && HYBRID.load(Ordering::Relaxed) {
         let routes = ROUTES.lock().unwrap().clone().unwrap_or_default();
         let req: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-        if let Some(nv) = hybrid_route(&routes, method, rest, req["model"].as_str().unwrap_or_default(), req["tools"].as_array().is_some_and(|t| !t.is_empty())) {
+        if let Some(nv) = hybrid_route(&routes, method, rest, req["model"].as_str().unwrap_or_default(), read_only_tools(&req)) {
             // A NVIDIA failure falls through to Anthropic: that is what would have happened anyway, not a paid fallback.
             if let Ok(m) = answer_with(app, &req, vec![nv]) {
                 if req["stream"] == true {
@@ -557,6 +563,9 @@ mod tests {
         assert_eq!(hybrid_route(&r, "POST", &["messages"], "claude-sonnet-5-5", true), None);
         assert_eq!(hybrid_route(&r, "POST", &["messages", "count_tokens?beta=true"], "haiku", true), None);
         assert_eq!(hybrid_route(&r, "GET", &["messages"], "haiku", true), None);
+        assert!(read_only_tools(&json!({ "tools": [{ "name": "Read" }, { "name": "Grep" }, { "name": "Bash" }] })));
+        assert!(!read_only_tools(&json!({ "tools": [{ "name": "Read" }, { "name": "Edit" }] })));
+        assert!(!read_only_tools(&json!({ "tools": [] })));
         assert_eq!(hybrid_route(&r, "POST", &["messages"], "haiku", false), None); // no tools: a background call, stays on Claude
         assert_eq!(hybrid_route(&Routes { light: "local:q".into(), ..r }, "POST", &["messages"], "haiku", true), None);
     }

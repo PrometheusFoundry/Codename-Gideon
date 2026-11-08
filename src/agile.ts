@@ -56,7 +56,7 @@ const WORK_COL: Record<string, Col> = { queued: "backlog", backlog: "backlog", t
   triaged: "backlog", deferred: "backlog", needs: "needs", "needs-you": "needs", "awaiting-approval": "needs", awaiting_approval: "needs", blocked: "needs", waiting: "needs", review: "review", "in-review": "review", verifying: "review", verification: "review", done: "done", failed: "done", cancelled: "done", dropped: "done" };
 const WORK_STATE: Record<Col, ExecState> = { backlog: "queued", progress: "running", needs: "waiting", review: "waiting", done: "completed" };
 /** Live work rows older than this are shown as stale; finished rows older than DONE_TTL are hidden. */
-export const WORK_STALE = 6 * 3600000, WORK_DONE_TTL = 3 * 86400000;
+export const WORK_STALE = 6 * 3600000, WORK_DONE_TTL = 3 * 86400000, WORK_GONE = 2 * 86400000; // no update for 2 days: the thread is gone, so the row leaves the board (it stays in the file)
 /** Dashboard phase from what the card already knows; never invents a state. `hint` is the underlying status text (work status or pipeline stage). */
 export function phaseFor(col: Col, o: { fail?: boolean; cancelled?: boolean; hint?: string; backlogOwner?: boolean }): Phase {
   const h = o.hint ?? "";
@@ -87,6 +87,7 @@ export function parseWork(text: string): WorkIn[] {
 function workCard(w: WorkIn, now: number): Card | undefined {
   const col = WORK_COL[w.status], fail = /fail/.test(w.status), stale = col !== "done" && now - w.at > WORK_STALE;
   if (col === "done" && now - w.at > WORK_DONE_TTL) return undefined;
+  if (col !== "done" && now - w.at > WORK_GONE) return undefined;
   // A row with no update for hours is not evidence of a live agent: it counts as exited, so headlines and agent seats stop saying "running" or "needs you".
   const state: ExecState = fail ? "failed" : /cancel|drop/.test(w.status) ? "cancelled" : stale ? "exited" : WORK_STATE[col];
   const activity = stale ? `No update for ${fmtAge(now - w.at)}` : w.note ?? (col === "needs" ? "Waiting for you" : col === "review" ? "Ready for your review" : "");

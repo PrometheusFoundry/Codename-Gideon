@@ -172,3 +172,10 @@ test("deriveBoard sets the phase on every card, including pipeline cards", () =>
   assert.ok(all.length >= 3); for (const c of all) assert.ok(c.phase, c.id);
   assert.equal(all.find((c) => c.id === "n:n1")!.phase, "IN_PROGRESS"); assert.equal(all.find((c) => c.id === "p:p")!.phase, "VERIFICATION"); assert.equal(all.find((c) => c.id === "p:q")!.phase, "FAILED");
 });
+
+test("work ledger: a live row with no update for 2 days leaves the board; one 1 day old stays as stale", () => {
+  const now = 10 * 86400000;
+  const w = (id: string, at: number) => ({ id, title: id, project: "P", status: "working", agent: "Claude", model: "", at });
+  const cards = deriveBoard(base({ now, work: [w("old", now - 2 * 86400000 - 1), w("recent", now - 86400000)] })).flatMap((c: any) => c.cards ?? []);
+  assert.deepEqual(cards.map((c: any) => c.title), ["recent"]);
+});

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { esc, uid, type AgileCard, type ChatMsg, type Saved, type Settings } from "./types";
 import { md } from "./studios";
-import { PORT as LF_PORT, flowUrl, isUp as lfIsUp, projectUrl, start as lfStart, stop as lfStop, dataDir as lfDataDir, freeGb, NEEDS_GB, syncProject, type Run } from "./langflow";
+import { PORT as LF_PORT, startProgress, pollEveryMs, flowUrl, isUp as lfIsUp, projectUrl, start as lfStart, stop as lfStop, dataDir as lfDataDir, freeGb, NEEDS_GB, syncProject, type Run } from "./langflow";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, moveCard, parseOutcomes, parseWork, fmtAge, shortModel, toolSummary, type Card, type Col, type ExecState, type Input, type OutcomeIn, type WorkIn } from "./agile";
 import { ROSTER, type MissionControl } from "./mission";
@@ -16,6 +16,7 @@ import { sprite, orbHtml, orbState } from "./sprites";
 import { mountCode } from "./codesession";
 import { mountGit } from "./panels";
 import { mountFileEdit } from "./fileedit";
+import { budgetLevel, startOfLocalDay } from "./budget";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
 // every value shown comes from that state, and anything not known is said plainly ("Not checked", "Unknown", ...).
@@ -77,6 +78,7 @@ const I: Record<string, string> = {
   hex: '<path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/><circle cx="12" cy="12" r="2"/>', pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>', check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
   fail: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>', ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', hand: '<path d="M12 4v8M8 7v6M16 7v6M5 11v3a7 7 0 0014 0v-3"/>',
   exit: '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', folder: '<path d="M3 6h6l2 2h10v11H3z"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>', chev: '<path d="M9 6l6 6-6 6"/>',
 };
 const svg = (n: string, s = 16) => `<svg class="gi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] ?? ""}</svg>`;
@@ -96,7 +98,7 @@ const cache = new WeakMap<Element, string>();
 /** Replace an element's HTML only when it changed, so a refresh never disturbs hover, focus or clicks. */
 function patch(e: Element, html: string) { if (cache.get(e) !== html) { cache.set(e, html); e.innerHTML = html; } }
 
-interface Task { id: string; title: string; sub: string; status: "Running" | "Waiting for approval" | "Completed" | "Stopped" | "Idle"; agent: string; at: number }
+interface Task { id: string; project: string; title: string; sub: string; status: "Running" | "Waiting for approval" | "Completed" | "Stopped" | "Idle"; agent: string; at: number }
 const pill = (s: Task["status"]) => `<span class="gdPill ${{ Running: "run", "Waiting for approval": "wait", Completed: "ok", Stopped: "bad", Idle: "dim" }[s]}">${s}</span>`;
 
 export function mountCommand(ctx: CommandCtx): CommandApi {
@@ -106,7 +108,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const thinking = new Set<string>(), mdHtml = new WeakMap<ChatMsg, string>();
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
   const dismissed = new Set<string>();
-  let outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false, hiveProj = "";
+  let tFilter = "all", tQuery = "", aFilter = "all", outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false, hiveProj = "";
   // Knowledge: one neural graph per project (a project = a board folder). Built on demand, kept until Rescan.
   let neural: NeuralView | null = null, nStatus = "", matrix: MatrixView | null = null;
   const nGraphs = new Map<string, { g: NGraph; abs: string[]; at: number }>(), nLoading = new Set<string>();
@@ -174,18 +176,18 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   // ----- data -----
   function tasks(): Task[] {
     const out: Task[] = [], live = ctx.live();
-    for (const { n } of allNodes()) {
-      const L = live.get(n.id);
+    for (const { b, n } of allNodes()) {
+      const L = live.get(n.id), project = projLabel(b.cwd);
       if (n.kind === "mission" && n.data?.current) {
         const c = n.data.current;
         const st = { starting: "Running", running: "Running", "needs-you": "Waiting for approval", done: "Completed", stopped: "Stopped" }[c.status as string] as Task["status"] | undefined;
-        if (st && (c.task || c.summary)) out.push({ id: n.id, title: String(c.task || c.summary).slice(0, 120), sub: "Mission", status: st, agent: `GIDEON (${c.model || "Claude"})`, at: c.endedAt ?? c.startedAt ?? 0 });
+        if (st && (c.task || c.summary)) out.push({ id: n.id, project, title: String(c.task || c.summary).slice(0, 120), sub: "Mission", status: st, agent: `GIDEON (${c.model || "Claude"})`, at: c.endedAt ?? c.startedAt ?? 0 });
       } else if (n.kind === "subagent" && n.data) {
         const s = n.data;
-        out.push({ id: n.id, title: String(s.description || "(no brief)").slice(0, 120), sub: "Sub-agent", status: s.status === "done" ? "Completed" : "Running", agent: `${s.type ?? "agent"} (${s.model ?? "model unknown"})`, at: s.endedAt ?? s.startedAt ?? 0 });
+        out.push({ id: n.id, project, title: String(s.description || "(no brief)").slice(0, 120), sub: "Sub-agent", status: s.status === "done" ? "Completed" : "Running", agent: `${s.type ?? "agent"} (${s.model ?? "model unknown"})`, at: s.endedAt ?? s.startedAt ?? 0 });
       } else if ((n.kind === "console" || n.kind === "pipeline") && L && (L.running || L.status === "exited")) {
         const st: Task["status"] = L.status === "working" ? "Running" : L.status === "needs" ? "Waiting for approval" : L.status === "exited" ? "Stopped" : L.since > 0 ? "Completed" : "Idle";
-        out.push({ id: n.id, title: n.title, sub: n.label || (n.kind === "pipeline" ? "Pipeline" : "Console"), status: st, agent: ctx.agentName(n.agent), at: L.last > 0 ? Date.now() - (performance.now() - L.last) : 0 });
+        out.push({ id: n.id, project, title: n.title, sub: n.label || (n.kind === "pipeline" ? "Pipeline" : "Console"), status: st, agent: ctx.agentName(n.agent), at: L.last > 0 ? Date.now() - (performance.now() - L.last) : 0 });
       }
     }
     return out.sort((a, b) => b.at - a.at);
@@ -201,12 +203,12 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return out;
   }
   function audit() {
-    const rows: { at: number; text: string; sub: string; tone: string }[] = [];
-    for (const e of ctx.events()) rows.push({ at: e.at, text: e.text, sub: "", tone: e.kind === "error" ? "bad" : e.kind === "warn" ? "wait" : "info" });
-    for (const x of ctx.notifs()) rows.push({ at: x.at, text: x.title, sub: x.body.slice(0, 160), tone: "wait" });
+    const rows: { at: number; text: string; sub: string; tone: string; kind: string }[] = [];
+    for (const e of ctx.events()) rows.push({ at: e.at, text: e.text, sub: "", tone: e.kind === "error" ? "bad" : e.kind === "warn" ? "wait" : "info", kind: e.kind });
+    for (const x of ctx.notifs()) rows.push({ at: x.at, text: x.title, sub: x.body.slice(0, 160), tone: "wait", kind: "alert" });
     for (const b of ctx.state().boards) for (const h of b.handoffLog ?? []) {
       const name = (id: string) => b.nodes.find((n) => n.id === id)?.title ?? id;
-      rows.push({ at: h.at, text: `Handoff ${h.status}: ${name(h.from)} to ${name(h.to)}`, sub: h.note ?? "", tone: "info" });
+      rows.push({ at: h.at, text: `Handoff ${h.status}: ${name(h.from)} to ${name(h.to)}`, sub: h.note ?? "", tone: "info", kind: "handoff" });
     }
     return rows.sort((a, b) => b.at - a.at);
   }
@@ -257,7 +259,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     try {
       if (await lfIsUp(lfRun)) { lf = "up"; await lfSyncAll(); }
       else if (lf === "starting") {
-        if (Date.now() - lfStartedAt > 10 * 60000) { lf = "failed"; lfErr = `It did not answer in 10 minutes. ${(await invoke<string>("read_text", { path: `${lfDataDir(home)}/server.err.log` }).catch(() => "")).slice(-400)}`; }
+        if (startProgress(lfStartedAt, Date.now()).timedOut) { lf = "failed"; lfErr = startProgress(lfStartedAt, Date.now(), await invoke<string>("read_text", { path: `${lfDataDir(home)}/server.err.log` }).catch(() => "")).message; }
       } else if (lf !== "failed") {
         lf = "down";
         if (ctx.settings().langflowAuto && !lfTried && page === "project" && projTab === "workflows") await lfBegin();
@@ -290,6 +292,64 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   // ----- panels -----
   const card = (title: string, count: string, body: string) => `<header class="gdHead"><h3>${title}</h3>${count ? `<span class="gdCount">${esc(count)}</span>` : ""}</header>${body}`;
   const empty = (t: string, action = "") => `<div class="gdEmpty">${esc(t)}${action ? `<div class="gdEmptyAct">${action}</div>` : ""}</div>`;
+
+  const pageHead = (title: string, desc: string, action = "") => `<header class="gdPgHead"><div><h1 class="gdH1">${title}</h1><p>${esc(desc)}</p></div>${action ? `<div class="gdPgAct">${action}</div>` : ""}</header>`;
+  const richEmpty = (icon: string, title: string, text: string, action = "") => `<div class="gdEmpty gdEmptyRich"><i class="gdEmptyIc">${svg(icon, 22)}</i><b>${esc(title)}</b><span>${esc(text)}</span>${action ? `<div class="gdEmptyAct">${action}</div>` : ""}</div>`;
+  const dayLabel = (t: number) => { const d = new Date(t), s0 = startOfLocalDay(Date.now()); return t >= s0 ? "Today" : t >= s0 - 86400000 ? "Yesterday" : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }); };
+
+  // ----- Tasks page -----
+  const TFILT: [string, string, (t: Task) => boolean][] = [["all", "All", () => true], ["run", "Running", (t) => t.status === "Running"], ["needs", "Needs you", (t) => t.status === "Waiting for approval"], ["done", "Done", (t) => t.status === "Completed"], ["fail", "Failed", (t) => t.status === "Stopped"]];
+  const tMatch = (t: Task) => !tQuery || `${t.title} ${t.agent} ${t.project} ${t.sub}`.toLowerCase().includes(tQuery.toLowerCase());
+  function tasksBar() {
+    const ts = tasks().filter(tMatch);
+    return TFILT.map(([id, label, f]) => { const n = ts.filter(f).length; return `<button class="gdSeg${tFilter === id ? " on" : ""}" data-tf="${id}">${label}<i>${n}</i></button>`; }).join("");
+  }
+  function tasksList() {
+    const all = tasks(), f = TFILT.find((x) => x[0] === tFilter)![2], ts = all.filter((t) => f(t) && tMatch(t));
+    if (!all.length) return richEmpty("tasks", "No tasks yet", "Describe a task on the Overview and GIDEON routes it to the cheapest model that fits.", '<button class="gdBtn primary" data-nav="overview">Go to Overview</button>');
+    if (!ts.length) return richEmpty("search", "Nothing matches", "Try another filter or clear the search.");
+    const cards = new Map(filtered().filter((c) => c.nodeId && c.exec).map((c) => [c.nodeId!, c.id])), groups = new Map<string, Task[]>();
+    for (const t of ts) { const k = t.project || "No project"; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(t); }
+    return [...groups].map(([p, l]) => `<section class="gdCard gdGroup"><header class="gdHead"><h3>${esc(p)}</h3><span class="gdCount">${l.length}</span></header><div class="gdTable">${l.map((t) => { const cid = cards.get(t.id); return `<button class="gdTr gdTasks gdRow" ${cid ? `data-inspect="${esc(cid)}" title="Open details"` : `data-go="${esc(t.id)}" title="Open on the board"`}><span class="gdCell"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></span>${pill(t.status)}<span>${esc(t.agent)}</span><span class="mut">${esc(ago(t.at))}</span><span class="mut">${svg("chev", 14)}</span></button>`; }).join("")}</div></section>`).join("");
+  }
+  // ----- Models page -----
+  const todaySpent = () => { const d0 = startOfLocalDay(Date.now()); return allNodes().reduce((n, { n: x }) => n + (x.kind === "mission" && x.data?.spent?.day === d0 ? Number(x.data.spent.tokens) || 0 : 0), 0); };
+  function budgetCard() {
+    const limit = Number(ctx.settings().dailyTokens) || 0, used = todaySpent(), lv = budgetLevel(used, limit), fmt = (n: number) => n.toLocaleString("en-US");
+    const link = '<button class="gdLink gdLinkL" data-act="opensettings">Change in Settings ' + svg("chev", 12) + "</button>";
+    if (!(limit > 0)) return `<section class="gdCard gdBudget"><header class="gdHead"><h3>Daily Claude token budget</h3><span class="gdPill dim">No limit</span></header><p class="gdBig2">${fmt(used)} <small>tokens used today</small></p><p class="mut">No daily limit is set. GIDEON accepts tasks until your Claude plan runs out. Free NVIDIA and local models are not counted.</p>${link}</section>`;
+    const pct = Math.min(100, Math.round((used / limit) * 100));
+    return `<section class="gdCard gdBudget ${lv}"><header class="gdHead"><h3>Daily Claude token budget</h3><span class="gdPill ${lv === "stop" ? "bad" : lv === "warn" ? "wait" : "ok"}">${lv === "stop" ? "Spent" : lv === "warn" ? "Over 80%" : "On track"}</span></header><p class="gdBig2">${fmt(used)} <small>of ${fmt(limit)} tokens · ${pct}%</small></p><div class="gdMeter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div><p class="mut">Warns at 80%, refuses new GIDEON tasks at 100%. Counts fresh Claude tokens of finished tasks; resets at local midnight.</p>${link}</section>`;
+  }
+  function providerCards() {
+    const r = routes(), meta: Record<string, { free: boolean; cost: string; sub: string }> = { Claude: { free: false, cost: "Billed to your Claude plan", sub: "Anthropic, via the Claude CLI" }, NVIDIA: { free: true, cost: "Free endpoint, limits not published", sub: "NVIDIA Build, text only" }, Ollama: { free: true, cost: "Free, runs on this PC", sub: "Local models" } };
+    r.Ollama ??= { tiers: [] };
+    return ["Claude", "NVIDIA", "Ollama"].map((p) => {
+      const v = r[p], m = meta[p];
+      const avail = p === "Claude" ? (claudeFound === undefined ? "Not checked" : claudeFound ? "CLI found" : "Not found") : p === "NVIDIA" ? (nvKey === undefined ? "Not checked" : nvKey ? "Key set, not tested" : "No key") : (olOk === undefined ? (v.tiers.length ? "Not checked" : "Not used") : olOk ? "Running, model installed" : "Not found");
+      const tone = avail === "Not found" || avail === "No key" ? "bad" : avail.startsWith("Not") ? "dim" : "ok";
+      const tiers = v.tiers.length ? v.tiers.map((t) => `<div class="gdTier"><span>${esc(t.tier)}</span><code class="gdModel" title="${esc(t.id)}">${esc(shortModel(t.id))}</code></div>`).join("") : '<div class="gdTier none">No tier uses this provider</div>';
+      return `<section class="gdProv"><header><i class="gdProvIc">${svg("models", 18)}</i><div><b>${p}</b><small>${m.sub}</small></div><span class="gdBadgeFP ${m.free ? "free" : "paid"}">${m.free ? "Free" : "Paid"}</span></header><div class="gdProvSt"><span class="gdPill ${tone}">${avail}</span></div><div class="gdTiers">${tiers}</div><small class="mut">${m.cost}</small></section>`;
+    }).join("");
+  }
+  // ----- Knowledge page -----
+  function knowHead() {
+    const vault = String(ctx.settings().vaultPath ?? "").trim();
+    return `<div class="gdVault">${svg("folder", 18)}<div><b>Obsidian vault</b><small class="mono" title="${esc(vault)}">${esc(vault || "Not configured")}</small></div><span class="grow"></span>${Array.isArray(notes) && notesFor === vault ? `<span class="gdCount">${notes.length} Gideon note${notes.length === 1 ? "" : "s"}</span>` : ""}<button class="gdBtn" data-act="opensettings">${vault ? "Change vault" : "Set vault"}</button></div>`;
+  }
+  // ----- Activity page -----
+  const AKIND: [string, string, string, string][] = [["all", "All", "activity", ""], ["error", "Errors", "fail", "bad"], ["warn", "Warnings", "alert", "wait"], ["alert", "Alerts", "hand", "wait"], ["handoff", "Handoffs", "doc", "info"], ["info", "Info", "pulse", "info"]];
+  const aRows = () => audit().filter((r) => aFilter === "all" || r.kind === aFilter);
+  function activityBar() {
+    const all = audit();
+    return AKIND.map(([id, label]) => `<button class="gdSeg${aFilter === id ? " on" : ""}" data-af="${id}">${label}<i>${id === "all" ? all.length : all.filter((r) => r.kind === id).length}</i></button>`).join("");
+  }
+  function activityList() {
+    const rows = aRows().slice(0, 300);
+    if (!rows.length) return richEmpty("activity", "No events", aFilter === "all" ? "Events, alerts and handoffs from GIDEON and your agents show up here." : "Nothing of this kind yet.");
+    let last = "";
+    return `<div class="gdTimeline">${rows.map((r) => { const d = dayLabel(r.at), head = d !== last ? `<h4 class="gdDay">${d}</h4>` : ""; last = d; const k = AKIND.find((x) => x[0] === r.kind) ?? AKIND[5]; return `${head}<div class="gdTl ${k[3]}"><i class="gdTlIc">${svg(k[2], 14)}</i><div><b>${esc(r.text)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</div><time title="${new Date(r.at).toLocaleString()}">${esc(ago(r.at))}<small>${hm(r.at)}</small></time></div>`; }).join("")}</div>`;
+  }
 
   function topbar() {
     const live = ctx.live(), exited = [...live.values()].filter((l) => l.status === "exited").length;
@@ -395,10 +455,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   function knowledge() {
     const vault = String(ctx.settings().vaultPath ?? "").trim();
-    if (!vault) return card("Knowledge", "", empty("Vault not configured. Set the Obsidian vault folder in Settings."));
-    if (notes === undefined || notesFor !== vault) return card("Knowledge", "", empty("Loading notes…"));
-    if (notes === "none") return card("Knowledge", "", empty(`No Gideon/ notes found in ${vault}.`));
-    return card("Knowledge", `${notes.length} note${notes.length === 1 ? "" : "s"}`, `<div class="gdTable">${notes.map((f, i) => `<button class="gdTr gdFlow gdRow" data-note="${i}"><span class="gdCell"><b>${esc(f.replace(/\.md$/i, ""))}</b><small>Gideon/${esc(f)}</small></span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`);
+    if (!vault) return card("Notes", "", richEmpty("folder", "Vault not configured", "Set the Obsidian vault folder in Settings to browse GIDEON's notes here.", '<button class="gdBtn primary" data-act="opensettings">Open Settings</button>'));
+    if (notes === undefined || notesFor !== vault) return card("Notes", "", empty("Loading notes…"));
+    if (notes === "none") return card("Notes", "", richEmpty("doc", "No notes yet", "Nothing under Gideon/ in this vault."));
+    return card("Notes", `${notes.length} note${notes.length === 1 ? "" : "s"}`, `<div class="gdTable">${notes.map((f, i) => `<button class="gdTr gdFlow gdRow" data-note="${i}"><span class="gdCell"><b>${esc(f.replace(/\.md$/i, ""))}</b><small>Gideon/${esc(f)}</small></span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`);
   }
   const neuralProjects = () => openProjects().filter(Boolean);
   const neuralProject = () => { const ps = neuralProjects(), want = ui().neuralProject; return want && ps.includes(want) ? want : board()?.cwd && ps.includes(board()!.cwd) ? board()!.cwd : ps[0] ?? ""; };
@@ -492,17 +552,18 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return `<div class="gdBar"><div class="gdTabs"><button data-act="view" data-v="kanban" class="${view === "kanban" ? "on" : ""}">${svg("agile", 14)} Kanban</button><button data-act="view" data-v="table" class="${view === "table" ? "on" : ""}">${svg("activity", 14)} Table</button></div>
       <button class="gdSummary" data-act="view" data-v="${view === "table" ? "kanban" : "table"}" title="Toggle the table view">${svg("hex", 14)} ${esc(agentSummary(all))}</button><span class="grow"></span>
       ${sel("proj", "Project", projs, fProj)}${sel("agent", "Agent", ags, fAgent)}${sel("model", "Model", mods, fModel)}${sel("state", "State", ["running", "queued", "waiting", "completed", "failed", "cancelled", "exited"], fState, (o) => EXEC_LABEL[o as ExecState])}
-      <button class="gdBtn" data-act="addcard">+ Add card</button></div>`;
+      ${page === "project" ? `<button class="gdBtn primary" data-act="addcard">${svg("plus", 14)} New card</button>` : ""}</div>`;
   }
   const STATE_ICON: Record<ExecState, string> = { running: "pulse", queued: "clock", waiting: "hand", completed: "check", failed: "fail", cancelled: "ban", exited: "exit" };
   const stateHtml = (s: ExecState) => `<span class="gdSt ${s}">${svg(STATE_ICON[s], 13)}<span>${EXEC_LABEL[s]}</span></span>`;
   const modelBadge = (models: string[], one: string) => { const m = one || models[0] || "", n = Math.max(0, models.length - 1); return m ? `<code class="gdModel" title="${esc(models.join(", ") || m)}">${esc(shortModel(m))}${n ? ` +${n}` : ""}</code>` : '<code class="gdModel dim">model unknown</code>'; };
   function cardHtml(c: Card) {
     const e = c.exec, src = c.source.toLowerCase();
-    const agentRow = e ? `<button class="gdAgentRow" data-inspect="${esc(c.id)}" title="Open details">${svg("hex", 14)}<b>${esc(e.agent || "Unknown")}</b>${modelBadge(e.models, e.model)}</button>`
+    const av = (n: string) => `<i class="gdAv src-${src}" aria-hidden="true">${esc((n || "?").trim().charAt(0).toUpperCase())}</i>`;
+    const agentRow = e ? `<button class="gdAgentRow" data-inspect="${esc(c.id)}" title="Open details">${av(e.agent)}<b>${esc(e.agent || "Unknown")}</b>${modelBadge(e.models, e.model)}</button>`
       : c.owner ? `<div class="gdOwner">Owner: ${esc(c.owner)}${c.agent && c.agent !== "auto" ? `<small class="mut"> · assignee ${esc(c.agent)}</small>` : ""}</div>`
       : c.source === "Backlog" && !c.sent ? `<div class="gdOwner mut">Not assigned yet</div>`
-      : `<div class="gdAgentRow static">${svg("hex", 14)}<b>${esc(c.agent || "Unknown")}</b>${modelBadge(c.model ? [c.model] : [], c.model)}</div>`;
+      : `<div class="gdAgentRow static">${av(c.agent)}<b>${esc(c.agent || "Unknown")}</b>${modelBadge(c.model ? [c.model] : [], c.model)}</div>`;
     const multi = e && e.agents.length > 1 ? `<small class="mut" title="${esc(e.agents.join(", "))}">Agents: ${esc(e.agents.join(" + "))}</small><small class="mut">${e.running} running · ${e.done} done</small>` : "";
     const exec = e ? `<button class="gdExec ${e.state}" data-inspect="${esc(c.id)}" title="Open details">${stateHtml(e.state)}${e.activity ? `<span class="act">${esc(e.activity)}</span>` : ""}<time>${execElapsed(e, Date.now())}</time></button>` : "";
     const prog = e?.progress ? `<div class="gdProg" role="progressbar" aria-valuenow="${e.progress.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${e.progress.pct}%"></i></div><small class="mut">${esc(e.progress.label)}</small>` : "";
@@ -513,9 +574,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
         `<button data-act="editcard" data-id="${esc(c.backlogId)}">Edit</button>` + (c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "") + `<button class="del" title="Delete" aria-label="Delete" data-act="delcard" data-id="${esc(c.backlogId)}">${svg("trash", 13)}</button>`
       : (c.nodeId ? `<button data-go="${esc(c.nodeId)}">Open</button>` : "") + thread;
     return `<article class="gdK${c.fail ? " bad" : ""}" ${c.draggable ? `draggable="true" data-drag="${esc(c.id)}"` : ""}><i class="gdBar2 src-${src}"></i>
-      <div class="gdKTop"><span class="gdChip">${c.source}</span>${c.phase ? `<span class="gdChip ph-${c.phase.toLowerCase()}" title="${c.moved ? "Moved here by you" : "Status from live data"}">${c.phase.replace("_", " ")}</span>` : ""}${c.priority ? `<span class="gdChip pr">${esc(c.priority)}</span>` : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
+      <div class="gdKTop">${c.priority ? `<span class="gdChip pr ${esc(c.priority.toLowerCase())}">${esc(c.priority)}</span>` : ""}${c.phase ? `<span class="gdChip ph-${c.phase.toLowerCase()}" title="${c.moved ? "Moved here by you" : "Status from live data"}">${c.phase.replace("_", " ")}</span>` : ""}<span class="grow"></span><small title="Age">${fmtAge(Date.now() - c.at)}</small></div>
       <b class="gdKTitle">${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ""}${agentRow}${multi}${exec}${prog}
-      <small class="mut">${esc(c.project || "Any project")}</small>${acts ? `<div class="gdKActs">${acts}</div>` : ""}</article>`;
+      <small class="mut gdKFoot">${esc(c.project || "Any project")} · ${c.source}</small>${acts ? `<div class="gdKActs">${acts}</div>` : ""}</article>`;
   }
   function tablePanel() {
     const rows = filtered().filter((c) => c.exec && passes(c)).sort((a, b) => b.at - a.at);
@@ -545,9 +606,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   const colPanel = (id: string, head: boolean) => {
     const col = agileCols().find((x) => x.id === id)!, cs = col.cards.filter(passes);
-    return head ? `<h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdEmpty">${id === "done" ? "Nothing finished yet" : "Nothing here"}</div>`;
+    const EMPTY: Record<string, string> = { backlog: "Add a card, or drag one here", progress: "No agents working", needs: "Nothing needs a decision", review: "Nothing in review", done: "Nothing finished yet" };
+    return head ? `<i class="gdColDot"></i><h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdColEmpty">${svg(id === "done" ? "check" : id === "needs" ? "hand" : "agile", 18)}<span>${EMPTY[id]}</span></div>`;
   };
-  const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "insp" ? inspector() : panel2(name);
+  const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "tasksBar" ? tasksBar() : name === "tasksList" ? tasksList() : name === "budget" ? budgetCard() : name === "providers" ? providerCards() : name === "knowHead" ? knowHead() : name === "activityBar" ? activityBar() : name === "activityList" ? activityList() : name === "insp" ? inspector() : panel2(name);
   const panel2 = (name: string) => (({ projNav, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: chatLog, queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
   // ----- projects: the list in the left nav, and each project's own tabbed page -----
@@ -599,7 +661,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const u = ui().langflow?.[projCwd], s = lf === "up" ? ["ok", "Running"] : lf === "starting" ? ["wait", "Starting…"] : lf === "failed" ? ["bad", "Failed"] : lf === "down" ? ["dim", "Stopped"] : ["dim", "Not checked"];
     const open = lf === "up" && u ? `<button class="gdBtn primary" data-lf="${esc(projectUrl(u.projectId))}">${svg("ext", 14)} Open this project in Langflow</button>${u.flowId ? `<button class="gdBtn" data-lf="${esc(flowUrl(u.flowId))}">Open the live map</button>` : ""}` : "";
     const ctl = lf === "up" || lf === "starting" ? `<button class="gdBtn" data-act="lfstop">Stop Langflow</button>` : `<button class="gdBtn primary" data-act="lfstart">Start Langflow</button>`;
-    const hint = lf === "up" ? (u ? `Gideon keeps a project and a live map for ${projLabel(projCwd)} in Langflow. Flows you build there are yours; Gideon only updates the map.` : "Setting up this project in Langflow…") : lf === "starting" ? "The first start can take about 5 minutes. It uses about 900 MB of RAM and reserves 2.3 GB of memory while it runs." : `Port ${LF_PORT}. It uses about 900 MB of RAM and reserves 2.3 GB of memory while it runs, so it only starts from this tab, and keeps running until you stop it.`;
+    const hint = lf === "up" ? (u ? `Gideon keeps a project and a live map for ${projLabel(projCwd)} in Langflow. Flows you build there are yours; Gideon only updates the map.` : "Setting up this project in Langflow…") : lf === "starting" ? `${startProgress(lfStartedAt, Date.now()).message} It uses about 900 MB of RAM and reserves 2.3 GB of memory while it runs.` : `Port ${LF_PORT}. It uses about 900 MB of RAM and reserves 2.3 GB of memory while it runs, so it only starts from this tab, and keeps running until you stop it.`;
     return card("Langflow", "", `<div class="gdVal"><span class="gdPill ${s[0]}">${s[1]}</span></div><p class="mut gdPHint">${esc(hint)}</p>${lfErr ? `<p class="gdPErr">${esc(lfErr)}</p>` : ""}<div class="gdBtns">${open}${ctl}</div>`);
   }
   function pSettings() {
@@ -644,7 +706,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       workflows: () => `<div class="gdFull"><section class="gdCard" data-panel="pLangflow"></section>${P("flow")}${P("workflows")}</div>`,
       settings: () => `<div class="gdFull" data-panel="pSettings"></div>`,
     };
-    return `<header class="gdPH" data-panel="pHead"></header><nav class="gdPTabs">${tabs}</nav>${body[projTab]()}`;
+    const DESC: Partial<Record<PTab, string>> = { threads: "Every agent console in this project.", tasks: "This project's cards by stage. Drag to move; moving never starts an agent.", instructions: "Rules Claude follows in every session here.", memory: "Notes GIDEON carries between sessions.", workflows: "Agents, the flow built from live state, and Langflow.", settings: "Name, folder, archive and removal." };
+    return `<header class="gdPH" data-panel="pHead"></header><nav class="gdPTabs">${tabs}</nav>${DESC[projTab] ? `<p class="gdPDesc">${DESC[projTab]}</p>` : ""}${body[projTab]()}`;
   }
 
   // ----- shell -----
@@ -657,11 +720,14 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       <div data-panel="sprint"></div>
       <div class="gdGrid"><div class="gdMain">${P("queue")}<div class="gdTwo">${P("models")}${P("workflows")}</div></div>
         <div class="gdSide"><div class="gdApproval" data-panel="approval"></div>${P("roster")}${P("audit")}</div></div>`;
-    if (page === "agile") return `<h1 class="gdH1">Agile</h1>${kanban()}`;
+    if (page === "agile") return `${pageHead("Agile", "Every card GIDEON and your agents are working, by stage. Drag to move a card; moving never starts an agent.", `<button class="gdBtn primary" data-act="addcard">${svg("plus", 14)} New card</button>`)}${kanban()}`;
+    if (page === "tasks") return `${pageHead("Tasks", "Everything running or finished across your projects. Click a row for details.")}<div class="gdFull"><div class="gdTBar"><label class="gdSearch">${svg("search", 14)}<input id="gdTQ" type="search" placeholder="Search tasks, agents, projects" value="${esc(tQuery)}" autocomplete="off" aria-label="Search tasks" /></label><div class="gdSegs" data-panel="tasksBar"></div></div><div class="gdFull" data-panel="tasksList"></div></div>`;
+    if (page === "models") return `${pageHead("Models", "Which provider answers each tier, what it costs, and your daily Claude budget.", `<button class="gdBtn" data-act="opensettings">${svg("settings", 14)} Routing in Settings</button>`)}<div class="gdFull"><div data-panel="budget" class="gdFull"></div><div class="gdProvGrid" data-panel="providers"></div></div>`;
+    if (page === "activity") return `${pageHead("Activity & Logs", "A timeline of events, alerts and handoffs, newest first.")}<div class="gdFull"><section class="gdCard"><div class="gdSegs gdSegsBar" data-panel="activityBar"></div><div data-panel="activityList"></div></section></div>`;
     if (page === "workflows") return `<h1 class="gdH1">Workflows</h1><div class="gdFull"><section class="gdCard gdMxSec"><header class="gdHead gdMxBar" data-panel="hiveBar"></header><div data-matrix></div>
       <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("flow")}${P("workflows")}</div>`;
-    if (page === "knowledge") return `<h1 class="gdH1">Knowledge</h1><div class="gdFull"><section class="gdCard gdNeuralCard"><header class="gdHead gdNeuralBar" data-panel="neuralBar"></header><div class="gdNeural" data-neural></div></section>${P("knowledge")}</div>`;
-    const one = ({ tasks: P("queueFull"), agents: P("roster"), models: P("models"), workflows: P("workflows"), knowledge: P("knowledge"), activity: P("auditFull") } as Record<string, string>)[page];
+    if (page === "knowledge") return `${pageHead("Knowledge", "Your vault and the project's code and docs, wired into one map. Click a neuron to read it.")}<div class="gdFull"><section class="gdCard gdVaultCard" data-panel="knowHead"></section><section class="gdCard gdNeuralCard"><header class="gdHead gdNeuralBar" data-panel="neuralBar"></header><div class="gdNeural" data-neural></div></section>${P("knowledge")}</div>`;
+    const one = ({ agents: P("roster"), workflows: P("workflows") } as Record<string, string>)[page];
     return `<h1 class="gdH1">${NAV.find((n) => n[0] === page)![1]}</h1><div class="gdFull">${one}</div>`;
   }
   function shell() {
@@ -675,6 +741,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (nh) { neural = mountNeural(nh, { open: openNeuron }); showGraph(); }
     const t = root.querySelector<HTMLTextAreaElement>("#gdText");
     if (t) { t.value = draft; t.oninput = () => { draft = t.value; t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight, 220)}px`; }; t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(false); } }; }
+    const tq = root.querySelector<HTMLInputElement>("#gdTQ");
+    if (tq) tq.oninput = () => { tQuery = tq.value; refresh(); };
     mountProjectTab();
     refresh();
   }
@@ -887,6 +955,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (lfu) return void openInBrowser(lfu).catch(() => ctx.showText("Langflow", lfu));
     const hv = q("[data-hive]")?.dataset.hive;
     if (hv !== undefined) hiveProj = hv;
+    const tf = q("[data-tf]")?.dataset.tf;
+    if (tf) { tFilter = tf; return refresh(); }
+    const af = q("[data-af]")?.dataset.af;
+    if (af) { aFilter = af; return refresh(); }
     const insp = q("[data-inspect]")?.dataset.inspect;
     if (insp) { inspId = insp; return refresh(); }
     if (hv !== undefined) return refresh();
@@ -904,6 +976,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const act = q("[data-act]");
     if (!act) return;
     switch (act.dataset.act) {
+      case "opensettings": return ctx.openSettings();
       case "run": return void run(false);
       case "plan": return void run(true);
       case "mic": return ctx.toggleVoice();
@@ -963,7 +1036,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     root.hidden = false;
     document.body.classList.add("ongideon");
     if (!root.firstElementChild || was !== p) shell(); else refresh();
-    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > 5000) void lfTick().then(refresh); }, 1000);
+    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > pollEveryMs(true)) void lfTick().then(refresh); }, 1000);
     poll();
   }
   function hide() {

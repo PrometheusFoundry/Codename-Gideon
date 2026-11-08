@@ -6,6 +6,7 @@ import { checkDispatch } from "./outcomes";
 import { appendOutcome } from "./outlog";
 import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, countsAsWork, interruptedByRestart } from "./liveness";
 import { claudeDown } from "./router";
+import { classifyTask, routeFor } from "./classify";
 import { isAsking } from "./stall";
 import { budgetLevel, budgetMessage, startOfLocalDay } from "./budget";
 import { gatherEvidence, completionVerdict, verdictLabel } from "./evidence";
@@ -192,6 +193,7 @@ export interface MissionHost {
   setFree(on: boolean): Promise<void>;     // the user's switch: free models only, or back to Claude
   routes(): string;           // which free model serves which tier, for the orchestrator
   dailyTokens(): number;      // Settings → daily token budget (0 = none)
+  spentToday(day: number): number; // fresh Claude tokens finished today across every project's GIDEON (the budget is global)
   report(text: string): void; // what became of a task: tell the project's chat
 }
 export interface MissionControl { view(): ReturnType<typeof missionView>; masterId(): string | undefined; give(task: string): Promise<string>; start(): void; carryOn(): Promise<string>; trust(): void }
@@ -312,7 +314,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     const limit = host.dailyTokens();
     if (limit > 0) {
       // Only Claude tokens are paid; llm-usage.jsonl holds free NVIDIA and local calls, so it is not counted here.
-      const used = d.spent?.day === startOfLocalDay(Date.now()) ? d.spent.tokens : 0, level = budgetLevel(used, limit), msg = budgetMessage(used, limit);
+      const used = host.spentToday(startOfLocalDay(Date.now())), level = budgetLevel(used, limit), msg = budgetMessage(used, limit);
       if (level === "stop") return `${msg}. The daily budget is spent, so GIDEON did not take this task. Raise it in Settings → Limits to continue.`;
       if (level === "warn") host.notify(undefined, "Token budget", `${msg}.`);
     }
@@ -423,7 +425,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       c.sentAt = Date.now();
       c.sends = (c.sends ?? 0) + 1;
       c.acked = false;
-      host.send(id, c.pending);
+      host.send(id, `${c.pending} | Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}`);
       render();
       return;
     }

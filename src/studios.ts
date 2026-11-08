@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import hljs from "highlight.js/lib/common";
 import "highlight.js/styles/github-dark.css";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -64,14 +63,15 @@ const LANG: Record<string, string> = { ts: "typescript", tsx: "typescript", js: 
   rs: "rust", py: "python", md: "markdown", json: "json", toml: "ini", yml: "yaml", yaml: "yaml", css: "css", html: "xml",
   xml: "xml", sh: "bash", ps1: "powershell", cs: "csharp", go: "go", java: "java", c: "c", h: "c", cpp: "cpp", rb: "ruby",
   php: "php", sql: "sql", kt: "kotlin", swift: "swift" };
-function highlight(path: string, code: string) {
+async function highlight(path: string, code: string) {
+  const hljs = (await import("highlight.js/lib/common")).default; // lazy: keeps highlight.js out of the startup bundle
   const lang = LANG[path.split(".").pop()!.toLowerCase()];
   return lang && hljs.getLanguage(lang) ? hljs.highlight(code, { language: lang }).value : hljs.highlightAuto(code.slice(0, 20000)).value;
 }
 async function showFile(pre: HTMLElement, path: string) {
   try {
     const code = await invoke<string>("read_text", { path });
-    pre.innerHTML = `<code class="hljs">${highlight(path, code)}</code>`;
+    pre.innerHTML = `<code class="hljs">${await highlight(path, code)}</code>`;
   } catch (e) {
     pre.textContent = String(e);
   }

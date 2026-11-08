@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Settings } from "./types";
+import { isFree } from "./models.ts";
 
 // Gideon's model router: light / general / strong work goes to the model Settings names for that tier.
 // Models are "nv:<NVIDIA Build id>" (free endpoints, key read by the Rust core only), "local:<Ollama name>", or a Claude
@@ -80,7 +81,7 @@ export async function askTier(s: Settings, tier: Tier | string, prompt: string, 
     const fb = String(s.routeFallback ?? "").trim();
     if (kind === "auth" || kind === "bad-model") throw new Error(`${want} failed (${kind}, config error, no fallback): ${err}`);
     if (!fb || fb === want) throw e;
-    if (!isExternal(fb)) throw new Error(`${want} failed (${err}); fallback ${fb} refused: only free nv:/local: models may be a fallback, never a paid Claude model`);
+    if (!isFree(fb)) throw new Error(`${want} failed (${err}); fallback ${fb} refused: only free nv:/local: models may be a fallback, never a paid Claude model`);
     try { return { model: fb, text: await run(fb), note: `${want} failed (${err}); used ${fb}` }; } catch (e2) {
       throw new Error(`${want} failed (${err}); fallback ${fb} also failed (${String((e2 as Error)?.message ?? e2).slice(0, 400)})`);
     }

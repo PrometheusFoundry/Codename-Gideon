@@ -32,7 +32,12 @@ import { openMap } from "./mapview";
 import { openCompose } from "./compose";
 import { quickOpen } from "./quickopen";
 import { mountCommand, type CommandApi } from "./command";
-import { Recorder, transcribe, speak, warmVoice, plan, chat, brainDump, previewVoice, type Plan } from "./voice";
+import { Recorder, transcribe, speak, warmVoice, plan, chat, brainDump, previewVoice, stopSpeaking, onVoiceState, voiceState, type Plan } from "./voice";
+// Voice indicator: the mic button shows listening / transcribing / thinking / speaking; Esc stops speech.
+const VOICE_TIP: Record<string, string> = { listening: "Listening… release to send", transcribing: "Transcribing…", thinking: "Thinking…", speaking: "Speaking: press Esc or the mic to stop", error: "Voice error: see the bell" };
+const paintVoice = (v: string) => { const b = document.getElementById("micBtn"); if (!b) return; b.dataset.vs = v; b.title = VOICE_TIP[v] ?? "Push to talk (or hold Space on the board). Ctrl+Shift+D dictates into the focused console."; };
+onVoiceState(paintVoice); queueMicrotask(() => paintVoice(voiceState()));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && voiceState() === "speaking") stopSpeaking(); });
 import { chirp, chirpFor, greet } from "./chirp";
 import { checkSettings, repairSettings } from "./settingscheck";
 import { type Board, type Ctx, type Kind, type Link, type LinkType, type Node, type Profile, type Saved, type Settings, DEFAULT_SETTINGS, uid, esc } from "./types";
@@ -2003,7 +2008,7 @@ async function toggleVoice(target: "board" | string) {
     const status = (m: string) => { if (to === "board" || to === "dump") cmdOut.textContent = m; micBtn.title = m; };
     if (audio.length < 16000 * 0.3) return status("Too short. Click the mic, speak, then click again.");
     try {
-      const text = await transcribe(audio, settings().voiceModel, status);
+      const text = await transcribe(audio, settings().voiceModel, status, to === "board" || to === "dump");
       if (!text) return status("Heard nothing.");
       const dump = text.match(/^\W*brain[\s-]?dump\W*(.*)$/is);
       if (to === "dump" || (to === "board" && dump)) {
@@ -2909,6 +2914,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     failover,
     setFree: async (on) => { state.settings = { ...state.settings, freeOnly: on }; save(); if (on) await syncFree(); else await backToClaude(); },
     dailyTokens: () => Number(settings().dailyTokens) || 0,
+    spentToday: (day) => state.boards.flatMap((x) => x.nodes).reduce((a, x) => { const sp = x.kind === "mission" ? (x.data as any)?.spent : undefined; return a + (sp?.day === day ? sp.tokens : 0); }, 0),
     routes: () => { const s = settings(); return `${s.routeFallback} first; if it fails, haiku → ${s.routeLight}, sonnet → ${s.routeGeneral}, opus and fable → ${s.routeStrong}`; },
   };
 }

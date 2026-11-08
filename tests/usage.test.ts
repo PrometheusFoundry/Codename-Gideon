@@ -205,3 +205,9 @@ test("limitsView: non-number pct or reset (object, boolean, string) drops only t
     five_hour: { used_percentage: {}, resets_at: now / 1000 + 60 }, seven_day: { used_percentage: true, resets_at: now / 1000 + 60 } } }), now);
   assert.deepEqual(junk, { state: "ok", ageMs: 0, fiveHour: undefined, sevenDay: undefined });
 });
+
+test("totals: antigravity rows count as calls with unknown cost, not free", () => {
+  const llm = parseUsageLog(`{"at":2,"provider":"antigravity","model":"agy:gemini-3.8-flash-low","ok":true,"usage":{"prompt_tokens":0,"completion_tokens":0}}\n{"at":3,"provider":"antigravity","model":"agy:gemini-3.8-flash-low","ok":false,"usage":null}`);
+  const t = totals([], llm, 0)["agy:gemini-3.8-flash-low"];
+  assert.deepEqual([t.calls, t.unpriced, t.costUsd], [1, 1, 0]);
+});

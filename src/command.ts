@@ -222,7 +222,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const add = (m: string, tier: string) => {
       m = String(m ?? "").trim();
       if (!m) return;
-      (by[m.startsWith("nv:") ? "NVIDIA" : m.startsWith("local:") ? "Ollama" : "Claude"] ??= { tiers: [] }).tiers.push({ tier, id: m.replace(/^(nv|local):/, "") });
+      (by[m.startsWith("nv:") ? "NVIDIA" : m.startsWith("local:") ? "Ollama" : m.startsWith("agy:") ? "Antigravity" : "Claude"] ??= { tiers: [] }).tiers.push({ tier, id: m.replace(/^(nv|local|agy):/, "") });
     };
     add(st.routeLight, "Light"); add(st.routeGeneral, "General"); add(st.routeStrong, "Strong"); add(st.routeBrain, "Second brain"); add(st.routeFallback, "Fallback");
     by.Claude ??= { tiers: [] };
@@ -404,7 +404,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   /** Which tiers and roles use a model right now, from settings only. */
   function activeFor(m: { id: string; provider: string }) {
     const st = ctx.settings(), out: string[] = [], fam = FAMILY.exec(m.id)?.[0].toLowerCase();
-    const hit = (spec: unknown) => { const x = String(spec ?? "").trim(); return m.provider === "nvidia" ? x === `nv:${m.id}` : m.provider === "ollama" ? x === `local:${m.id}` : !!fam && !/^(nv|local):/.test(x) && FAMILY.exec(x)?.[0].toLowerCase() === fam; };
+    const hit = (spec: unknown) => { const x = String(spec ?? "").trim(); return m.provider === "nvidia" ? x === `nv:${m.id}` : m.provider === "ollama" ? x === `local:${m.id}` : m.provider === "antigravity" ? x === m.id : !!fam && !/^(nv|local|agy):/.test(x) && FAMILY.exec(x)?.[0].toLowerCase() === fam; };
     for (const [spec, label] of [[st.routeLight, "Light"], [st.routeGeneral, "General"], [st.routeStrong, "Strong"], [st.routeFallback, "Fallback"], [st.chatModel, "Chat"]] as const) if (hit(spec)) out.push(label);
     if (m.provider === "claude" && fam === "opus") out.push("GIDEON orchestrator");
     return out;
@@ -421,9 +421,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       return { name: m.id, provider: m.provider, t: sumT(keys.map((k) => tot[k])), fail: m.provider === "claude" ? undefined : uLlm.filter((r) => r.at >= since && r.model === m.id && !r.ok).length, free: m.free, last: lastOf(m), active: activeFor(m), reg: true };
     });
     for (const k of Object.keys(tot)) if (!used.has(k)) rows.push({ name: k, provider: CLAUDE_ID.test(k) ? "claude" : "unregistered", t: tot[k], fail: undefined, free: !CLAUDE_ID.test(k), last: Math.max(0, ...uRows.filter((r) => r.model === k).map((r) => r.at), ...uLlm.filter((r) => r.model === k).map((r) => r.at)), active: [], reg: false });
-    const PROV: Record<string, string> = { claude: "Claude", nvidia: "NVIDIA", ollama: "Ollama", unregistered: "Unregistered" };
+    const PROV: Record<string, string> = { claude: "Claude", nvidia: "NVIDIA", ollama: "Ollama", antigravity: "Antigravity", unregistered: "Unregistered" };
     const body = rows.map((r) => `<div class="gdTr gdUseT"><span class="mut">${esc(PROV[r.provider] ?? r.provider)}${r.reg ? "" : " · unregistered"}</span><span class="gdCell"><b title="${esc(r.name)}">${esc(r.name)}</b></span><span>${r.active.length ? `<span class="gdPill ok">${esc(r.active.join(", "))}</span>` : '<span class="mut">No</span>'}</span><span>${r.t.calls}</span><span title="${nTok(r.t.cached)} cached">${nTok(r.t.fresh)}</span><span>${r.free ? "Free" : esc(usd(r.t))}</span><span class="${r.fail ? "gdBadTxt" : "mut"}">${r.fail === undefined ? "Not recorded" : r.fail}</span><span class="mut">Not recorded</span><span class="mut">${r.last ? esc(ago(r.last)) : "Never"}</span></div>`).join("");
-    return card("Every model", "last 7 days", `<div class="gdTable gdUseTbl"><div class="gdTr gdTh gdUseT"><span>Provider</span><span>Model</span><span>Active now</span><span>Calls</span><span>Tokens</span><span>Cost</span><span>Failures</span><span>Fallbacks</span><span>Last used</span></div>${body}</div><p class="mut gdUNote">Claude cost is an ${esc(COST_LABEL)}; NVIDIA and Ollama are free. Claude failures are not tracked and fallbacks are not recorded yet.</p>`);
+    return card("Every model", "last 7 days", `<div class="gdTable gdUseTbl"><div class="gdTr gdTh gdUseT"><span>Provider</span><span>Model</span><span>Active now</span><span>Calls</span><span>Tokens</span><span>Cost</span><span>Failures</span><span>Fallbacks</span><span>Last used</span></div>${body}</div><p class="mut gdUNote">Claude cost is an ${esc(COST_LABEL)}; NVIDIA and Ollama are free; Antigravity calls are counted, but it reports no tokens or cost. Claude failures are not tracked and fallbacks are not recorded yet.</p>`);
   }
   function usageDaily() {
     if (!uAt) return card("Daily tokens", "", usagePending());

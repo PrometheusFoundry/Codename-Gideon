@@ -21,3 +21,13 @@ test("registry ids are unique and context is unknown", () => {
   assert.equal(new Set(MODELS.map((m) => m.provider + m.id)).size, MODELS.length);
   assert.ok(MODELS.every((m) => m.context === undefined));
 });
+
+test("agy: specs resolve to Antigravity models and are never free", () => {
+  assert.equal(modelInfo("agy:gemini-3.8-flash-low")?.provider, "antigravity");
+  assert.equal(modelInfo("agy:claude-sonnet-4-6")?.provider, "antigravity"); // not the Claude sonnet row
+  assert.equal(modelInfo("agy:nope"), undefined);
+  assert.equal(isFree("agy:gemini-3.8-flash-low"), false);
+  assert.equal(isFree("agy:unregistered"), false);
+  assert.equal(MODELS.filter((m) => m.provider === "antigravity").length, 6);
+  assert.ok(MODELS.filter((m) => m.provider === "antigravity").every((m) => !m.free && m.id.startsWith("agy:")));
+});

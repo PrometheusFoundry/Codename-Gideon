@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter, State};
 struct Routes { light: String, general: String, strong: String, fallback: String }
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+static HYBRID: AtomicBool = AtomicBool::new(false);
 static ROUTES: Mutex<Option<Routes>> = Mutex::new(None);
 static BASE: Mutex<String> = Mutex::new(String::new());
 static LAST: Mutex<Option<(String, Instant)>> = Mutex::new(None);
@@ -22,18 +23,30 @@ static CALL: AtomicU64 = AtomicU64::new(1);
 
 /// Turn free mode on or off for `claude` processes started from now on, and set the models it uses.
 #[tauri::command]
-pub fn free_mode(hooks: State<extras::HookServer>, active: bool, light: String, general: String, strong: String, fallback: String) {
+pub fn free_mode(hooks: State<extras::HookServer>, active: bool, hybrid: bool, light: String, general: String, strong: String, fallback: String) {
     *BASE.lock().unwrap() = hooks.free_url();
     *ROUTES.lock().unwrap() = Some(Routes { light, general, strong, fallback });
     ACTIVE.store(active, Ordering::Relaxed);
+    HYBRID.store(hybrid, Ordering::Relaxed);
 }
 
 /// Environment that points a `claude` command at the translator; empty unless free mode is on. The auth token only stops the
 /// CLI asking for a login: nothing reaches Anthropic, and the real NVIDIA key stays in this process.
 pub fn env_for(command: &str) -> Vec<(&'static str, String)> {
-    if !ACTIVE.load(Ordering::Relaxed) || !command.trim_start().starts_with("claude") { return vec![]; }
-    vec![("ANTHROPIC_BASE_URL", BASE.lock().unwrap().clone()), ("ANTHROPIC_AUTH_TOKEN", "gideon-free".into()), ("ANTHROPIC_API_KEY", String::new()),
-        ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".into()), ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1".into())]
+    let light = ROUTES.lock().unwrap().as_ref().map(|r| r.light.clone()).unwrap_or_default();
+    env_with(ACTIVE.load(Ordering::Relaxed), HYBRID.load(Ordering::Relaxed), &light, &BASE.lock().unwrap(), command)
+}
+
+/// Free mode: the CLI is pointed at the translator with a fake token. Hybrid (free mode off, light route is nv:): only the base URL
+/// changes, so the CLI keeps sending its own login and the proxy forwards whatever is not a Haiku call to Anthropic.
+fn env_with(active: bool, hybrid: bool, light: &str, base: &str, command: &str) -> Vec<(&'static str, String)> {
+    if !command.trim_start().starts_with("claude") { return vec![]; }
+    if active {
+        return vec![("ANTHROPIC_BASE_URL", base.into()), ("ANTHROPIC_AUTH_TOKEN", "gideon-free".into()), ("ANTHROPIC_API_KEY", String::new()),
+            ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".into()), ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1".into())];
+    }
+    if hybrid && light.starts_with("nv:") && !base.is_empty() { return vec![("ANTHROPIC_BASE_URL", base.into())]; }
+    vec![]
 }
 
 /// Is real Claude answering again? The smallest call the CLI can make, never through the translator: no tools, no project,
@@ -316,7 +329,10 @@ fn is_stuck(req: &Value, reply: &Value) -> bool {
 
 fn answer(app: &AppHandle, req: &Value) -> Result<Value, (u16, String)> {
     let routes = ROUTES.lock().unwrap().clone().unwrap_or_default();
-    let list = candidates(&routes, req["model"].as_str().unwrap_or_default());
+    answer_with(app, req, candidates(&routes, req["model"].as_str().unwrap_or_default()))
+}
+
+fn answer_with(app: &AppHandle, req: &Value, list: Vec<String>) -> Result<Value, (u16, String)> {
     if list.is_empty() { return Err((503, "No free model is set (Settings → Model router).".into())); }
     let (mut why, mut held) = (String::new(), None);
     for (i, m) in list.iter().enumerate() {
@@ -337,8 +353,75 @@ fn error_json(code: u16, msg: &str) -> Value {
     json!({ "type": "error", "error": { "type": if code == 400 { "invalid_request_error" } else { "api_error" }, "message": msg } })
 }
 
+/// Hybrid decision: only a POST /v1/messages for a Haiku model, with an nv: light route, is served by NVIDIA. Everything else is Anthropic's.
+/// Only Haiku turns that carry tools (sub-agent work) go to NVIDIA; tool-less Haiku calls (titles, Bash permission prefix checks) stay on Claude (AEGIS).
+fn hybrid_route(r: &Routes, method: &str, rest: &[&str], model: &str, has_tools: bool) -> Option<String> {
+    let messages = rest.len() == 1 && rest[0].split('?').next() == Some("messages");
+    (method.eq_ignore_ascii_case("POST") && messages && has_tools && model.to_ascii_lowercase().contains("haiku") && r.light.starts_with("nv:")).then(|| r.light.clone())
+}
+
+/// Request headers worth forwarding: all but the ones describing this hop or the body we re-send. Values are never touched or logged.
+fn forward_headers(h: &[(String, String)]) -> Vec<(&str, &str)> {
+    const DROP: [&str; 10] = ["host", "content-length", "connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "expect", "accept-encoding"];
+    h.iter().filter(|(k, _)| { let k = k.to_ascii_lowercase(); !DROP.contains(&k.as_str()) && !k.starts_with("proxy-") }).map(|(k, v)| (k.as_str(), v.as_str())).collect()
+}
+
+const ANTHROPIC: &str = "https://api.anthropic.com";
+
+/// The Anthropic URL for /v1/<rest>. The host is fixed; a path that could climb out of /v1 is refused.
+fn upstream_url(base: &str, rest: &[&str]) -> Option<String> {
+    let bad = |p: &str| { let p = p.split('?').next().unwrap_or_default(); p.is_empty() || p == ".." || p == "." || p.contains('\\') || p.contains('%') };
+    if rest.is_empty() || rest.iter().any(|p| bad(p)) { return None; }
+    Some(format!("{base}/v1/{}", rest.join("/")))
+}
+
+/// Pass one call to Anthropic unchanged and stream the answer back (SSE included). No redirects, no logging of any header.
+fn forward(mut s: TcpStream, base: &str, method: &str, rest: &[&str], headers: &[(String, String)], body: &[u8]) -> Option<()> {
+    let fail = |s: &mut TcpStream, code: &str, msg: &str| {
+        let j = error_json(502, msg).to_string();
+        s.write_all(format!("HTTP/1.1 {code}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{j}", j.len()).as_bytes()).ok()
+    };
+    let Some(url) = upstream_url(base, rest) else { return fail(&mut s, "400 Bad Request", "bad path") };
+    let agent = ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(15)).timeout_write(Duration::from_secs(60)).timeout_read(Duration::from_secs(600)).build();
+    let mut req = agent.request(method, &url).set("Accept-Encoding", "identity");
+    for (k, v) in forward_headers(headers) { req = req.set(k, v); }
+    let res = if body.is_empty() && !method.eq_ignore_ascii_case("POST") { req.call() } else { req.send_bytes(body) };
+    let resp = match res { Ok(r) => r, Err(ureq::Error::Status(_, r)) => r, Err(_) => return fail(&mut s, "502 Bad Gateway", "Anthropic could not be reached") };
+    let mut head = format!("HTTP/1.1 {} {}\r\n", resp.status(), resp.status_text());
+    for name in resp.headers_names() {
+        if ["content-length", "transfer-encoding", "connection", "keep-alive", "content-encoding"].contains(&name.to_ascii_lowercase().as_str()) { continue; }
+        if let Some(v) = resp.header(&name) { head += &format!("{name}: {v}\r\n"); }
+    }
+    head += "Connection: close\r\n\r\n";
+    s.write_all(head.as_bytes()).ok()?;
+    let mut r = resp.into_reader();
+    let mut buf = [0u8; 8192];
+    loop { // each chunk goes out as it arrives, so SSE streams
+        match std::io::Read::read(&mut r, &mut buf) {
+            Ok(0) | Err(_) => return Some(()),
+            Ok(n) => { s.write_all(&buf[..n]).ok()?; s.flush().ok()?; }
+        }
+    }
+}
+
 /// Handle /<token>/free/v1/<rest>. `rest` is ["messages?beta=true"] or ["messages", "count_tokens?beta=true"].
-pub fn serve(app: &AppHandle, mut s: TcpStream, rest: &[&str], body: &[u8]) -> Option<()> {
+pub fn serve(app: &AppHandle, mut s: TcpStream, method: &str, rest: &[&str], headers: &[(String, String)], body: &[u8]) -> Option<()> {
+    if !ACTIVE.load(Ordering::Relaxed) && HYBRID.load(Ordering::Relaxed) {
+        let routes = ROUTES.lock().unwrap().clone().unwrap_or_default();
+        let req: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+        if let Some(nv) = hybrid_route(&routes, method, rest, req["model"].as_str().unwrap_or_default(), req["tools"].as_array().is_some_and(|t| !t.is_empty())) {
+            // A NVIDIA failure falls through to Anthropic: that is what would have happened anyway, not a paid fallback.
+            if let Ok(m) = answer_with(app, &req, vec![nv]) {
+                if req["stream"] == true {
+                    s.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n").ok()?;
+                    return s.write_all(sse(&m).as_bytes()).ok();
+                }
+                let j = m.to_string();
+                return s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{j}", j.len()).as_bytes()).ok();
+            }
+        }
+        return forward(s, ANTHROPIC, method, rest, headers, body);
+    }
     let reply = |s: &mut TcpStream, status: &str, json: String| {
         s.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json}", json.len()).as_bytes()).ok()
     };
@@ -351,7 +434,7 @@ pub fn serve(app: &AppHandle, mut s: TcpStream, rest: &[&str], body: &[u8]) -> O
             Err((code, e)) => reply(&mut s, if code == 400 { "400 Bad Request" } else { "503 Service Unavailable" }, error_json(code, &e).to_string()),
         };
     }
-    s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n").ok()?;
+    s.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n").ok()?;
     let (tx, rx) = mpsc::channel();
     let app2 = app.clone();
     std::thread::spawn(move || { let _ = tx.send(answer(&app2, &req)); });
@@ -464,6 +547,76 @@ mod tests {
         assert!(!is_stuck(&json!({ "messages": [turn] }), &reply));
         assert!(is_stuck(&json!({ "messages": [turn, turn] }), &reply));
         assert!(!is_stuck(&json!({ "messages": [turn, turn] }), &json!({ "content": [{ "type": "tool_use", "name": "Bash", "input": { "command": "ls" } }] })));
+    }
+
+    #[test]
+    fn hybrid_sends_only_haiku_messages_to_nvidia() {
+        let r = routes();
+        assert_eq!(hybrid_route(&r, "POST", &["messages?beta=true"], "claude-haiku-4-5", true).as_deref(), Some("nv:l"));
+        assert_eq!(hybrid_route(&r, "POST", &["messages"], "HAIKU", true).as_deref(), Some("nv:l"));
+        assert_eq!(hybrid_route(&r, "POST", &["messages"], "claude-sonnet-5-5", true), None);
+        assert_eq!(hybrid_route(&r, "POST", &["messages", "count_tokens?beta=true"], "haiku", true), None);
+        assert_eq!(hybrid_route(&r, "GET", &["messages"], "haiku", true), None);
+        assert_eq!(hybrid_route(&r, "POST", &["messages"], "haiku", false), None); // no tools: a background call, stays on Claude
+        assert_eq!(hybrid_route(&Routes { light: "local:q".into(), ..r }, "POST", &["messages"], "haiku", true), None);
+    }
+
+    #[test]
+    fn env_differs_in_free_hybrid_and_off() {
+        let k = |v: Vec<(&'static str, String)>| v.into_iter().map(|(k, _)| k).collect::<Vec<_>>();
+        assert!(k(env_with(false, false, "nv:l", "http://b", "claude -p")).is_empty());
+        assert_eq!(k(env_with(false, true, "nv:l", "http://b", "claude -p")), ["ANTHROPIC_BASE_URL"]);
+        assert!(k(env_with(false, true, "local:q", "http://b", "claude -p")).is_empty(), "no nv light route, no proxy");
+        assert!(k(env_with(false, true, "nv:l", "http://b", "npm test")).is_empty());
+        let free = k(env_with(true, true, "nv:l", "http://b", "claude"));
+        assert!(free.contains(&"ANTHROPIC_AUTH_TOKEN") && free.contains(&"ANTHROPIC_BASE_URL"));
+    }
+
+    #[test]
+    fn forwarding_drops_hop_headers_and_keeps_values_untouched() {
+        let h: Vec<(String, String)> = [("Host", "127.0.0.1:1"), ("Content-Length", "9"), ("Connection", "keep-alive"), ("Accept-Encoding", "gzip"), ("Proxy-Authorization", "x"),
+            ("Authorization", "Bearer  s3cret=="), ("x-api-key", "k"), ("anthropic-version", "2023-06-01"), ("Cookie", "a=b")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        assert_eq!(forward_headers(&h), [("Authorization", "Bearer  s3cret=="), ("x-api-key", "k"), ("anthropic-version", "2023-06-01"), ("Cookie", "a=b")]);
+    }
+
+    #[test]
+    fn upstream_is_the_fixed_host_and_refuses_traversal() {
+        assert_eq!(upstream_url(ANTHROPIC, &["messages?beta=true"]).as_deref(), Some("https://api.anthropic.com/v1/messages?beta=true"));
+        assert_eq!(upstream_url(ANTHROPIC, &["messages", "count_tokens?beta=true"]).as_deref(), Some("https://api.anthropic.com/v1/messages/count_tokens?beta=true"));
+        assert_eq!(upstream_url(ANTHROPIC, &[".."]), None);
+        assert_eq!(upstream_url(ANTHROPIC, &[]), None);
+        assert_eq!(upstream_url(ANTHROPIC, &["%2e%2e"]), None);
+    }
+
+    #[test]
+    fn forward_sends_headers_unchanged_and_streams_status_back() {
+        // A local stand-in for Anthropic: forward() targets a fixed host, so check the same ureq path against a listener.
+        use std::io::{BufRead, BufReader, Read};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let t = std::thread::spawn(move || {
+            let (mut c, _) = l.accept().unwrap();
+            let mut r = BufReader::new(c.try_clone().unwrap());
+            let (mut seen, mut line, mut len) = (vec![], String::new(), 0usize);
+            r.read_line(&mut line).unwrap();
+            loop { line.clear(); r.read_line(&mut line).unwrap(); if line == "\r\n" { break; } if line.to_lowercase().starts_with("content-length:") { len = line[15..].trim().parse().unwrap(); } seen.push(line.trim().to_string()); }
+            let mut b = vec![0; len]; r.read_exact(&mut b).unwrap();
+            c.write_all(b"HTTP/1.1 429 Too Many\r\ncontent-type: text/event-stream\r\nContent-Length: 2\r\n\r\nok").unwrap();
+            (seen, b)
+        });
+        let h = vec![("Authorization".to_string(), "Bearer  tok==".to_string()), ("Host".to_string(), "x".to_string())];
+        let front = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(front.local_addr().unwrap()).unwrap();
+        let (server_side, _) = front.accept().unwrap();
+        forward(server_side, &format!("http://127.0.0.1:{port}"), "POST", &["messages?beta=true"], &h, b"{}");
+        let mut got = String::new();
+        std::io::Read::read_to_string(&mut client, &mut got).unwrap();
+        assert!(got.starts_with("HTTP/1.1 429 "), "{got}");
+        assert!(got.contains("content-type: text/event-stream") && got.ends_with("ok"), "{got}");
+        let (seen, body) = t.join().unwrap();
+        assert!(seen.iter().any(|l| l.eq_ignore_ascii_case("authorization: Bearer  tok==") && l.starts_with(|c: char| c.is_ascii_alphabetic())), "{seen:?}");
+        assert!(!seen.iter().any(|l| l.starts_with("Host: x")), "{seen:?}");
+        assert_eq!(body, b"{}");
     }
 
     #[test]

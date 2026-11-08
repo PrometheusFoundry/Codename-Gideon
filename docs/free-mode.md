@@ -40,3 +40,7 @@ Mubeen's order keeps 0.8b: the larger model did not do better. `qwen3.5:2b` stay
 It handles one small, clear step. A full mission run fixed the bug, then repeated the same Write and Bash calls for minutes without finishing, so a call already made twice now moves that request to NVIDIA. Treat its reports as unchecked until Claude returns: the status panel labels them so. Real work in free mode is mostly NVIDIA's.
 
 Claude Code still sends about 30k tokens per NVIDIA call, and NVIDIA's free tier answers 429 to bursts, so expect 1 to 2 minutes for a small fix and slow going in parallel.
+
+## Hybrid: Haiku on NVIDIA
+
+Setting "Run Haiku agents on the free NVIDIA light model" (`haikuOnNvidia`, default on). With free mode off and the Light route an `nv:` model, `claude` processes Gideon starts get only `ANTHROPIC_BASE_URL` pointed at the local proxy; the CLI keeps sending its own login. In `freeproxy.rs` a `POST /v1/messages` for a Haiku model is translated to the Light NVIDIA model exactly as in free mode, and logged to `llm-usage.jsonl` like any NVIDIA call. If NVIDIA fails, or for any other call (Sonnet, Opus, `count_tokens`, anything else), the request is forwarded unchanged to the fixed host `https://api.anthropic.com` and the answer streams back. Request headers are copied except Host, Content-Length, Connection and hop-by-hop ones; no header value is logged or stored; redirects are not followed. Local Qwen is not used in hybrid. Processes already running keep the environment they started with.

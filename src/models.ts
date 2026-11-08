@@ -2,7 +2,7 @@
 // Context sizes are not recorded anywhere in the repo, so they stay undefined. Pure: no imports, no I/O.
 
 export interface ModelInfo {
-  id: string; provider: "claude" | "nvidia" | "ollama"; tier: "light" | "general" | "strong"; free: boolean;
+  id: string; provider: "claude" | "nvidia" | "ollama" | "antigravity"; tier: "light" | "general" | "strong"; free: boolean;
   context?: number; strengths: string[]; note?: string;
 }
 
@@ -16,12 +16,19 @@ export const MODELS: ModelInfo[] = [
   { id: "nvidia/nemotron-3.5-super-vl-120b-a12b", provider: "nvidia", tier: "strong", free: true, strengths: ["analysis"], note: "option only: answers as a non-VL private/nvidia/nemotron-3.5-super-120b-a12b id" },
   { id: "openai/gpt-oss-20b", provider: "nvidia", tier: "general", free: true, strengths: ["text"], note: "option only: 20-50x slower than minimax" },
   { id: "qwen3.5:0.8b", provider: "ollama", tier: "light", free: true, strengths: ["offline fallback", "short text"], note: "routeFallback and voiceBrain; passes the four local cases" },
+  { id: "agy:gemini-3.8-flash-low", provider: "antigravity", tier: "light", free: false, strengths: ["fast text"], note: "Antigravity plan; third-party cloud, prompts leave the machine; cost per token unknown" },
+  { id: "agy:gemini-3.8-flash-medium", provider: "antigravity", tier: "general", free: false, strengths: ["text", "drafts"], note: "Antigravity plan; third-party cloud, prompts leave the machine; cost per token unknown" },
+  { id: "agy:gemini-3.8-flash-high", provider: "antigravity", tier: "general", free: false, strengths: ["text", "analysis"], note: "Antigravity plan; third-party cloud, prompts leave the machine; cost per token unknown" },
+  { id: "agy:claude-sonnet-4-6", provider: "antigravity", tier: "general", free: false, strengths: ["code", "review"], note: "Antigravity plan; third-party cloud, prompts leave the machine; cost per token unknown" },
+  { id: "agy:claude-opus-4-6-thinking", provider: "antigravity", tier: "strong", free: false, strengths: ["analysis", "hard debugging"], note: "Antigravity plan; third-party cloud, prompts leave the machine; cost per token unknown" },
+  { id: "agy:gpt-oss-120b-medium", provider: "antigravity", tier: "general", free: false, strengths: ["text"], note: "Antigravity plan; third-party cloud, prompts leave the machine; cost per token unknown" },
 ];
 
-/** Look up a router spec: "nv:<id>", "local:<id>", a full Claude id, or a Claude name/alias (haiku, sonnet, opus). */
+/** Look up a router spec: "nv:<id>", "local:<id>", "agy:<id>" (Antigravity, never free), a full Claude id, or a Claude name/alias (haiku, sonnet, opus). */
 export function modelInfo(spec: string): ModelInfo | undefined {
   const s = String(spec ?? "").trim();
   if (s.startsWith("nv:")) return MODELS.find((m) => m.provider === "nvidia" && m.id === s.slice(3));
+  if (s.startsWith("agy:")) return MODELS.find((m) => m.provider === "antigravity" && m.id === s);
   if (s.startsWith("local:")) return MODELS.find((m) => m.provider === "ollama" && m.id === s.slice(6));
   const fam = /opus|sonnet|haiku/i.exec(s)?.[0].toLowerCase();
   return fam ? MODELS.find((m) => m.provider === "claude" && m.id.includes(fam)) : undefined;

@@ -62,3 +62,20 @@ test("Claude fallback is refused and Claude is never called", async () => {
 test("fallback also fails: error mentions both", async () => {
   await assert.rejects(askTier(S(), "light", "hi", claudeSpy().fn, { external: async (_s, m) => { throw new Error(m.startsWith("nv:") ? "HTTP 503 primary" : "ECONNREFUSED secondary"); } }), (e: Error) => /503 primary/.test(e.message) && /ECONNREFUSED secondary/.test(e.message));
 });
+
+test("agy: specs dispatch as external; a free fallback is never agy and agy is refused as fallback", async () => {
+  const { isExternal } = await import("../src/router.ts");
+  assert.equal(isExternal("agy:gemini-3.8-flash-low"), true);
+  const seen: string[] = [];
+  const s = { routeLight: "agy:gemini-3.8-flash-low", routeFallback: "" } as any;
+  assert.deepEqual(await askTier(s, "light", "hi", claudeSpy().fn, { external: async (_s, m) => { seen.push(m); return "ok"; } }), { model: "agy:gemini-3.8-flash-low", text: "ok" });
+  assert.deepEqual(seen, ["agy:gemini-3.8-flash-low"]);
+  const f = { routeLight: "nv:a/b", routeFallback: "agy:gemini-3.8-flash-low" } as any;
+  await assert.rejects(askTier(f, "light", "hi", claudeSpy().fn, { external: async () => { throw new Error("NVIDIA a/b timed out"); } }), /fallback agy:gemini-3.8-flash-low refused/);
+  assert.equal(classifyError("Antigravity unauthorized: sign in"), "auth");
+});
+
+test("antigravity: flag-like model ids are refused before any call", async () => {
+  const { antigravity } = await import("../src/router.ts");
+  await assert.rejects(() => antigravity("--dangerously-skip-permissions", "hi"), /unknown model/);
+});

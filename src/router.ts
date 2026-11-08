@@ -9,7 +9,7 @@ import { isFree } from "./models.ts";
 
 export type Tier = "light" | "general" | "strong" | "brain";
 export const TIERS: Tier[] = ["light", "general", "strong", "brain"];
-export const isExternal = (m: string) => m.startsWith("local:") || m.startsWith("nv:");
+export const isExternal = (m: string) => m.startsWith("local:") || m.startsWith("nv:") || m.startsWith("agy:");
 
 const enabledNv = (s: Settings) => String(s.nvidiaModels ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 export const routeFor = (s: Settings, tier: Tier) => String({ light: s.routeLight, general: s.routeGeneral, strong: s.routeStrong, brain: s.routeBrain }[tier] ?? "").trim();
@@ -32,7 +32,7 @@ export async function ollama(model: string, prompt: string) {
     body: JSON.stringify({ model, stream: false, think: false, messages: [{ role: "user", content: prompt }], options: { num_ctx } }), timeoutSecs: 900 });
   // With about 2 GB of commit memory free, llama-server crashes loading 16384 (500, GGML_ASSERT mem_buffer) and 4096 loads (2026-10-31).
   // One call = one llm-usage row (model id and token counts only, never text). Free-mode rows come from freeproxy.rs, a separate path, so nothing is counted twice.
-  const t0 = Date.now(), log = (ok: boolean, p = 0, c = 0) => invoke("usage_log_write", { model, ok, ms: Date.now() - t0, promptTokens: p, completionTokens: c }).catch(() => {});
+  const t0 = Date.now(), log = (ok: boolean, p = 0, c = 0) => invoke("usage_log_write", { provider: "ollama", model, ok, ms: Date.now() - t0, promptTokens: p, completionTokens: c }).catch(() => {});
   let raw: string;
   try { raw = await call(16384).catch((e) => { if (!/llama-server process has terminated|mem_buffer/.test(String(e))) throw e; return call(4096); }); } catch (e) { log(false); throw e; }
   const j = JSON.parse(raw);
@@ -53,9 +53,35 @@ export async function nvidia(s: Settings, model: string, prompt: string, maxToke
   return text;
 }
 
-/** Run a text-only prompt on any external model string ("nv:…" or "local:…"). */
+/** One prompt to the Antigravity CLI (`agy -p`), a third-party cloud service: the prompt leaves the machine. Prompt goes on stdin, never through a shell. Text out only; agy reports no token counts, so rows log 0 and the Usage page shows cost as unknown. */
+export async function antigravity(model: string, prompt: string, timeoutSecs = 120) {
+  const spec = `agy:${model}`;
+  // A setting starting with "-" would be read as an agy flag; and Free models only must never reach a paid cloud CLI (CRITIC).
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(model)) throw new Error(`unknown model: invalid Antigravity model id ${model.slice(0, 40)}`);
+  if (freeSettings().freeOnly) throw new Error("Antigravity refused: Free models only is on");
+  // agy reads the prompt only as the -p value (checked live in 0.9.43: stdin is ignored); a Windows command line holds about 32k characters.
+  if (prompt.length > 24000) throw new Error("Antigravity: prompt too long for a command line (24k characters)");
+  announce(spec);
+  const t0 = Date.now(), log = (ok: boolean) => invoke("usage_log_write", { provider: "antigravity", model: spec, ok, ms: Date.now() - t0, promptTokens: 0, completionTokens: 0 }).catch(() => {});
+  try {
+    // --mode plan: no edits. ponytail: agy has no no-tools flag; plan mode is the read-only setting it offers.
+    const cwd = await invoke<string>("app_dir", { sub: "agy-empty" }).catch(() => "."); // an empty folder: plan mode can still read files, so give it none
+    const call = invoke<{ code: number; stdout: string; stderr: string }>("run_cmd", { cwd, program: "agy", args: ["-p", prompt, "--model", model, "--mode", "plan", "--sandbox", "--print-timeout", `${timeoutSecs}s`] });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const r = await Promise.race([call, new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`Antigravity ${model} timed out after ${timeoutSecs + 30}s`)), (timeoutSecs + 30) * 1000); })]).finally(() => clearTimeout(timer));
+    const out = r.stdout.trim();
+    if (r.code !== 0 || !out) {
+      const e = (r.stderr || r.stdout).trim().slice(0, 300);
+      throw new Error(/sign[ -]?in|log[ -]?in|credential|not authenticated|unauthori[sz]ed/i.test(e) ? `Antigravity unauthorized: ${e}` : r.code === 0 ? `Antigravity ${model} returned an empty answer.` : `Antigravity ${model} error: ${e || "exit " + r.code}`);
+    }
+    log(true);
+    return out;
+  } catch (e) { log(false); throw e; }
+}
+
+/** Run a text-only prompt on any external model string ("nv:…", "agy:…" or "local:…"). */
 export function askExternal(s: Settings, model: string, prompt: string) {
-  return model.startsWith("nv:") ? nvidia(s, model.slice(3), prompt) : ollama(model.slice(6), prompt);
+  return model.startsWith("nv:") ? nvidia(s, model.slice(3), prompt) : model.startsWith("agy:") ? antigravity(model.slice(4), prompt) : ollama(model.slice(6), prompt);
 }
 
 export type ErrClass = "auth" | "bad-model" | "rate-limit" | "transient" | "unknown";

@@ -39,7 +39,7 @@ function addClaude(t: Totals, r: ClaudeRow) {
   t.calls++; t.fresh += r.input + r.output; t.cached += r.cacheRead + r.cacheWrite5m + r.cacheWrite1h;
   if (c === undefined) t.unpriced++; else t.costUsd += c;
 }
-const addLlm = (t: Totals, r: UsageRow) => { if (r.ok) { t.calls++; t.fresh += r.tokens; } }; // NVIDIA and Ollama are free: cost stays 0
+const addLlm = (t: Totals, r: UsageRow) => { if (r.ok) { t.calls++; t.fresh += r.tokens; if (r.provider === "antigravity") t.unpriced++; } }; // NVIDIA and Ollama are free: cost stays 0; Antigravity cost per token is unknown, so each call counts as unpriced
 
 /** Per model id over [sinceMs, untilMs). Claude cost comes only from Claude rows. */
 export function totals(rows: ClaudeRow[], llm: UsageRow[], sinceMs: number, untilMs = Infinity): Record<string, Totals> {

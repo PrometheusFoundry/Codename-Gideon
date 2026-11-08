@@ -822,12 +822,18 @@ pub fn usage_llm_log(app: AppHandle) -> String {
     if cut { s.split_once('\n').map(|x| x.1.to_string()).unwrap_or_default() } else { s }
 }
 
-/// One direct Ollama call (router.ts ollama()). Model id and numbers only, never prompt or reply text.
+/// Only these providers may write rows through usage_log_write.
+fn usage_provider(p: &str) -> Option<&'static str> {
+    match p { "ollama" => Some("ollama"), "antigravity" => Some("antigravity"), _ => None }
+}
+
+/// One direct Ollama or Antigravity call (router.ts ollama(), antigravity()). Model id and numbers only, never prompt or reply text.
 #[tauri::command]
-pub fn usage_log_write(app: AppHandle, model: String, ok: bool, ms: u64, prompt_tokens: u64, completion_tokens: u64) {
+pub fn usage_log_write(app: AppHandle, provider: String, model: String, ok: bool, ms: u64, prompt_tokens: u64, completion_tokens: u64) {
+    let Some(provider) = usage_provider(&provider) else { return };
     let model: String = model.chars().filter(|c| !c.is_control()).take(100).collect();
     let t0 = std::time::Instant::now().checked_sub(std::time::Duration::from_millis(ms.min(86_400_000))).unwrap_or_else(std::time::Instant::now);
-    log_llm(&app, "ollama", &model, ok, t0, &serde_json::json!({ "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens }));
+    log_llm(&app, provider, &model, ok, t0, &serde_json::json!({ "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens }));
 }
 
 const SKIP: [&str; 6] = [".git", "node_modules", "target", "dist", ".next", "__pycache__"];
@@ -1467,6 +1473,13 @@ mod usage_tests {
     use super::*;
     fn line(id: &str, rid: &str, ts: &str, extra: &str) -> String {
         format!(r#"{{"timestamp":"{ts}","requestId":"{rid}","message":{{"id":"{id}","model":"claude-opus-5-5","content":"SECRET TEXT","usage":{{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":2,"cache_creation_input_tokens":7{extra}}}}}}}"#)
+    }
+    #[test]
+    fn usage_provider_whitelist() {
+        assert_eq!(usage_provider("ollama"), Some("ollama"));
+        assert_eq!(usage_provider("antigravity"), Some("antigravity"));
+        for bad in ["", "nvidia", "claude", "Ollama", "ollama ", "x
+ollama"] { assert_eq!(usage_provider(bad), None, "{bad:?}"); }
     }
     #[test]
     fn timestamps() {

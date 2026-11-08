@@ -159,7 +159,7 @@ let freeWhy = "", freeSettings: () => Settings = () => ({}) as Settings;
 export const freeReason = () => (freeSettings().freeOnly ? "Free models only is on" : freeWhy);
 export async function syncFree() {
   const s = freeSettings(), free = (t: string) => { const m = String(t ?? "").trim(); return m.startsWith("local:") || (m.startsWith("nv:") && enabledNv(s).includes(m.slice(3))) ? m : ""; };
-  await invoke("free_mode", { active: !!freeReason(), light: free(s.routeLight), general: free(s.routeGeneral), strong: free(s.routeStrong), fallback: free(s.routeFallback) }).catch(() => {});
+  await invoke("free_mode", { active: !!freeReason(), hybrid: s.haikuOnNvidia !== false, light: free(s.routeLight), general: free(s.routeGeneral), strong: free(s.routeStrong), fallback: free(s.routeFallback) }).catch(() => {});
   window.dispatchEvent(new CustomEvent("gideon:free-mode"));
 }
 export function initFree(s: () => Settings) { freeSettings = s; return syncFree(); }

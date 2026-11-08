@@ -477,14 +477,29 @@ function goHome() {
   save();
 }
 
+function agoShort(t: number) {
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+}
+
 function renderHome() {
-  const list = projects().map((cwd) => {
+  const projs = projects();
+  const el = (tag: string, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+  let needsAll = 0, workingAll = 0, consAll = 0;
+  const list = projs.map((cwd) => {
     const boards = state.boards.filter((b) => b.cwd === cwd);
     const cons = boards.flatMap((b) => consoles(b));
     const count = (s: Status) => cons.filter((n) => live.get(n.id)?.status === s).length;
-    const card = document.createElement("div");
-    card.className = "pcard";
-    card.innerHTML = `<b></b><small class="path"></small><div class="meta"></div><button class="x" title="Archive project">×</button>`;
+    const needs = count("needs"), working = count("working"), idle = count("idle");
+    needsAll += needs; workingAll += working; consAll += cons.length;
+    const last = notifs.find((x) => x.node && boards.some((b) => b.nodes.some((n) => n.id === x.node)));
+    const st = needs ? "needs" : working ? "working" : idle ? "idle" : "stopped";
+    const card = el("div", "pcard");
+    card.dataset.status = st;
+    card.innerHTML = `<div class="pTop"><span class="dot ${st}" title="${st === "needs" ? "Needs you" : st}"></span><b></b><button class="x" title="Archive project: it leaves the lists, nothing is deleted">${ic("x")}</button></div>
+      <small class="path"></small><small class="branch"></small>
+      <div class="pStats"></div><small class="last"></small>
+      <div class="pActions"><button class="primary open">${cons.length ? "Continue" : "Open"}</button></div>`;
     const title = card.querySelector("b")!;
     title.textContent = projectName(cwd);
     title.title = "Double-click to rename";
@@ -498,12 +513,40 @@ function renderHome() {
       title.onblur = () => { (state.projectNames ??= {})[cwd] = title.textContent!.trim() || folderName(cwd); save(); renderHome(); };
     };
     card.querySelector(".path")!.textContent = cwd;
-    card.querySelector(".meta")!.textContent = `${boards.length} workspace${boards.length > 1 ? "s" : ""} · ${cons.length} console${cons.length === 1 ? "" : "s"}` +
-      (count("working") ? ` · ${count("working")} working` : "") + (count("needs") ? ` · ${count("needs")} need you` : "");
+    const br = branches.get(cwd);
+    (card.querySelector(".branch") as HTMLElement).textContent = br ? "⑂ " + br : "";
+    const stats = card.querySelector(".pStats")!;
+    const chip = (cls: string, text: string) => stats.append(el("span", "pChip " + cls, text));
+    chip("", `${boards.length} workspace${boards.length > 1 ? "s" : ""}`);
+    chip("", `${cons.length} console${cons.length === 1 ? "" : "s"}`);
+    if (working) chip("working", `${working} working`);
+    if (needs) chip("needs", `${needs} need${needs === 1 ? "s" : ""} you`);
+    card.querySelector(".last")!.textContent = last ? `${agoShort(last.at)} · ${last.title}` : "No recent activity";
     card.onclick = (e) => ((e.target as HTMLElement).closest(".x") ? archiveProject(cwd) : gideon ? gideon.openProject(cwd) : switchTo(boards[0].id));
     return card;
   });
+  if (!list.length) {
+    const e = el("div", "pEmpty");
+    e.innerHTML = `<div class="pEmptyArt">${ic("layout-grid")}</div><b>No projects yet</b><p>Open a folder and its terminals and agents land on a board you can arrange. Start with one console, add more when you need them.</p>`;
+    list.push(e);
+  }
   $("#projects").replaceChildren(...list);
+  paint($("#projects"));
+  // Summary strip and recent activity.
+  const sum = $("#homeSummary");
+  sum.hidden = !projs.length;
+  sum.replaceChildren(...[[projs.length, projs.length === 1 ? "project" : "projects", ""], [consAll, consAll === 1 ? "console" : "consoles", ""],
+    [workingAll, "working", "working"], [needsAll, "need you", "needs"]].map(([n, l, c]) => {
+    const d = el("div", "hsStat " + c); d.dataset.zero = String(!+n); d.append(el("b", "", String(n)), el("span", "", String(l))); return d;
+  }));
+  const rec = $("#recent");
+  const items = notifs.slice(0, 5);
+  $("#recentWrap").hidden = !items.length;
+  rec.replaceChildren(...items.map((x) => {
+    const r = el("div", "rItem" + (x.read ? "" : " unread"));
+    r.append(el("b", "", x.title), el("span", "", x.body), el("small", "", agoShort(x.at)));
+    return r;
+  }));
 }
 $("#homeBtn").onclick = goHome;
 $("#closeProject").onclick = () => { const b = active(); if (b) archiveProject(b.cwd); };
@@ -608,7 +651,7 @@ function mountNode(b: Board, n: Node, start: boolean) {
        <button data-a="team" title="Team and role">${ic("hash")}</button>
        <button data-a="loop" title="Loop">${ic("repeat")}</button><button data-a="handoff" title="Hand off to another console">${ic("arrow-right-left")}</button>`
     : "";
-  el.innerHTML = `<header><span class="dot"></span><span class="title"></span>${n.kind === "console" ? `<span class="badge"></span>` : ""}<span class="team" hidden></span>
+  el.innerHTML = `<header>${n.kind === "console" ? `<span class="agIcon">${ic(n.command ? "bot" : "terminal")}</span>` : ""}<span class="dot"></span><span class="title"></span>${n.kind === "console" ? `<span class="badge"></span>` : ""}<span class="team" hidden></span>
     <span class="sub"></span>${tools}<button data-a="link" class="linkBtn" title="Connect: drag onto another node">${ic("waypoints")}</button><button class="x" title="Close">${ic("x")}</button></header><div class="body"></div>`;
   paint(el);
   worlds.get(b.id)!.append(el);
@@ -870,17 +913,21 @@ function showOverlay(b: Board, n: Node, msg: string) {
   const L = live.get(n.id)!;
   L.el.querySelector(".overlay")?.remove();
   const o = document.createElement("div");
-  o.className = "overlay";
-  o.innerHTML = `<p></p>`;
-  o.firstElementChild!.textContent = msg;
+  o.className = "overlay stopped";
+  const stopped = msg === "Not running";
+  o.innerHTML = `<div class="stoppedCard"><span class="stIcon">${ic(stopped ? "square" : "x")}</span><b></b><p></p><div class="stBtns"></div></div>`;
+  o.querySelector("b")!.textContent = stopped ? "Stopped" : msg;
+  o.querySelector("p")!.textContent = n.resume ? "Resume picks up the last conversation where it left off." : stopped ? "Start this console to open a fresh session." : "You can start a fresh session.";
+  paint(o);
+  const btns = o.querySelector(".stBtns")!;
   const btn = (label: string, resume: boolean, primary = false) => {
     const x = document.createElement("button");
     x.textContent = label;
     if (primary) x.className = "primary";
     x.onclick = () => startConsole(b, n, resume);
-    o.append(x);
+    btns.append(x);
   };
-  if (n.resume) btn("Resume last conversation", true, true);
+  if (n.resume) btn("Resume", true, true);
   btn(n.resume ? "Start fresh" : "Start", false, !n.resume);
   L.el.querySelector(".body")!.append(o);
 }
@@ -2253,20 +2300,40 @@ function renderSidebar() {
   if (sb.hidden) return;
   const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
   sb.replaceChildren(...projects().flatMap((cwd) => {
-    const head = mk("div", "sbProject");
-    head.append(mk("b", "", projectName(cwd)), mk("small", "", branches.get(cwd) ? "⑂ " + branches.get(cwd) : ""));
-    head.title = cwd;
-    const rows = state.boards.filter((b) => b.cwd === cwd).map((b) => {
+    const pboards = state.boards.filter((b) => b.cwd === cwd);
+    const pcons = pboards.flatMap((b) => consoles(b));
+    const pc = (s: Status) => pcons.filter((n) => live.get(n.id)?.status === s).length;
+    const pst = pc("needs") ? "needs" : pc("working") ? "working" : pc("idle") ? "idle" : "stopped";
+    const pun = pcons.reduce((a, n) => a + (unread.get(n.id) ?? 0), 0);
+    const ui = (state.ui ??= {}) as any;
+    const closed = !!ui.sbClosed?.[cwd];
+    const head = mk("div", "sbProject" + (closed ? " closed" : ""));
+    head.tabIndex = 0;
+    head.setAttribute("role", "button");
+    head.setAttribute("aria-expanded", String(!closed));
+    const nm = mk("div", "sbName");
+    nm.innerHTML = `<span class="chev">${ic("chevron-down")}</span><span class="dot ${pst}"></span>`;
+    nm.append(mk("b", "", projectName(cwd)));
+    if (pc("needs")) nm.append(mk("span", "sbBadge", `${pc("needs")} needs you`));
+    else if (pun) nm.append(mk("span", "sbBadge", String(pun)));
+    paint(nm);
+    head.append(nm, mk("small", "", branches.get(cwd) ? "⑂ " + branches.get(cwd) : ""));
+    head.title = (closed ? "Expand " : "Collapse ") + cwd;
+    const toggle = () => { ((state.ui ??= {}) as any).sbClosed = { ...ui.sbClosed, [cwd]: !closed }; save(); renderSidebar(); };
+    head.onclick = toggle;
+    head.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle());
+    const rows = closed ? [] : pboards.map((b) => {
       const cons = consoles(b);
       const count = (s: Status) => cons.filter((n) => live.get(n.id)?.status === s).length;
       const un = cons.reduce((a, n) => a + (unread.get(n.id) ?? 0), 0);
       const ps = [...new Set(cons.flatMap((n) => ports.get(n.id) ?? []))].sort((x, y) => x - y);
       const last = notifs.find((x) => x.node && b.nodes.some((n) => n.id === x.node));
+      const wst = count("needs") ? "needs" : count("working") ? "working" : count("idle") ? "idle" : "stopped";
       const row = mk("div", "sbWs" + (b.id === state.active ? " on" : "") + (un ? " unread" : ""));
       const top = mk("div", "sbTop");
-      top.append(mk("span", "grow", wsName(b)));
-      if (count("working")) top.append(mk("span", "sbCount working", `● ${count("working")}`));
-      if (count("needs")) top.append(mk("span", "sbCount needs", `● ${count("needs")}`));
+      top.append(Object.assign(mk("span", "dot " + wst), { title: wst === "needs" ? "Needs you" : wst }), mk("span", "grow", wsName(b)));
+      if (count("working")) top.append(mk("span", "sbCount working", `${count("working")} working`));
+      if (count("needs")) top.append(mk("span", "sbCount needs", `${count("needs")} needs you`));
       if (un) top.append(mk("span", "sbBadge", String(un)));
       row.append(top, mk("small", "sbMeta", `${cons.length} console${cons.length === 1 ? "" : "s"}`));
       if (ps.length) {
@@ -2285,7 +2352,7 @@ function renderSidebar() {
     });
     const add = mk("button", "sbAdd", "+ workspace");
     add.onclick = () => newWorkspace(cwd);
-    return [head, ...rows, add];
+    return closed ? [head] : [head, ...rows, add];
   }), (() => { const o = mk("button", "sbAdd", "＋ New project"); o.onclick = () => newProjectDialog(); return o; })(),
   (() => { const o = mk("button", "sbAdd", "Open existing folder"); o.onclick = openProject; return o; })());
 }

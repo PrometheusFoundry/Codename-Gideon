@@ -8,7 +8,8 @@ import { md } from "./studios";
 import { claudeAppLink } from "./claudeapp";
 import { openInBrowser } from "./nodes";
 import { shortModel } from "./agile";
-import { EFFORTS, MODELS, MODES, buildArgs, foldChunk, fromTranscript, newFold, slugOf, toMarkdown, type Fold, type Item } from "./codeparse";
+import { paint as paintIcons, ic } from "./icons";
+import { EFFORTS, MODELS, MODES, buildArgs, editDiff, foldChunk, fromTranscript, newFold, slugOf, toMarkdown, type Fold, type Item } from "./codeparse";
 
 export interface CodeSaved { model?: string; effort?: string; mode?: string; session?: string }
 interface Row { id: string; title: string; size: number; modified_ms: number; messages_hint: number }
@@ -17,7 +18,7 @@ interface Sess {
   cwd: string; list: Row[]; sel?: string; items: Item[]; note: string; model?: string; fold?: Fold; streamId?: string; running: boolean; stopped: boolean;
   err: string; query: string; hits: Map<string, string> | null; atts: Att[]; open: Set<string>; pick: { model: string; effort: string; mode: string };
   diff: { open: boolean; files: [string, string][]; sel?: string; text: string };
-  draft: string; allowed: Set<string>; mine: Set<string>; host?: HTMLElement; draw?: () => void; save?: () => void;
+  planHide?: number; draft: string; allowed: Set<string>; mine: Set<string>; host?: HTMLElement; draw?: () => void; save?: () => void;
 }
 const S = new Map<string, Sess>(), BY_STREAM = new Map<string, Sess>();
 const LIMIT = 400, CAP = 20000, MAX_ATT = 25 * 1024 * 1024, BUSY_MS = 120000;
@@ -155,23 +156,36 @@ async function addFiles(s: Sess, files: File[]) {
   s.draw?.();
 }
 
+const SUGGEST = ["Explain how this project is organised", "Find and fix a bug in the code I changed last", "Write tests for the least covered module", "Review my uncommitted changes"];
+const toolHtml = (s: Sess, i: Item & { k: "tool" }) => {
+  const done = i.result !== undefined, run = !done && s.running;
+  const diff = editDiff(i.name, i.input);
+  return `<details class="cdTool${i.error ? " err" : ""}${run ? " run" : ""}" data-tid="${esc(i.id)}"${s.open.has(i.id) ? " open" : ""}><summary><i class="cdDot" title="${i.error ? "failed" : done ? "done" : run ? "running" : ""}"></i><b>${esc(i.name)}</b><span>${esc(i.summary)}</span><i class="cdChev">›</i></summary>
+    ${diff ? `<pre class="cdDText cdToolDiff">${diffHtml(cap(diff))}</pre>` : `<pre>${esc(cap(i.input))}</pre>`}${done ? `<pre class="cdOut${i.error ? " bad" : ""}">${esc(cap(i.result!))}</pre>` : ""}</details>`;
+};
+
 function logHtml(s: Sess) {
   const all = items(s), out: string[] = [];
   const lastRes = all.length - 1;
+  let tools: string[] = [];
+  const flush = () => { if (tools.length) out.push(`<div class="cdTools">${tools.join("")}</div>`); tools = []; };
   all.forEach((i, n) => {
-    if (i.k === "text") out.push(i.role === "user" ? `<div class="cdMsg you"><div class="cdBub">${esc(i.text)}</div></div>` : `<div class="cdMsg"><div class="cdBub">${i.text ? mdOf(i) : "<span class=\"mut\">…</span>"}</div></div>`);
-    else if (i.k === "tool") {
-      out.push(`<details class="cdTool${i.error ? " err" : ""}" data-tid="${esc(i.id)}"${s.open.has(i.id) ? " open" : ""}><summary><b>${esc(i.name)}</b> <span>${esc(i.summary)}</span>${i.result === undefined && s.running ? ' <i class="cdRun">running</i>' : ""}</summary>
-        <pre>${esc(cap(i.input))}</pre>${i.result !== undefined ? `<pre class="${i.error ? "bad" : ""}">${esc(cap(i.result))}</pre>` : ""}</details>`);
-    } else if (i.k === "result") {
+    if (i.k === "tool") { tools.push(toolHtml(s, i)); return; }
+    flush();
+    if (i.k === "text") out.push(i.role === "user" ? `<div class="cdMsg you"><div class="cdBub">${esc(i.text)}</div></div>` : `<div class="cdMsg"><div class="cdBub">${i.text ? mdOf(i) : '<span class="mut">…</span>'}</div></div>`);
+    else if (i.k === "result") {
       if (i.error) out.push(`<div class="cdMsg err"><div class="cdBub">${esc(i.error)}</div></div>`);
-      if (n === lastRes && !s.running) for (const d of i.denials) out.push(`<div class="cdDeny">Claude was not allowed to use <b>${esc(d.tool)}</b> <button class="gdMini" data-allow="${esc(d.tool)}">Allow and retry</button></div>`);
+      if (n === lastRes && !s.running) for (const d of i.denials) out.push(`<div class="cdDeny"><span>Claude was not allowed to use <b>${esc(d.tool)}</b></span> <button class="gdMini" data-allow="${esc(d.tool)}">Allow and retry</button></div>`);
       // Headless Claude has no ExitPlanMode, so in plan mode it ends its turn with the plan as text. Approving switches the mode and goes on.
-      if (n === lastRes && !s.running && !i.error && s.pick.mode === "plan") out.push(`<div class="cdDeny">Plan mode: Claude only planned. <button class="gdBtn primary" data-act="approve">Approve plan and start</button> <span class="mut">switches to acceptEdits</span></div>`);
+      if (n === lastRes && !s.running && !i.error && s.pick.mode === "plan" && s.planHide !== all.length) out.push(`<div class="cdPlan"><div><b>Plan ready</b><small>Claude only planned. Approving switches to acceptEdits and starts the work.</small></div><span class="grow"></span><button class="gdMini" data-act="keep">Keep planning</button><button class="gdBtn primary" data-act="approve">Approve and start</button></div>`);
     }
   });
-  if (s.running) out.push(`<div class="cdMsg"><span class="mut cdRun">Working…</span></div>`);
-  if (!out.length) out.push(`<div class="mut cdEmpty">${s.sel ? "No messages to show." : "Ask Claude Code to work in this project. It can read and edit files and run commands, within the permission mode you choose."}</div>`);
+  flush();
+  if (s.running) {
+    const last = [...all].reverse().find((i) => i.k === "tool");
+    out.push(`<div class="cdThink"><i></i><i></i><i></i><span>${last?.k === "tool" && last.result === undefined ? `Running ${esc(last.name)}` : "Thinking"}</span></div>`);
+  }
+  if (!out.length) out.push(s.sel ? '<div class="mut cdEmpty">No messages to show.</div>' : `<div class="cdEmpty"><h3>What should Claude work on?</h3><p class="mut">It can read and edit files and run commands in this project, within the permission mode you choose.</p><div class="cdSugg">${SUGGEST.map((x) => `<button data-sugg="${esc(x)}">${esc(x)}</button>`).join("")}</div></div>`);
   return (s.note ? `<small class="mut">${esc(s.note)}</small>` : "") + out.join("");
 }
 
@@ -192,15 +206,17 @@ export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string
     if (saved.session && /^[0-9a-f-]{36}$/i.test(saved.session)) void loadSession(s, saved.session);
   }
   s.save = () => { o.ui[o.cwd] = { ...s.pick, mode: s.pick.mode === "bypassPermissions" ? saved.mode : s.pick.mode, session: s.sel }; o.save(); };
+  const SVG = (d: string) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const CLIP = SVG('<path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/>'), UP = SVG('<path d="M12 19V5M5 12l7-7 7 7"/>'), STOP = SVG('<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>'), COPY = SVG('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>');
   const opts = (list: readonly string[], v: string) => list.map((x) => `<option value="${x}"${x === v ? " selected" : ""}>${x}</option>`).join("");
-  host.innerHTML = `<aside class="cdSide"><button class="gdBtn primary" data-act="new">New session</button>${o.projects ? `<div class="cdScope"><button class="gdMini${allMode ? "" : " on"}" data-act="scope1">This project</button><button class="gdMini${allMode ? " on" : ""}" data-act="scopeall">All projects</button></div>` : ""}<input class="cdSearch" type="search" placeholder="Search sessions" autocomplete="off" spellcheck="false" value="${esc(s.query)}" />
+  const chip = (label: string, k: string, list: readonly string[]) => `<label class="cdChip" title="${label}"><span>${label}</span><select data-pick="${k}" aria-label="${label}">${opts(list, s.pick[k as "model"])}</select></label>`;
+  host.innerHTML = `<aside class="cdSide"><button class="gdBtn primary cdNew" data-act="new">${ic("plus")} New session</button>${o.projects ? `<div class="cdScope"><button class="gdMini${allMode ? "" : " on"}" data-act="scope1">This project</button><button class="gdMini${allMode ? " on" : ""}" data-act="scopeall">All projects</button></div>` : ""}<label class="cdSearchBox">${ic("search")}<input class="cdSearch" type="search" placeholder="Search sessions" autocomplete="off" spellcheck="false" value="${esc(s.query)}" /></label>
       <div class="cdList" data-list></div></aside>
     <section class="cdMain"><header class="cdHead" data-head></header><div class="cdLog" data-log></div>
-      <div class="gdCmd cdComposer" data-drop><div class="cdChips" data-chips></div><textarea rows="3" placeholder="Message Claude Code…  Enter sends, Shift+Enter for a new line" spellcheck="false"></textarea>
-        <div class="gdCmdBar"><button data-act="attach" title="Attach files">📎</button><input type="file" multiple hidden />
-          <label>Model <select data-pick="model">${opts(MODELS, s.pick.model)}</select></label><label>Effort <select data-pick="effort">${opts(EFFORTS, s.pick.effort)}</select></label>
-          <label>Permissions <select data-pick="mode">${opts(MODES, s.pick.mode)}</select></label><span class="grow"></span><small class="bad" data-err></small>
-          <button class="gdBtn primary" data-act="send">Send</button></div></div></section>
+      <div class="gdCmd cdComposer" data-drop><div class="cdChips" data-chips></div><textarea rows="2" placeholder="Message Claude Code…" aria-label="Message Claude Code" spellcheck="false"></textarea>
+        <div class="gdCmdBar"><button class="cdIcon" data-act="attach" title="Attach files">${CLIP}</button><input type="file" multiple hidden />
+          ${chip("Model", "model", MODELS)}${chip("Effort", "effort", EFFORTS)}${chip("Permissions", "mode", MODES)}<span class="grow"></span><small class="bad" data-err></small><small class="mut cdHint">Enter to send</small>
+          <button class="gdBtn primary cdSend" data-act="send" title="Send" aria-label="Send">${UP}</button></div></div></section>
     <aside class="cdDiff" data-diff hidden></aside>`;
   const q = <T extends HTMLElement>(sel: string) => host.querySelector<T>(sel)!;
   const log = q("[data-log]"), ta = q<HTMLTextAreaElement>("textarea"), files = q<HTMLInputElement>("input[type=file]");
@@ -210,31 +226,34 @@ export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string
     if (!host.isConnected) return;
     const near = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
     if (allMode) q("[data-list]").innerHTML = allRows.filter((r) => !s.hits || r.cwd !== o.cwd || s.hits.has(r.id)).map((r) => `<button class="cdRow${r.id === s.sel ? " on" : ""}" data-sid="${esc(r.id)}" data-cwd="${esc(r.cwd)}"${s.running ? " disabled" : ""}><b>${esc(r.title)}</b>
-      <small>${esc(r.label)} · ${age(r.modified_ms)}</small></button>`).join("") || '<small class="mut">Loading…</small>';
+      <small><span>${esc(r.label)}</span><span>${age(r.modified_ms)}</span></small></button>`).join("") || '<small class="mut">Loading…</small>';
     else q("[data-list]").innerHTML = s.list.filter((r) => !s.hits || s.hits.has(r.id)).map((r) => `<button class="cdRow${r.id === s.sel ? " on" : ""}" data-sid="${esc(r.id)}"${s.running && r.id !== s.sel ? " disabled" : ""}><b>${esc(r.title)}</b>
-      <small>${age(r.modified_ms)} · ${kb(r.size)}</small>${s.hits?.get(r.id) ? `<em>${esc(s.hits.get(r.id)!)}</em>` : ""}</button>`).join("") || `<small class="mut">${s.hits ? "No matches." : "No sessions yet."}</small>`;
+      <small><span>${r.id === s.sel && s.running ? '<i class="cdDot run"></i> working' : kb(r.size)}</span><span>${age(r.modified_ms)}</span></small>${s.hits?.get(r.id) ? `<em>${esc(s.hits.get(r.id)!)}</em>` : ""}</button>`).join("") || `<small class="mut">${s.hits ? "No matches." : "No sessions yet."}</small>`;
     const all = items(s), cost = all.reduce((t, i) => t + (i.k === "result" ? i.cost ?? 0 : 0), 0), link = claudeAppLink(s.sel);
-    q("[data-head]").innerHTML = `<b>${esc(title(s))}</b>${s.model ? `<span class="gdChip">${esc(shortModel(s.model))}</span>` : ""}${cost ? `<span class="mut">$${cost.toFixed(3)}</span>` : ""}<span class="grow"></span>
+    q("[data-head]").innerHTML = `<b class="cdTitle">${esc(title(s))}</b>${s.model ? `<span class="gdChip">${esc(shortModel(s.model))}</span>` : ""}${cost ? `<span class="mut">$${cost.toFixed(3)}</span>` : ""}<span class="grow"></span>
       <button class="gdMini${s.diff.open ? " on" : ""}" data-act="diff" title="What changed in this project's files">Changes${s.diff.open && s.diff.files.length ? ` (${s.diff.files.length})` : ""}</button><button class="gdMini" data-act="export"${all.length ? "" : " disabled"}>Export</button><button class="gdMini" data-act="app"${link && !s.running ? "" : " disabled"} title="Continue this session in the Claude desktop app">Open in Claude app</button>`;
     log.innerHTML = logHtml(s);
+    log.querySelectorAll(".cdBub pre").forEach((p) => p.insertAdjacentHTML("afterbegin", `<button class="cdCopy" data-act="copy" title="Copy" aria-label="Copy code">${COPY}</button>`));
     const dp = q("[data-diff]");
     host.classList.toggle("withDiff", s.diff.open); dp.hidden = !s.diff.open;
-    if (s.diff.open) dp.innerHTML = `<header class="cdHead"><b>Changes</b><span class="grow"></span><button class="gdMini" data-act="diffrefresh">↻</button></header>
-      <div class="cdDFiles">${s.diff.files.map(([k, p]) => `<button class="cdRow${p === s.diff.sel ? " on" : ""}" data-dfile="${esc(p)}"><b class="mono">${esc(p)}</b><small>${esc(k)}</small></button>`).join("") || '<small class="mut">No changes.</small>'}</div>
+    if (s.diff.open) dp.innerHTML = `<header class="cdHead"><b>Changes</b><span class="grow"></span><button class="gdMini" data-act="diffrefresh" title="Refresh">↻</button><button class="gdMini" data-act="diff" title="Close" aria-label="Close">×</button></header>
+      <div class="cdDFiles">${s.diff.files.map(([k, p]) => `<button class="cdRow cdDRow${p === s.diff.sel ? " on" : ""}" data-dfile="${esc(p)}"><span class="cdSt st-${esc(k.replace("?", "U"))}">${esc(k === "??" ? "U" : k)}</span><b class="mono">${esc(p)}</b></button>`).join("") || '<small class="mut">No changes.</small>'}</div>
       ${s.diff.sel || s.diff.text ? `<pre class="cdDText">${diffHtml(s.diff.text)}</pre>` : ""}`;
     if (near) log.scrollTop = log.scrollHeight;
     q("[data-chips]").innerHTML = s.atts.map((a, n) => `<span class="gdChip">${esc(a.name)} <button class="gdMini" data-rm="${n}" title="Remove">×</button></span>`).join("");
     q("[data-err]").textContent = s.err;
     const b = q<HTMLButtonElement>("[data-act=send]");
-    b.textContent = s.running ? "Stop" : "Send"; b.classList.toggle("stop", s.running);
+    b.innerHTML = s.running ? STOP : UP; b.title = b.ariaLabel = s.running ? "Stop" : "Send"; b.classList.toggle("stop", s.running);
+    paintIcons(host);
   };
   s.draw = () => { if (!raf) raf = requestAnimationFrame(paint); };
   paint();
   void refreshList(s);
   if (allMode && o.projects) void loadAll(o.projects(), () => s.draw?.());
-  ta.value = s.draft; ta.oninput = () => { s.draft = ta.value; };
+  const grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 200)}px`; };
+  ta.value = s.draft; grow(); ta.oninput = () => { s.draft = ta.value; grow(); };
 
-  const send = () => { if (s.running) { s.stopped = true; void invoke("stream_kill", { id: s.streamId }).catch((e) => { s.err = String(e); s.draw?.(); }); return; } const t = ta.value; if (!t.trim()) return; ta.value = ""; s.draft = ""; void runTurn(s, t).then(() => { if (s.draft && ta.isConnected) ta.value = s.draft; }); };
+  const send = () => { if (s.running) { s.stopped = true; void invoke("stream_kill", { id: s.streamId }).catch((e) => { s.err = String(e); s.draw?.(); }); return; } const t = ta.value; if (!t.trim()) return; ta.value = ""; s.draft = ""; grow(); void runTurn(s, t).then(() => { if (s.draft && ta.isConnected) ta.value = s.draft; }); };
   ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
   ta.onpaste = (e) => { const f = [...(e.clipboardData?.files ?? [])]; if (f.length) { e.preventDefault(); void addFiles(s, f); } };
   const drop = q("[data-drop]");
@@ -264,6 +283,10 @@ export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string
     // Links in an answer open in the browser; the app's own window must never navigate away.
     const a = t.closest<HTMLAnchorElement>(".cdBub a[href]");
     if (a) { e.preventDefault(); const h = a.getAttribute("href") ?? ""; if (/^https?:\/\//.test(h)) void openInBrowser(h).catch((er) => { s.err = String(er); s.draw?.(); }); return; }
+    const sugg = t.closest<HTMLElement>("[data-sugg]")?.dataset.sugg;
+    if (sugg) { ta.value = s.draft = sugg; grow(); ta.focus(); return; }
+    if (act === "copy") { const pre = t.closest("pre"); const code = pre?.querySelector("code")?.textContent ?? pre?.textContent ?? ""; void navigator.clipboard.writeText(code.trim()).then(() => { const b = t.closest("button")!; b.classList.add("done"); setTimeout(() => b.classList.remove("done"), 1200); }).catch(() => { s.err = "Could not copy."; s.draw?.(); }); return; }
+    if (act === "keep") { s.planHide = items(s).length; s.draw?.(); ta.focus(); return; }
     const row = t.closest<HTMLElement>("[data-sid]"), allow = t.closest<HTMLElement>("[data-allow]")?.dataset.allow, rm = t.closest<HTMLElement>("[data-rm]")?.dataset.rm;
     if (act === "scope1" || act === "scopeall") { allMode = act === "scopeall"; host.querySelectorAll("[data-act^=scope]").forEach((b) => b.classList.toggle("on", (b as HTMLElement).dataset.act === act)); if (allMode && o.projects) void loadAll(o.projects(), () => s.draw?.()); s.draw?.(); return; }
     if (row?.dataset.cwd && row.dataset.cwd !== o.cwd && !s.running) { const other = sess(row.dataset.cwd); if (!other.running) { void loadSession(other, row.dataset.sid); o.go?.(row.dataset.cwd); } return; }

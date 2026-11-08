@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildArgs, foldChunk, newFold, fromTranscript, injected, type Item } from "../src/codeparse.ts";
+import { editDiff, buildArgs, foldChunk, newFold, fromTranscript, injected, type Item } from "../src/codeparse.ts";
 
 const SID = "2abfef75-1406-43d4-851c-d10c4a402260";
 const ok = { model: "haiku", effort: "default", mode: "acceptEdits" };
@@ -72,4 +72,12 @@ test("fromTranscript hides injected text, keeps normal user text, pairs tool res
   assert.equal((items[2] as any).result, "file body");
   for (const t of ["<local-command-stdout>", "<command-name>", "<wake x>"]) assert.ok(injected(t));
   assert.ok(!injected("please <relay> this"));
+});
+
+test("editDiff: Edit, MultiEdit, Write; other tools and bad JSON give nothing", () => {
+  assert.equal(editDiff("Edit", JSON.stringify({ old_string: "a\nb", new_string: "c" })), "-a\n-b\n+c");
+  assert.equal(editDiff("MultiEdit", JSON.stringify({ edits: [{ old_string: "x", new_string: "y" }] })), "@@\n-x\n+y");
+  assert.equal(editDiff("Write", JSON.stringify({ content: "hi" })), "+hi");
+  assert.equal(editDiff("Bash", "{}"), "");
+  assert.equal(editDiff("Edit", "nope"), "");
 });

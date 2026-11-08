@@ -2,6 +2,7 @@ import { PERSONA, PERSONAS, type Persona } from "./personas";
 import { DESK_X, FLOOR_Y, ROOM_H, ROOM_W, SPRITE_W, bodyGrid, drawGrid, drawRoomBack, drawRoomFront, drawRoomLive, hexPath, inHex, palette, propX, type Pose } from "./rooms";
 import type { CellState, CrewMember } from "./hive";
 import { esc } from "./types";
+import { mountOrb, orbState } from "./sprites";
 
 // The Command Matrix: seventeen pixel-art rooms in a honeycomb, one per agent, GIDEON in the centre.
 // Each agent lives in its room and acts out its real state: walks to the desk and types while working,
@@ -22,7 +23,7 @@ export interface MatrixView { set(crew: Record<string, CrewMember>, ago: (t: num
 const layer = (draw: (c: CanvasRenderingContext2D) => void) => { const cv = document.createElement("canvas"); cv.width = ROOM_W; cv.height = ROOM_H; draw(cv.getContext("2d")!); return cv; };
 
 export function mountMatrix(host: HTMLElement, on: { open(cardId: string): void }): MatrixView {
-  host.innerHTML = `<div class="gdMx"><canvas class="gdMxCv" width="${MW}" height="${MH}"></canvas><div class="gdMxPlates"></div><div class="gdMxCard" hidden></div></div><div class="gdMxStandby" hidden></div>`;
+  host.innerHTML = `<section class="agTop"></section><section class="agFlow" aria-label="Orchestration flow"></section><section class="agGrid" role="list"></section><h4 class="agRoomsH">Live rooms</h4><div class="gdMx"><canvas class="gdMxCv" width="${MW}" height="${MH}"></canvas><div class="gdMxPlates"></div><div class="gdMxCard" hidden></div></div><div class="gdMxStandby" hidden></div><aside class="agDrawer" hidden role="dialog" aria-label="Agent details"></aside>`;
   const wrap = host.querySelector<HTMLElement>(".gdMx")!, cv = wrap.querySelector("canvas")!, c = cv.getContext("2d")!;
   const plates = wrap.querySelector<HTMLElement>(".gdMxPlates")!, card = wrap.querySelector<HTMLElement>(".gdMxCard")!, standby = host.querySelector<HTMLElement>(".gdMxStandby")!;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -31,6 +32,7 @@ export function mountMatrix(host: HTMLElement, on: { open(cardId: string): void 
     return { p, x: (row.length === 3 ? (ROOM_W + GAP) / 2 : 0) + i * (ROOM_W + GAP), y: j * STEP, back: layer((g) => drawRoomBack(g, p)), front: layer((g) => drawRoomFront(g, p)) };
   }));
   const actors = new Map<string, Actor>(rooms.map((r, i) => [r.p.id, { x: 36 + (i % 3) * 10, tx: 36 + (i % 3) * 10, pose: "stand", look: 0, act: "wander", until: 0, step: 0 }]));
+  const top = host.querySelector<HTMLElement>(".agTop")!, flowEl = host.querySelector<HTMLElement>(".agFlow")!, grid = host.querySelector<HTMLElement>(".agGrid")!, drawer = host.querySelector<HTMLElement>(".agDrawer")!;
   const sprites = new Map<string, HTMLCanvasElement>();
   const sprite = (p: Persona, pose: Pose, look: -1 | 0 | 1) => {
     const k = `${p.id}|${pose}|${look}`;
@@ -111,6 +113,81 @@ export function mountMatrix(host: HTMLElement, on: { open(cardId: string): void 
     for (const r of rooms) drawRoom(r, now);
   }
 
+  // ----- crew gallery, orchestration flow, GIDEON orb and detail drawer (DOM; re-rendered only when the markup changes) -----
+  const RANK: Record<CellState, number> = { waiting: 5, running: 4, failed: 3, queued: 2, done: 1, idle: 0 };
+  const WORD: Record<CellState, string> = { waiting: "Needs you", running: "Active", failed: "Failed", queued: "Queued", done: "Done", idle: "Idle" };
+  const best = (ids: string[]): CellState => ids.map((i) => crew[i]?.state ?? "idle").sort((a, b) => RANK[b] - RANK[a])[0] ?? "idle";
+  const live = (st: CellState) => st === "running" || st === "waiting" || st === "queued";
+  const mdl = (p: Persona) => (crew[p.id]?.model || (p.roster ? "per routing" : p.model) || "unassigned").replace(/^claude-/, "");
+  const kept = new Map<HTMLElement, string>();
+  const put = (e: HTMLElement, html: string) => { if (kept.get(e) !== html) { kept.set(e, html); e.innerHTML = html; } };
+  let filter: "all" | "active" | "spec" = "all", openId = "";
+  const crewList = () => PERSONAS.filter((p) => !p.ghost || (crew[p.id] && crew[p.id].state !== "idle"));
+  const execBadge = (p: Persona) => (p.exec ? `<span class="agExec" title="GIDEON can run ${p.name} as the ${esc(p.exec)} sub-agent">Executable · ${esc(p.exec)}</span>` : "");
+
+  function renderTop() {
+    const list = crewList(), act = list.filter((p) => live(crew[p.id]?.state ?? "idle")).length, wait = list.filter((p) => crew[p.id]?.state === "waiting").length;
+    const g = crew.gideon?.state ?? "idle", os = orbState(g);
+    const chips = ([["all", `All ${list.length}`], ["active", `Active ${act}`], ["spec", `Specialists ${list.filter((p) => p.id !== "gideon").length}`]] as const)
+      .map(([k, t]) => `<button class="agChip${filter === k ? " on" : ""}" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`).join("");
+    const sub = wait ? `${wait} need${wait === 1 ? "s" : ""} you` : act ? `${act} working` : "All quiet";
+    const word = { idle: "idle", thinking: "thinking", working: "working", needs: "waiting for you", error: "in an error state", done: "done" }[os];
+    const html = `<span class="agOrbHost"></span><div class="agHeadT"><h3>Crew</h3><small class="o-${os}">GIDEON is ${word} · ${sub}</small></div><span class="grow"></span><div class="agChips" role="group" aria-label="Filter crew">${chips}</div>`;
+    if (kept.get(top) !== html) {
+      kept.set(top, html); top.innerHTML = html;
+      const oh = top.querySelector<HTMLElement>(".agOrbHost");
+      if (oh) mountOrb(oh, os, 56);
+    }
+  }
+  function renderFlow() {
+    const g = crew.gideon, specs = PERSONAS.filter((p) => !["gideon", "standby", "sentinel", "critic", "aegis", "scribe"].includes(p.id) && live(crew[p.id]?.state ?? "idle"));
+    const ver = best(["sentinel", "critic", "aegis"]), any = Object.values(crew).filter((m) => m.id !== "standby");
+    const out: CellState = any.some((m) => m.state === "waiting") ? "waiting" : any.some((m) => m.state === "failed") ? "failed" : any.some((m) => m.state === "done") ? "done" : "idle";
+    const steps: [string, string, string, CellState][] = [
+      ["Task", g?.task || "No active task", "", g && live(g.state) ? "running" : "idle"],
+      ["GIDEON", "Orchestrates", mdl(PERSONA.gideon), g?.state ?? "idle"],
+      ["Specialists", specs.length ? specs.map((p) => p.name).slice(0, 3).join(" · ") + (specs.length > 3 ? ` +${specs.length - 3}` : "") : "Waiting for work", "", best(specs.map((p) => p.id))],
+      ["Verify", "SENTINEL · CRITIC · AEGIS", "", ver],
+      ["Done", out === "waiting" ? "Needs you" : out === "failed" ? "Failed" : out === "done" ? "Delivered" : "Nothing yet", "", out],
+    ];
+    put(flowEl, steps.map(([a, b, c, st], i) => `<div class="agStep s-${st}${i && live(steps[i - 1][3]) ? " flow" : ""}"><b>${a}</b><small title="${esc(b)}">${esc(b)}</small>${c ? `<i>${esc(c)}</i>` : ""}</div>`).join(""));
+  }
+  function renderGrid() {
+    const list = crewList().filter((p) => filter === "all" || (filter === "active" ? live(crew[p.id]?.state ?? "idle") : p.id !== "gideon"))
+      .sort((a, b) => (filter === "spec" ? 0 : RANK[crew[b.id]?.state ?? "idle"] - RANK[crew[a.id]?.state ?? "idle"]) || a.num - b.num);
+    put(grid, list.map((p) => {
+      const m = crew[p.id], st = m?.state ?? "idle", last = st === "idle" ? "No run in the last 2 h" : `${WORD[st]}${m?.at ? " · " + esc(ago(m.at)) : ""}`;
+      return `<button class="agCard s-${st}" role="listitem" data-id="${p.id}" style="--a:${p.accent}" aria-label="${esc(p.name)}, ${WORD[st]}. Open details">
+        <span class="agPort"><img src="${portrait(p.id)}" alt="" loading="lazy" /><span class="agDot"></span></span>
+        <span class="agBody"><span class="agName"><b>${esc(p.name)}</b><span class="agSt">${WORD[st]}</span></span><small class="agTitle2">${esc(p.title)}</small>
+        <span class="agMeta"><i class="agModel">${esc(mdl(p))}</i>${execBadge(p)}</span>
+        <span class="agTask">${st !== "idle" && m?.task ? esc(m.task) : esc(p.usage)}</span><small class="agLast">${last}</small></span></button>`;
+    }).join("") || `<p class="agNone">${filter === "active" ? "Nobody is working right now." : "No agents."}</p>`);
+  }
+  function renderDrawer() {
+    const p = PERSONA[openId];
+    if (!p) { drawer.hidden = true; kept.delete(drawer); return; }
+    const m = crew[p.id], st = m?.state ?? "idle";
+    const jobs = (m?.tasks ?? []).map((j) => `<li class="s-${j.state}"><span class="agSt">${WORD[j.state]}</span><span>${esc(j.project)} · ${esc(j.task)}</span>${j.cardId ? `<button class="agLink" data-open="${esc(j.cardId)}">Inspect</button>` : ""}</li>`).join("");
+    const html = `<header><span class="agPort big" style="--a:${p.accent}"><img src="${portrait(p.id)}" alt="" /></span><div><h3>${esc(p.name)}</h3><small>${esc(p.title)}</small><span class="agMeta"><span class="agSt s-${st}">${WORD[st]}</span><i class="agModel">${esc(mdl(p))}</i></span></div><button class="agX" data-close aria-label="Close details">×</button></header>
+      ${p.exec ? `<p class="agNote">Executable specialist. GIDEON can run ${esc(p.name)} as the <code>${esc(p.exec)}</code> sub-agent, so it shows up in the crew whenever it is delegated work.</p>` : ""}
+      <h5>Used for</h5><p>${esc(p.usage)}</p>
+      <h5>Responsibilities</h5><ul class="agList">${p.usage.replace(/\.$/, "").split(/,\s*/).map((r) => `<li>${esc(r.charAt(0).toUpperCase() + r.slice(1))}</li>`).join("")}</ul>
+      <h5>Model</h5><p>${esc(mdl(p))}${p.roster ? " (chosen by the router)" : ""}</p>
+      <h5>Current and recent runs</h5>${jobs ? `<ul class="agRuns">${jobs}</ul>` : `<p class="agDim">No runs in the last 2 hours.</p>`}
+      ${m?.at && st !== "idle" ? `<small class="agDim">Last activity ${esc(ago(m.at))}</small>` : ""}`;
+    if (kept.get(drawer) !== html) { kept.set(drawer, html); drawer.innerHTML = html; }
+    drawer.hidden = false;
+  }
+  const renderCrew = () => { renderTop(); renderFlow(); renderGrid(); renderDrawer(); };
+  top.addEventListener("click", (e) => { const f = (e.target as HTMLElement).closest<HTMLElement>("[data-f]")?.dataset.f as typeof filter | undefined; if (f) { filter = f; renderCrew(); } });
+  grid.addEventListener("click", (e) => { const id = (e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id; if (id) { openId = id; renderCrew(); drawer.querySelector<HTMLElement>("[data-close]")?.focus(); } });
+  drawer.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement, o = t.closest<HTMLElement>("[data-open]")?.dataset.open;
+    if (o) on.open(o); else if (t.closest("[data-close]")) { openId = ""; renderCrew(); }
+  });
+  host.addEventListener("keydown", (e) => { if (e.key === "Escape" && openId) { openId = ""; renderCrew(); } });
+
   // ----- DOM: nameplates, hover card, scale -----
   function fit() {
     const w = host.clientWidth || MW * 2;
@@ -151,12 +228,12 @@ export function mountMatrix(host: HTMLElement, on: { open(cardId: string): void 
   cv.addEventListener("click", (e) => { const id = roomAt(e)?.p.id, k = id ? crew[id]?.cardId : undefined; if (k) on.open(k); });
   const ro = new ResizeObserver(() => fit());
   ro.observe(host);
-  fit();
+  fit(); renderCrew();
   raf = requestAnimationFrame(frame);
 
   function destroy() { cancelAnimationFrame(raf); ro.disconnect(); }
   return {
-    set(next, agoFn) { crew = next; ago = agoFn; renderPlates(); if (hover) showCard(rooms.find((r) => r.p.id === hover)); },
+    set(next, agoFn) { crew = next; ago = agoFn; renderCrew(); renderPlates(); if (hover) showCard(rooms.find((r) => r.p.id === hover)); },
     destroy,
   };
 }

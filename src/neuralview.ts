@@ -9,14 +9,39 @@ interface Pt { x: number; y: number }
 interface Pulse { e: number; t: number; v: number }
 
 const COL_GAP = 300, SPACING = 11;
-// TKNL palette, pushed brighter for additive glow: coral, teal, warm white.
-const RGB = { coral: "255,112,92", teal: "62,226,206", warm: "255,232,200", gold: "255,196,96" };
-const EDGE_TONES: Record<NEdge["kind"], string[]> = { import: [RGB.teal, RGB.teal, RGB.warm], link: [RGB.warm, RGB.warm, RGB.coral], mention: [RGB.coral, RGB.warm], similar: [RGB.coral, RGB.teal, RGB.warm] };
-const NODE_TONE: Record<NNode["kind"], string> = { vault: RGB.gold, doc: RGB.warm, code: RGB.teal, test: RGB.coral };
+// Colours come from the CSS tokens (--accent, --work, --needs, --ink, --bg) so the map reads in both themes. Dark: additive glow. Light: solid ink on paper.
+const RGB = { coral: "255,112,92", teal: "62,226,206", warm: "255,232,200", gold: "255,196,96", ink: "255,255,255", mute: "200,210,255", bg: "10,10,20" };
+let LIGHT = false;
+let EDGE_TONES: Record<NEdge["kind"], string[]> = { import: [], link: [], mention: [], similar: [] };
+let NODE_TONE: Record<NNode["kind"], string> = { vault: "", doc: "", code: "", test: "" };
+const rgbOf = (css: string, fb: string) => {
+  const c = css.trim(), h = c.match(/^#([0-9a-f]{6})$/i) ?? c.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
+  if (h) { const x = h.length === 2 ? h[1] : h[1] + h[1] + h[2] + h[2] + h[3] + h[3], n = parseInt(x, 16); return `${n >> 16},${(n >> 8) & 255},${n & 255}`; }
+  const r = c.match(/rgba?\(([^)]+)\)/);
+  return r ? r[1].split(/[ ,/]+/).slice(0, 3).join(",") : fb;
+};
+function readTheme(host: HTMLElement) {
+  const cs = getComputedStyle(host), v = (k: string, fb: string) => rgbOf(cs.getPropertyValue(k), fb);
+  const bg = v("--bg", RGB.bg), [r, g, b] = bg.split(",").map(Number);
+  LIGHT = (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55;
+  Object.assign(RGB, { bg, ink: LIGHT ? v("--ink", "31,29,26") : "255,255,255", mute: LIGHT ? v("--muted", "107,102,94") : "200,210,255",
+    coral: v("--accent", RGB.coral), teal: v("--work", RGB.teal), gold: v("--needs", RGB.gold), warm: LIGHT ? v("--info", "42,95,168") : "255,232,200" });
+  EDGE_TONES = { import: [RGB.teal, RGB.teal, RGB.warm], link: [RGB.warm, RGB.warm, RGB.coral], mention: [RGB.coral, RGB.warm], similar: [RGB.coral, RGB.teal, RGB.warm] };
+  NODE_TONE = { vault: RGB.gold, doc: RGB.warm, code: RGB.teal, test: RGB.coral };
+  ["vault", "doc", "code", "test"].forEach((k) => host.style.setProperty(`--k-${k}`, `rgb(${NODE_TONE[k as NNode["kind"]]})`));
+  (["import", "link", "mention", "similar"] as const).forEach((k) => host.style.setProperty(`--e-${k}`, `rgb(${EDGE_TONES[k][0]})`));
+}
 const hash = (n: number) => { n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); return (n ^ (n >>> 16)) >>> 0; };
 
 export function mountNeural(host: HTMLElement, on: { open(n: NNode): void }): NeuralView {
-  host.innerHTML = `<canvas class="gdNeuralCv"></canvas><div class="gdNeuralTip" hidden></div><div class="gdNeuralHint">Scroll to zoom · drag to pan · double-click to fit</div>`;
+  host.innerHTML = `<canvas class="gdNeuralCv" role="img" aria-label="Knowledge map of the project: layers of files joined by references"></canvas><div class="gdNeuralTip" hidden></div>
+    <div class="agNCtl" role="group" aria-label="Map zoom"><button data-z="in" title="Zoom in" aria-label="Zoom in">+</button><button data-z="out" title="Zoom out" aria-label="Zoom out">&minus;</button><button data-z="fit" title="Fit the whole map (or double-click)" aria-label="Fit map">Fit</button></div>
+    <div class="agNLegend"><span><i style="background:var(--k-vault)"></i>Vault note</span><span><i style="background:var(--k-doc)"></i>Doc</span><span><i style="background:var(--k-code)"></i>Code</span><span><i style="background:var(--k-test)"></i>Test</span>
+      <span class="sep"></span><span><u style="background:var(--e-import)"></u>Import</span><span><u style="background:var(--e-link)"></u>Link</span><span><u style="background:var(--e-mention)"></u>Mention</span><span><u class="faint" style="background:var(--e-similar)"></u>Similar</span></div>
+    <div class="agNEmpty" hidden><b>No knowledge map yet</b><span>Pick a project with files or a vault, then refresh. Notes, docs, code and tests appear here as layers joined by their references.</span></div>
+    <div class="gdNeuralHint">Scroll to zoom · drag to pan · double-click to fit</div>`;
+  readTheme(host);
+  const emptyEl = host.querySelector<HTMLElement>(".agNEmpty")!, legendEl = host.querySelector<HTMLElement>(".agNLegend")!;
   const cv = host.querySelector("canvas")!, ctx = cv.getContext("2d")!, tip = host.querySelector<HTMLElement>(".gdNeuralTip")!;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const off = document.createElement("canvas"), octx = off.getContext("2d")!;
@@ -77,31 +102,34 @@ export function mountNeural(host: HTMLElement, on: { open(n: NNode): void }): Ne
   function drawStatic(reveal: number) {
     const c = octx;
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-    for (const s of stars) { c.fillStyle = `rgba(200,210,255,${s.a})`; c.fillRect(s.x, s.y, s.r, s.r); }
+    if (!LIGHT) for (const s of stars) { c.fillStyle = `rgba(200,210,255,${s.a})`; c.fillRect(s.x, s.y, s.r, s.r); }
     if (!g) return;
     const lit = hover >= 0 ? new Set(adj[hover]) : null, maxX = cols.length ? cols[0].x + (cols[cols.length - 1].x - cols[0].x + COL_GAP) * reveal : 0;
     const lw = Math.max(0.5, Math.min(1.4, 0.8 * Math.sqrt(cam.k))), dense = Math.min(1, 900 / Math.max(1, g.edges.length));
-    c.globalCompositeOperation = "lighter"; c.lineWidth = lw;
+    const BLEND: GlobalCompositeOperation = LIGHT ? "source-over" : "lighter", boost = LIGHT ? 1.5 : 1;
+    c.globalCompositeOperation = BLEND; c.lineWidth = lw;
     g.edges.forEach((e, i) => {
       if (lit?.has(i)) return;
       if (Math.min(pos[e.a].x, pos[e.b].x) > maxX) return;
       const [A, B] = ends(e);
       if ((A.x < -50 && B.x < -50) || (A.x > W + 50 && B.x > W + 50)) return;
       const base = e.kind === "similar" ? 0.13 : 0.42 * e.w;
-      c.strokeStyle = `rgba(${tones[i]},${(lit ? base * 0.25 : base) * (0.55 + 0.45 * dense)})`;
+      c.strokeStyle = `rgba(${tones[i]},${Math.min(1, (lit ? base * 0.25 : base) * (0.55 + 0.45 * dense) * boost)})`;
       c.beginPath(); curve(c, A, B, hash(i)); c.stroke();
     });
-    if (lit) { c.lineWidth = lw * 1.8; for (const i of lit) { const [A, B] = ends(g.edges[i]); c.strokeStyle = `rgba(255,255,255,${g.edges[i].kind === "similar" ? 0.35 : 0.85})`; c.beginPath(); curve(c, A, B, hash(i)); c.stroke(); } }
+    if (lit) { c.lineWidth = lw * 1.8; for (const i of lit) { const [A, B] = ends(g.edges[i]); c.strokeStyle = `rgba(${RGB.ink},${g.edges[i].kind === "similar" ? 0.35 : 0.85})`; c.beginPath(); curve(c, A, B, hash(i)); c.stroke(); } }
     c.globalCompositeOperation = "source-over";
     // Columns: a faint frame like the network panels, then the neurons.
-    const font = Math.max(9, Math.min(12, 11 * Math.sqrt(cam.k)));
+    const font = Math.max(11, Math.min(13, 12 * Math.sqrt(cam.k)));
     g.layers.forEach((l, li) => {
       const col = cols[li], tl = toScreen({ x: col.x, y: col.top }), h = col.h * cam.k;
       if (col.x > maxX) return;
-      c.strokeStyle = "rgba(170,190,255,0.13)"; c.lineWidth = 1; c.strokeRect(tl.x - 10, tl.y - 12, 20, h + 24);
+      c.strokeStyle = `rgba(${RGB.mute},${LIGHT ? 0.35 : 0.2})`; c.lineWidth = 1; c.strokeRect(tl.x - 10, tl.y - 12, 20, h + 24);
       c.font = `600 ${font}px "JetBrains Mono Variable", ui-monospace, monospace`; c.textAlign = "left";
-      c.fillStyle = "rgba(255,255,255,0.85)"; c.fillText(`L${li + 1} · ${l.label}`, tl.x - 10, tl.y - 20 - font * 1.3);
-      c.fillStyle = `rgba(${RGB.coral},0.9)`; c.fillText(`Neurons: ${l.nodes.length}  ${l.folder}/ (click)`, tl.x - 10, tl.y - 20);
+      const t1 = `L${li + 1} · ${l.label}`, t2 = `${l.nodes.length} files · ${l.folder}/ (click to zoom)`, w = Math.max(c.measureText(t1).width, c.measureText(t2).width) + 12;
+      c.fillStyle = `rgba(${RGB.bg},0.78)`; c.fillRect(tl.x - 16, tl.y - 24 - font * 2.25, w, font * 2.25 + 8);
+      c.fillStyle = `rgb(${RGB.ink})`; c.fillText(t1, tl.x - 10, tl.y - 20 - font * 1.3);
+      c.fillStyle = `rgb(${RGB.coral})`; c.fillText(t2, tl.x - 10, tl.y - 20);
     });
     const r = Math.max(1.2, Math.min(3.2, 1.6 * Math.sqrt(cam.k)));
     for (const n of g.nodes) {
@@ -109,12 +137,12 @@ export function mountNeural(host: HTMLElement, on: { open(n: NNode): void }): Ne
       const p = toScreen(pos[n.id]);
       if (p.x < -10 || p.x > W + 10 || p.y < -10 || p.y > H + 10) continue;
       const hub = Math.min(2, 1 + n.deg / 12), on = n.id === hover;
-      c.fillStyle = on ? "#fff" : `rgba(${NODE_TONE[n.kind]},${lit && !on ? 0.55 : 0.95})`;
+      c.fillStyle = on ? `rgb(${RGB.ink})` : `rgba(${NODE_TONE[n.kind]},${lit && !on ? 0.55 : 0.95})`;
       c.beginPath(); c.arc(p.x, p.y, (on ? 2 : 1) * r * hub, 0, Math.PI * 2); c.fill();
     }
     // Names appear once there is room to read them.
     if (Math.min(...cols.map((c, i) => c.h / Math.max(1, g!.layers[i].nodes.length))) * cam.k > 13) {
-      c.font = `${Math.min(12, 11 * Math.sqrt(cam.k))}px "JetBrains Mono Variable", ui-monospace, monospace`; c.fillStyle = "rgba(220,225,240,0.7)";
+      c.font = `${Math.min(12, 11 * Math.sqrt(cam.k))}px "JetBrains Mono Variable", ui-monospace, monospace`; c.fillStyle = `rgba(${RGB.ink},${LIGHT ? 0.85 : 0.75})`;
       for (const n of g.nodes) { const p = toScreen(pos[n.id]); if (p.x > -100 && p.x < W && p.y > 0 && p.y < H) c.fillText(n.name, p.x + 7, p.y + 3); }
     }
   }
@@ -151,14 +179,14 @@ export function mountNeural(host: HTMLElement, on: { open(n: NNode): void }): Ne
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(off, 0, 0);
     if (g && reveal >= 1) {
       spawn();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = "lighter";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = LIGHT ? "source-over" : "lighter";
       const lit = hover >= 0 ? new Set(adj[hover]) : null;
       pulses = pulses.filter((p) => {
         p.t += p.v / 60;
         if (p.t >= 1) return false;
         const e = g!.edges[p.e], [A, B] = ends(e), s = hash(p.e);
         const head = at(A, B, s, p.t), tail = at(A, B, s, Math.max(0, p.t - 0.06)), on = lit?.has(p.e);
-        const tone = on ? "255,255,255" : tones[p.e], a = (e.kind === "similar" ? 0.35 : 0.85) * Math.sin(Math.PI * p.t) * (lit && !on ? 0.3 : 1);
+        const tone = on ? RGB.ink : tones[p.e], a = (e.kind === "similar" ? 0.35 : 0.85) * Math.sin(Math.PI * p.t) * (lit && !on ? 0.3 : 1);
         const grad = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
         grad.addColorStop(0, `rgba(${tone},0)`); grad.addColorStop(1, `rgba(${tone},${a})`);
         ctx.strokeStyle = grad; ctx.lineWidth = on ? 2 : 1.4; ctx.beginPath(); ctx.moveTo(tail.x, tail.y); ctx.lineTo(head.x, head.y); ctx.stroke();
@@ -194,7 +222,7 @@ export function mountNeural(host: HTMLElement, on: { open(n: NNode): void }): Ne
     if (h !== hover) { hover = h; dirty = true; kick(); }
     if (h >= 0 && g) {
       const n = g.nodes[h], real = adj[h].filter((i) => g!.edges[i].kind !== "similar").length;
-      tip.innerHTML = `<b>${escH(n.name)}</b><small>${escH(n.path)}</small><span>${({ vault: "Vault note", doc: "Doc", code: "Code", test: "Test" })[n.kind]} · ${real} link${real === 1 ? "" : "s"} · ${adj[h].length - real} similar</span>`;
+      tip.innerHTML = `<b>${escH(n.name)}</b><small>${escH(n.path)}</small><span>${({ vault: "Vault note", doc: "Doc", code: "Code", test: "Test" })[n.kind]} · ${real} link${real === 1 ? "" : "s"} · ${adj[h].length - real} similar</span><em>Click to open</em>`;
       tip.hidden = false; tip.style.left = `${Math.min(x + 14, W - 260)}px`; tip.style.top = `${Math.min(y + 14, H - 70)}px`;
     } else tip.hidden = true;
   });
@@ -217,6 +245,11 @@ export function mountNeural(host: HTMLElement, on: { open(n: NNode): void }): Ne
     if (still) { cam = aim; aim = null; dirty = true; }
     kick();
   }, { passive: false });
+  const zoomBy = (f: number) => { const b = aim ?? cam, k = Math.max(0.05, Math.min(12, b.k * f)); aim = { ...b, k }; if (still) { cam = aim; aim = null; dirty = true; } kick(); };
+  host.querySelector(".agNCtl")!.addEventListener("click", (e) => { const z = (e.target as HTMLElement).closest<HTMLElement>("[data-z]")?.dataset.z; if (z === "in") zoomBy(1.5); else if (z === "out") zoomBy(1 / 1.5); else if (z === "fit") { aim = fitCam(); kick(); } });
+  // A theme switch changes the tokens: re-read them and repaint.
+  const themeWatch = new MutationObserver(() => { readTheme(host); if (g) tones = g.edges.map((e, i) => { const t = EDGE_TONES[e.kind]; return t[hash(i + 7) % t.length]; }); dirty = true; kick(); });
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
   const ro = new ResizeObserver(() => { resize(); kick(); });
   const vis = () => kick();
   document.addEventListener("visibilitychange", vis);
@@ -226,13 +259,13 @@ export function mountNeural(host: HTMLElement, on: { open(n: NNode): void }): Ne
   return {
     set(next, title) {
       g = next; hover = -1; pulses = []; seeded = false; tip.hidden = true; layout();
-      host.dataset.title = title ?? "";
+      host.dataset.title = title ?? ""; const none = !next || !next.nodes.length; emptyEl.hidden = !none; legendEl.hidden = none;
       born = performance.now();
       const f = fitCam();
       cam = still ? f : { ...f, k: f.k * 0.82 }; aim = still ? null : f; dirty = true; kick();
     },
     fit() { aim = fitCam(); kick(); },
-    destroy() { dead = true; ro.disconnect(); document.removeEventListener("visibilitychange", vis); if (raf) cancelAnimationFrame(raf); host.innerHTML = ""; },
+    destroy() { dead = true; ro.disconnect(); themeWatch.disconnect(); document.removeEventListener("visibilitychange", vis); if (raf) cancelAnimationFrame(raf); host.innerHTML = ""; },
   };
 }
 const escH = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);

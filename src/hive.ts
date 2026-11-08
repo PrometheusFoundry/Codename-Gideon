@@ -61,8 +61,8 @@ export function deriveHives(cards: Card[], projects: string[], roster: Record<st
   return hives.sort((a, b) => b.waiting - a.waiting || b.active - a.active || a.project.localeCompare(b.project));
 }
 
-export const NODE_W = 148, NODE_H = 58;
-const GAP_X = 32, GAP_Y = 18, PAD = 16;
+export const NODE_W = 116, NODE_H = 54; // compact: nine layers fit a 1440px window without sideways scrolling
+const GAP_X = 12, GAP_Y = 14, PAD = 8;
 
 /** Auto-built flow for one project, in the Master Orchestration v2.0 request-to-task order (Part 6): task → GIDEON → TRANSCRIBER → SAFO → DISPATCH
  * → specialists → verify → SCRIBE → outcome. Rebuilt on every refresh from live state; a step that has not run stays idle, nothing is invented. */

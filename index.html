@@ -38,6 +38,7 @@
         <button id="spawnBtn" class="spawn" title="Spawn an agent"><i data-lucide="plus"></i></button>
         <div id="agentMenu" class="pop side" hidden></div>
       </div>
+      <hr class="rsep" />
       <button data-add="text" title="Text label"><i data-lucide="type"></i></button>
       <button data-add="note" title="Sticky note"><i data-lucide="sticky-note"></i></button>
       <div class="menu">
@@ -52,8 +53,10 @@
         </div>
       </div>
       <button id="eraseBtn" title="Erase ink: click a stroke"><i data-lucide="eraser"></i></button>
+      <hr class="rsep" />
       <button id="imageBtn" title="Add an image"><i data-lucide="image"></i></button>
       <button data-add="web" title="Live web preview"><i data-lucide="globe"></i></button>
+      <hr class="rsep" />
       <button id="fitAll" title="Fit everything in view"><i data-lucide="maximize"></i></button>
       <input id="imageFile" type="file" accept="image/*" multiple hidden />
     </aside>
@@ -65,9 +68,11 @@
       <button data-add="pipeline" title="Review pipeline: spec → build → 4 reviews → approve → merge"><i data-lucide="git-compare"></i></button>
       <button data-add="agents" title="Agents studio: subagents, commands, skills, MCP"><i data-lucide="bot"></i></button>
       <button id="teamBtn" title="Team panel"><i data-lucide="users"></i></button>
+      <hr class="rsep" />
       <button data-add="kanban" title="Kanban"><i data-lucide="kanban"></i></button>
       <button data-add="checklist" title="Checklist"><i data-lucide="list-checks"></i></button>
       <button data-add="calendar" title="Calendar"><i data-lucide="calendar"></i></button>
+      <hr class="rsep" />
       <button data-add="git" title="Git"><i data-lucide="git-branch"></i></button>
       <button data-add="code" title="Code studio"><i data-lucide="code"></i></button>
       <button data-add="vault" title="Markdown vault"><i data-lucide="book-open"></i></button>
@@ -75,6 +80,7 @@
       <button data-add="diagram" title="Diagram studio"><i data-lucide="shapes"></i></button>
       <button data-add="graphify" title="Graphify knowledge graph"><i data-lucide="waypoints"></i></button>
       <button data-add="floorplan" title="Floorplan: plain-English map of the app"><i data-lucide="map"></i></button>
+      <hr class="rsep" />
       <button data-add="usage" title="Usage and tokens"><i data-lucide="gauge"></i></button>
       <button data-add="memory" title="Project memory"><i data-lucide="brain"></i></button>
     </aside>
@@ -91,10 +97,12 @@
         <button data-chip="new">New console</button>
         <button data-chip="spawn4">Spawn 4</button>
         <button data-chip="group">Group</button>
+        <span class="csep"></span>
         <div class="menu">
           <button id="layoutBtn">Presets</button>
           <div id="layoutMenu" class="pop up" hidden></div>
         </div>
+        <span class="csep"></span>
         <button data-chip="pause">Pause all</button>
         <button data-chip="resume">Resume all</button>
         <button data-chip="memory">Memory</button>
@@ -117,7 +125,10 @@
         <h1>Gideon</h1>
         <p>Every coding agent you run, on one board, each in a real terminal.</p>
         <div class="row"><button class="primary" id="newProjectBtn">＋ New project</button><button id="openFirst">Open existing folder</button><button id="setupBtn">Configure AI agents</button></div>
+        <div id="homeSummary" class="hsStrip" hidden></div>
+        <h2 class="homeH">Projects</h2>
         <div id="projects"></div>
+        <div id="recentWrap" hidden><h2 class="homeH">Recent activity</h2><div id="recent"></div></div>
         <small>Agents run as the CLIs already on your PATH, under your own logins.</small>
       </div>
     </section>

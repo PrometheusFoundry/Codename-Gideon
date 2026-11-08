@@ -29,3 +29,22 @@ export function modelInfo(spec: string): ModelInfo | undefined {
 
 /** Free means no paid Claude call. Unregistered nv:/local: specs are still free (same rule the router always applied). */
 export const isFree = (spec: string) => modelInfo(spec)?.free ?? /^\s*(nv|local):/.test(String(spec ?? ""));
+
+/** USD per million tokens. Source: https://platform.claude.com/docs/en/about-claude/pricing, fetched 2026-11-07 (docs/wave4/usage-research.md section 3).
+ *  Keys are model-id prefixes; ids not listed (long-prompt Haiku, Haiku 4.x, older Opus) are "unknown", never guessed. Edit here when prices change. */
+export type Price = { input: number; write5m: number; write1h: number; read: number; output: number };
+export const PRICES_DATE = "2026-11-07";
+export const PRICES: Record<string, Price> = {
+  "claude-opus-5-5": { input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 },
+  "claude-opus-5": { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 },
+  "claude-opus-4-8": { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 },
+  "claude-opus-4-7": { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 },
+  "claude-opus-4-6": { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 },
+  "claude-opus-4-5": { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 },
+  "claude-sonnet-5-5": { input: 2, write5m: 2.5, write1h: 4, read: 0.1, output: 10 },
+  "claude-sonnet-5": { input: 2, write5m: 2.5, write1h: 4, read: 0.2, output: 10 },
+  "claude-sonnet-4-6": { input: 3, write5m: 3.75, write1h: 6, read: 0.3, output: 15 },
+  "claude-sonnet-4-5": { input: 3, write5m: 3.75, write1h: 6, read: 0.3, output: 15 },
+  "claude-haiku-5-5": { input: 0.1, write5m: 0.125, write1h: 0.2, read: 0.01, output: 0.5 }, // prompts up to 100k only
+};
+

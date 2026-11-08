@@ -64,10 +64,10 @@ pub fn start_hook_server(app: AppHandle) -> HookServer {
 }
 
 fn serve(s: TcpStream, token: &str, app: &AppHandle, pending: &Pending) -> Option<()> {
-    let (mut s, path, body) = read_request(s)?;
+    let (mut s, method, path, headers, body) = read_request(s)?;
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     match parts[..] {
-        [t, "free", "v1", ref rest @ ..] if t == token => crate::freeproxy::serve(app, s, rest, &body),
+        [t, "free", "v1", ref rest @ ..] if t == token => crate::freeproxy::serve(app, s, &method, rest, &headers, &body),
         [t, "api"] if t == token => {
             // Hand the call to the UI (which owns the board) and wait for its answer.
             let rid = RID.fetch_add(1, Ordering::Relaxed);
@@ -249,25 +249,33 @@ pub fn listening() -> Vec<(u32, u16)> {
     out
 }
 
-fn read_request(s: TcpStream) -> Option<(TcpStream, String, Vec<u8>)> {
+/// Method, path, headers (names and values as sent; never logged) and body of one request.
+type Request = (TcpStream, String, String, Vec<(String, String)>, Vec<u8>);
+fn read_request(s: TcpStream) -> Option<Request> {
     s.set_read_timeout(Some(std::time::Duration::from_secs(2))).ok()?;
     let mut r = BufReader::new(s.try_clone().ok()?);
     let mut line = String::new();
     r.read_line(&mut line).ok()?;
+    let method = line.split_whitespace().next()?.to_string();
     let path = line.split_whitespace().nth(1)?.to_string();
     let mut len = 0usize;
+    let mut headers = vec![];
     loop {
         let mut h = String::new();
         if r.read_line(&mut h).ok()? == 0 || h == "\r\n" {
             break;
         }
-        if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
-            len = v.trim().parse().unwrap_or(0);
+        if let Some((k, v)) = h.split_once(':') {
+            if k.eq_ignore_ascii_case("content-length") {
+                len = v.trim().parse().unwrap_or(0);
+            }
+            headers.push((k.trim().to_string(), v.trim().to_string()));
         }
     }
-    let mut body = vec![0u8; len.min(32 * 1024 * 1024)]; // Claude Code's API calls in free mode carry the whole conversation
+    if len > 32 * 1024 * 1024 { return None; } // over the cap: refuse rather than forward a cut body (AEGIS)
+    let mut body = vec![0u8; len]; // Claude Code's API calls in free mode carry the whole conversation
     r.read_exact(&mut body).ok()?;
-    Some((s, path, body))
+    Some((s, method, path, headers, body))
 }
 
 /// Folders the user picked in this session through the Rust-side dialogs (`pick_folder`, `pick_save`). Nothing else fills it.

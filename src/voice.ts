@@ -3,6 +3,9 @@ import type { Settings } from "./types";
 import { runCli } from "./studios";
 import { announce, askChat, askTier } from "./router";
 import { looksLikeCommand, chatPrompt, chatReply } from "./voicechat";
+import { voiceEvent, makeTranscriptGuard, voiceState } from "./voicestate";
+export { voiceState, onVoiceState, setVoiceEnabled } from "./voicestate";
+
 
 // ---------- on-device speech to text ----------
 // Whisper runs in the app (ONNX/WASM). The model downloads from Hugging Face on first use and is cached;
@@ -22,12 +25,18 @@ export function loadAsr(model: string, onProgress?: (msg: string) => void) {
   return asr;
 }
 
-export async function transcribe(audio: Float32Array, model: string, onProgress?: (m: string) => void) {
-  const run = await loadAsr(model, onProgress);
-  onProgress?.("Transcribing…");
-  const out = await run(audio, { task: "transcribe", chunk_length_s: 30 });
-  return String(out?.text ?? "").trim();
+export async function transcribe(audio: Float32Array, model: string, onProgress?: (m: string) => void, guard = true) {
+  voiceEvent("transcribe");
+  try {
+    const run = await loadAsr(model, onProgress);
+    onProgress?.("Transcribing…");
+    const out = await run(audio, { task: "transcribe", chunk_length_s: 30 });
+    const text = String(out?.text ?? "").trim();
+    voiceEvent("done");
+    return !guard || acceptTranscript(text) ? text : ""; // "" = heard nothing (noise or an immediate repeat); dictation skips the guard
+  } catch (e) { voiceEvent("fail"); throw e; }
 }
+const acceptTranscript = makeTranscriptGuard();
 
 /** Push-to-talk recorder producing 16 kHz mono samples, which is what Whisper wants. */
 export class Recorder {
@@ -35,6 +44,7 @@ export class Recorder {
   private stop?: () => void;
   get active() { return !!this.stop; }
   async start() {
+    stopSpeaking(); // barge-in: the mic cuts Gideon off
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
     const ac = new AudioContext({ sampleRate: 16000 });
     const src = ac.createMediaStreamSource(stream);
@@ -44,9 +54,11 @@ export class Recorder {
     proc.onaudioprocess = (e) => this.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
     src.connect(proc);
     proc.connect(ac.destination);
+    voiceEvent("listen");
     this.stop = () => { proc.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop()); ac.close(); };
   }
   finish() {
+    if (this.stop) voiceEvent("done"); // transcribe() moves on to "transcribing"
     this.stop?.();
     this.stop = undefined;
     const out = new Float32Array(this.chunks.reduce((n, c) => n + c.length, 0));
@@ -87,6 +99,13 @@ function stopAll() {
   if (playing) { playing.pause(); playing = null; }
 }
 
+/** Stops Kokoro playback and the Windows system voice (speechSynthesis.cancel, in-process so it can be cancelled).
+ *  The UI calls this for "Esc stops speaking". Also drops any line still generating. */
+export function stopSpeaking() {
+  turn++;
+  stopAll();
+  voiceEvent("done");
+}
 function systemVoice(text: string, lang: string, mine: number) {
   if (!("speechSynthesis" in window) || mine !== turn) return;
   stopAll();
@@ -96,11 +115,13 @@ function systemVoice(text: string, lang: string, mine: number) {
   const u = new SpeechSynthesisUtterance(text);
   u.voice = voice;
   u.lang = voice.lang;
+  u.onend = u.onerror = () => { if (mine === turn) voiceEvent("done"); };
+  voiceEvent("speak");
   speechSynthesis.speak(u);
 }
 
 export async function speak(text: string, voice = "af_heart") {
-  if (!text) return;
+  if (!text || voiceState() === "listening") return; // never talk over the user holding the mic
   const mine = ++turn;
   stopAll();
   if (french(text)) return systemVoice(text, "fr", mine);
@@ -113,8 +134,9 @@ export async function speak(text: string, voice = "af_heart") {
     if (mine !== turn) return; // a newer line started while this one was generating
     stopAll();
     const el = new Audio(URL.createObjectURL(audio.toBlob()));
-    el.onended = () => URL.revokeObjectURL(el.src);
+    el.onended = () => { URL.revokeObjectURL(el.src); if (mine === turn) voiceEvent("done"); };
     playing = el;
+    voiceEvent("speak");
     await el.play();
   } catch {
     systemVoice(text, "en", mine);
@@ -159,6 +181,10 @@ async function askLocal(model: string, prompt: string) {
 
 /** One message of the typed chat: same actions as the board planner, but it remembers the thread and answers in full. */
 export async function chat(command: string, history: { from: string; text: string }[], snapshot: object, s: Settings, cwd: string): Promise<Plan & { model: string; note: string }> {
+  voiceEvent("think");
+  try { const r = await chatInner(command, history, snapshot, s, cwd); voiceEvent("done"); return r; } catch (e) { voiceEvent("fail"); throw e; }
+}
+async function chatInner(command: string, history: { from: string; text: string }[], snapshot: object, s: Settings, cwd: string): Promise<Plan & { model: string; note: string }> {
   const recent = history.length ? `Conversation so far (oldest first): ${JSON.stringify(history.slice(-20).map((m) => ({ [m.from]: m.text.slice(0, 2000) })))}\n` : "";
   const prompt = `You are Gideon, a helpful assistant inside a desktop app that runs a board of coding-agent terminals. The user is typing to you in a chat window, as they would with Claude or ChatGPT.
 ${recent}Board snapshot: ${JSON.stringify(snapshot)}
@@ -174,6 +200,10 @@ Respond with only this JSON and nothing else: {"reply": "...", "actions": [...]}
 }
 
 export async function plan(command: string, snapshot: object, s: Settings, cwd: string, spoken = false): Promise<Plan> {
+  voiceEvent("think");
+  try { const r = await planInner(command, snapshot, s, cwd, spoken); voiceEvent("done"); return r; } catch (e) { voiceEvent("fail"); throw e; }
+}
+async function planInner(command: string, snapshot: object, s: Settings, cwd: string, spoken: boolean): Promise<Plan> {
   const recent = talk.length ? `Conversation so far (oldest first): ${JSON.stringify(talk)}\n` : "";
   const prompt = `You are Gideon, a friendly female assistant who runs a desktop board of coding-agent terminals. The user speaks to you.
 ${recent}Board snapshot: ${JSON.stringify(snapshot)}

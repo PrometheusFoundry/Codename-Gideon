@@ -1,0 +1,23 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MODELS, modelInfo, isFree } from "../src/models.ts";
+
+test("spec forms resolve", () => {
+  assert.equal(modelInfo("nv:nvidia/nemotron-3.5-bolt-e4b")?.tier, "light");
+  assert.equal(modelInfo("local:qwen3.5:0.8b")?.provider, "ollama");
+  for (const [s, id] of [["haiku", "claude-haiku-5-5"], ["claude-sonnet-5-5", "claude-sonnet-5-5"], ["claude-opus", "claude-opus-5-5"], ["Opus", "claude-opus-5-5"]]) assert.equal(modelInfo(s)?.id, id, s);
+  assert.equal(modelInfo("nv:nope/x"), undefined);
+  assert.equal(modelInfo("gpt-9"), undefined);
+});
+test("free flags: Claude paid, nv/local free, unregistered nv/local still free", () => {
+  assert.equal(isFree("claude-opus-5-5"), false);
+  assert.equal(isFree("sonnet"), false);
+  assert.equal(isFree("nv:minimaxai/minimax-m3.1-flash"), true);
+  assert.equal(isFree("local:whatever"), true);
+  assert.equal(isFree("nv:new/model"), true);
+  assert.equal(isFree("mystery"), false);
+});
+test("registry ids are unique and context is unknown", () => {
+  assert.equal(new Set(MODELS.map((m) => m.provider + m.id)).size, MODELS.length);
+  assert.ok(MODELS.every((m) => m.context === undefined));
+});

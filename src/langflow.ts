@@ -32,6 +32,17 @@ export const freeGb = (run: Run) => run("powershell.exe", ["-NoProfile", "-Comma
 /** Measured 2026-10-31: running Langflow took free commit from 3.0 GB to 0.3 GB. Under this, starting it on its own could starve everything else. */
 export const NEEDS_GB = 3.5;
 
+/** Measured first start: 276 s. Past this with no answer, give up and show the error log instead of waiting forever. */
+export const START_TIMEOUT_MS = 10 * 60000;
+/** Poll the health check every 3 s while starting (it takes minutes; 3 s is cheap), every 15 s once settled. */
+export const pollEveryMs = (starting: boolean) => (starting ? 3000 : 15000);
+/** One line for the Workflows tab while waiting, and the timeout message when the wait is over. Pure; the caller keeps the clock. */
+export function startProgress(startedAt: number, now: number, errTail = ""): { timedOut: boolean; message: string } {
+  const s = Math.max(0, Math.round((now - startedAt) / 1000));
+  if (now - startedAt > START_TIMEOUT_MS) return { timedOut: true, message: `Langflow did not answer in ${Math.round(START_TIMEOUT_MS / 60000)} minutes. ${errTail.slice(-400)}`.trim() };
+  return { timedOut: false, message: `Starting Langflow, ${s} s so far. The first start took about 276 s.` };
+}
+
 async function api(run: Run, token: string, method: string, path: string, body?: object) {
   const args = ["-s", "-m", "20", "-X", method, "-w", "\n%{http_code}", "-H", "Content-Type: application/json"];
   if (token) args.push("-H", `Authorization: Bearer ${token}`);
@@ -39,7 +50,8 @@ async function api(run: Run, token: string, method: string, path: string, body?:
   const r = await run("curl.exe", [...args, `${BASE}${path}`], body ? JSON.stringify(body) : undefined);
   const cut = r.stdout.lastIndexOf("\n"), code = +r.stdout.slice(cut + 1), text = r.stdout.slice(0, Math.max(cut, 0));
   if (!(code >= 200 && code < 300)) throw new Error(`Langflow ${method} ${path}: HTTP ${code || "no answer"} ${text.slice(0, 200)}`);
-  return text ? JSON.parse(text) : null;
+  if (!text) return null;
+  try { return JSON.parse(text); } catch { throw new Error(`Langflow ${method} ${path}: answer was not JSON: ${text.slice(0, 120)}`); }
 }
 
 export interface Synced { projectId: string; flowId: string; hash: string }

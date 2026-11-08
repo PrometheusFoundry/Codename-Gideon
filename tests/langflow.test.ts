@@ -1,7 +1,7 @@
 // Tests for src/langflow.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startScript, stopScript, syncProject, type Run } from "../src/langflow.ts";
+import { startScript, stopScript, syncProject, startProgress, pollEveryMs, START_TIMEOUT_MS, type Run } from "../src/langflow.ts";
 
 test("startScript: quotes a home path with an apostrophe, stays off Desktop's port", () => {
   const s = startScript("C:/Users/o'neil");
@@ -53,4 +53,19 @@ test("stopScript: names this server's port only", () => {
 test("syncProject: an error from Langflow is thrown, not swallowed", async () => {
   const run: Run = async () => ({ code: 0, stdout: "\n500" });
   await assert.rejects(syncProject(run, "Web", flow(1)), /HTTP 500/);
+});
+
+test("startProgress: counts up, then times out with the log tail", () => {
+  const a = startProgress(0, 5000);
+  assert.equal(a.timedOut, false);
+  assert.match(a.message, /5 s/);
+  const b = startProgress(0, START_TIMEOUT_MS + 1, "boom");
+  assert.equal(b.timedOut, true);
+  assert.match(b.message, /10 minutes.*boom/);
+  assert.ok(pollEveryMs(true) < pollEveryMs(false));
+});
+
+test("api: a non-JSON 200 answer is a clear error, not a SyntaxError", async () => {
+  const run: Run = async () => ({ code: 0, stdout: "<html>\n200" });
+  await assert.rejects(syncProject(run, "Web", flow(1)), /not JSON/);
 });

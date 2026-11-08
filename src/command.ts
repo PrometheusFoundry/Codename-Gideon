@@ -109,6 +109,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   let codeSplit = "" /* second project shown beside the Code tab (split view) */, pOpen = "" /* file open in the Files tab's editor */, projCwd = "", projTab: PTab = "overview", projBranch = "", pFiles: string[] | null = null, pFilesFor = "", pFilter = "", showArchived = false, removedList: string[] = [], instr = { cwd: "", text: "", dirty: false, note: "" };
   let lf: "unknown" | "down" | "starting" | "up" | "failed" = "unknown", lfErr = "", lfStartedAt = 0, lfPolled = 0, lfBusy = false, lfTried = false, home = "";
   const thinking = new Set<string>(), mdHtml = new WeakMap<ChatMsg, string>();
+  let wPolled = 0, wBusy = false;
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
   // Usage (wave 4): rows come from the Rust scan of Claude transcripts plus llm-usage.jsonl; everything is derived in usage.ts.
   let uRows: ClaudeRow[] = [], uLlm: UsageRow[] = [], uLimits = "", uAt = 0, uBusy = false, uTried = false;
@@ -248,7 +249,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       notesFor = vault;
       notes = await invoke<string[]>("list_files", { root: `${vault}/Gideon`, ext: "md" }).then((l) => (l.length ? l : "none" as const)).catch(() => "none" as const);
     }
-    if (page === "overview" || page === "agile" || page === "workflows" || page === "project") await loadOutcomes();
+    if (page === "overview" || page === "agile" || page === "tasks" || page === "workflows" || page === "project") await loadOutcomes();
     if (page === "project") { const c = projCwd, br = await invoke<{ code: number; stdout: string }>("run_cmd", { cwd: c, program: "git", args: ["branch", "--show-current"], stdin: null }).then((r) => (r.code ? "" : r.stdout.trim()), () => ""); if (c === projCwd) projBranch = br; } // the project may have changed while git ran
     await lfTick();
     refresh();
@@ -1121,7 +1122,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     root.hidden = false;
     document.body.classList.add("ongideon");
     if (!root.firstElementChild || was !== p) shell(); else refresh();
-    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - uAt > 60000 && !uBusy) void usageScan(); if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > pollEveryMs(true)) void lfTick().then(refresh); }, 1000);
+    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - uAt > 60000 && !uBusy) void usageScan(); if (Date.now() - wPolled > 5000 && !wBusy && ["overview", "agile", "tasks", "workflows", "project"].includes(page)) { wPolled = Date.now(); wBusy = true; void loadOutcomes().then(refresh).finally(() => { wBusy = false; }); } /* the work ledger and outcomes change outside Gideon: re-read them every 5 s */ if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > pollEveryMs(true)) void lfTick().then(refresh); }, 1000);
     poll();
     if (p === "usage" || !uTried) void usageScan();
   }

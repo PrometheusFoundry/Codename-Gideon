@@ -12,7 +12,7 @@ import { mountNeural, type NeuralView } from "./neuralview";
 import { NODE_W, NODE_H, crewView, deriveFlow, deriveHives, toLangflow, type Hive } from "./hive";
 import { mountMatrix, type MatrixView } from "./matrix";
 import { PERSONA, PERSONAS, personaModel } from "./personas";
-import { sprite } from "./sprites";
+import { sprite, orbHtml, orbState } from "./sprites";
 import { mountCode } from "./codesession";
 import { mountGit } from "./panels";
 import { mountFileEdit } from "./fileedit";
@@ -83,7 +83,7 @@ const svg = (n: string, s = 16) => `<svg class="gi" width="${s}" height="${s}" v
 const NAV: [Page | "settings" | "boards", string][] = [["overview", "Overview"], ["agile", "Agile"], ["tasks", "Tasks"], ["agents", "Agents"], ["models", "Models"], ["workflows", "Workflows"],
   ["knowledge", "Knowledge"], ["activity", "Activity & Logs"], ["settings", "Settings"], ["boards", "Boards"]];
 
-const navBtn = ([id, label]: [Page | "settings" | "boards", string], page: Page) => `<button data-nav="${id}" class="${id === page ? "on" : ""}">${svg(id)}<span>${label}</span></button>`;
+const navBtn = ([id, label]: [Page | "settings" | "boards", string], page: Page) => `<button data-nav="${id}" class="${id === page ? "on" : ""}"${id === page ? ' aria-current="page"' : ""}>${svg(id)}<span>${label}</span><i class="gdBadge" data-badge="${id}" hidden></i></button>`;
 const pad = (n: number) => String(n).padStart(2, "0");
 const hms = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
 const hm = (t: number) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -289,7 +289,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
 
   // ----- panels -----
   const card = (title: string, count: string, body: string) => `<header class="gdHead"><h3>${title}</h3>${count ? `<span class="gdCount">${esc(count)}</span>` : ""}</header>${body}`;
-  const empty = (t: string) => `<div class="gdEmpty">${esc(t)}</div>`;
+  const empty = (t: string, action = "") => `<div class="gdEmpty">${esc(t)}${action ? `<div class="gdEmptyAct">${action}</div>` : ""}</div>`;
 
   function topbar() {
     const live = ctx.live(), exited = [...live.values()].filter((l) => l.status === "exited").length;
@@ -299,19 +299,21 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const nv = nvKey === undefined ? { c: "dim", t: "Not checked", s: "" } : nvKey ? { c: "ok", t: "Key set", s: "not tested" } : { c: "dim", t: "No NVIDIA key", s: "" };
     const ts = tasks(), busy = ts.some((t) => t.status === "Running" || t.status === "Waiting for approval");
     const ring = errs ? "bad" : exited || needing().length ? "wait" : "ok", ph = phase();
-    const sess = ph === "none" ? `<div class="gdVal dim">No session started</div><button data-act="start" class="gdMini">Start session</button>`
-      : `<div class="gdVal"><span data-clock class="${ph === "low" || ph === "handoff" || ph === "over" ? "amber" : ""}">--:--:--</span>${ph === "low" || ph === "handoff" ? '<span class="gdPill wait">Low</span>' : ""}${ph === "over" ? '<span class="gdPill bad">Over</span>' : ""}</div>
+    const sess = ph === "none" ? `<span class="gdSLabel">No session</span><button data-act="start" class="gdMini">Start session</button>`
+      : `<span class="gdVal"><span data-clock class="${ph === "low" || ph === "handoff" || ph === "over" ? "amber" : ""}">--:--:--</span>${ph === "low" || ph === "handoff" ? '<span class="gdPill wait">Low</span>' : ""}${ph === "over" ? '<span class="gdPill bad">Over</span>' : ""}</span>
          <button data-act="reset" class="gdMini" title="Restart the 4-hour session clock">Restart clock</button>`;
-    const cell = (icon: string, label: string, c: string, t: string, s: string) => `<div class="gdStat">${svg(icon, 20)}<div><small>${label}</small><div class="gdVal"><i class="gdDot ${c}"></i>${esc(t)}</div>${s ? `<small class="sub">${esc(s)}</small>` : ""}</div></div>`;
-    return `<div class="gdBrand"><svg class="gdRing ${ring}" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="78 22" stroke-linecap="round"/><circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/><circle cx="20" cy="20" r="3" fill="currentColor"/></svg><b>GIDEON</b></div>
-      ${cell("heart", "System Health", health.c, health.t, health.s)}
-      <div class="gdStat">${svg("clock", 20)}<div><small>Time Remaining</small>${sess}</div></div>
+    const tip = (label: string, t: string, sub: string) => `${label}: ${t}${sub ? ` (${sub})` : ""}`;
+    const cell = (icon: string, label: string, c: string, t: string, s: string) => `<div class="gdStat" tabindex="0" title="${esc(tip(label, t, s))}" aria-label="${esc(tip(label, t, s))}">${svg(icon, 15)}<span class="gdSLabel">${label}</span><i class="gdDot ${c}"></i><b>${esc(t)}</b></div>`;
+    return `<div class="gdBrand"><svg class="gdRing ${ring}" viewBox="0 0 40 40" width="28" height="28" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="78 22" stroke-linecap="round"/><circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/><circle cx="20" cy="20" r="3" fill="currentColor"/></svg><b>GIDEON</b></div>
+      <span class="grow"></span>
+      ${cell("agents", "GIDEON", busy ? "run" : "dim", busy ? "Active" : "Idle", "")}
+      ${cell("heart", "Health", health.c, health.t, health.s)}
       ${cell("models", "Claude", claude.c, claude.t, claude.s)}${cell("models", "NVIDIA", nv.c, nv.t, nv.s)}
-      ${cell("agents", "GIDEON", busy ? "run" : "dim", busy ? "Active" : "Idle", "")}`;
+      <div class="gdStat gdSession" title="Time left in the 4-hour session">${svg("clock", 15)}${sess}</div>`;
   }
   function queue(full: boolean) {
     const ts = tasks();
-    if (!ts.length) return card("Task Queue", "", empty("No tasks yet"));
+    if (!ts.length) return card("Task Queue", "", empty("Nothing is running. Describe a task above and GIDEON will route it to the cheapest model that fits.", '<button class="gdBtn primary" data-act="focus">Start a task</button>'));
     const shown = full ? ts : ts.slice(0, 6);
     return card("Task Queue", `${ts.length} task${ts.length === 1 ? "" : "s"}`, `<div class="gdTable"><div class="gdTr gdTh gdTasks"><span>Task</span><span>Status</span><span>Assigned agent</span><span>Updated</span><span></span></div>
       ${shown.map((t) => `<button class="gdTr gdTasks gdRow" data-go="${esc(t.id)}" title="Open on the board"><span class="gdCell"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></span>${pill(t.status)}<span>${esc(t.agent)}</span><span class="mut">${esc(ago(t.at))}</span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`);
@@ -367,7 +369,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       const m = crew[p.id], st = m?.state ?? "idle", on = st === "running" || st === "waiting", model = m?.model || personaModel(p, ROSTER), tag = m?.cardId ? "button" : "div", attr = m?.cardId ? ` data-inspect="${esc(m.cardId)}" title="Open details"` : "";
       return `<${tag} class="gdAgent${on ? " on" : ""}${p.ghost ? " ghost" : ""}"${attr}>${sprite(p, st, 40)}<div class="gdAgentText"><div class="top"><b>${esc(p.name)}</b><span class="gdPill ${pill[st][0]}">${pill[st][1]}</span></div><small class="gdRole">${esc(p.title)}</small><small class="gdDesc" title="${esc(p.usage)}">${esc(p.usage)}</small><small class="mut">Current task: ${esc(m?.task || "none")}</small><small class="mut">Model: ${esc(model || "none")}</small></div></${tag}>`;
     });
-    return card("Agent Roster", `${PERSONAS.filter((p) => !p.ghost).length} agents + Standby`, `<div class="gdAgents">${rows.join("")}</div>`);
+    const g = crew.gideon?.state ?? "idle";
+    return card("Agent Roster", `${PERSONAS.filter((p) => !p.ghost).length} agents + Standby`, `<div class="gdOrbHead">${orbHtml(orbState(g), 44)}<span><b>GIDEON</b> <small class="mut">${esc(pill[g]?.[1] ?? "Idle")}</small></span></div><div class="gdAgents">${rows.join("")}</div>`);
   }
   function auditPanel(full: boolean) {
     const rows = audit(), shown = rows.slice(0, full ? 150 : 8);
@@ -468,6 +471,19 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       ${chip("Review pass rate", m.reviewPass)}${chip("Tokens", m.tokens === null ? "Unknown" : m.tokens.toLocaleString("en-US"))}
       <span class="gdSpCols">${cols.map((c) => `<i title="${c.title}">${c.title} <b>${c.cards.length}</b></i>`).join("")}</span></button>`;
   }
+  const greeting = () => { const h = new Date().getHours(); return `Good ${h < 5 ? "evening" : h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}. What should we work on?`; };
+  const CHIPS: [string, string, string][] = [["doc", "Plan a feature", "Plan only: "], ["agile", "Review recent changes", "Review the latest changes in this project and list problems by severity."], ["pulse", "Fix a bug", "Find and fix this bug: "], ["knowledge", "Summarise the project", "Summarise this project: structure, state and what is next."]];
+  const chips = () => CHIPS.map(([i, l, t]) => `<button class="gdChipB" data-act="chip" data-t="${esc(t)}">${svg(i, 14)}${esc(l)}</button>`).join("");
+  function homeCards() {
+    const ts = tasks(), run = ts.filter((t) => t.status === "Running"), need = needing(), busy = run[0] ?? ts.find((t) => t.status === "Waiting for approval"), done = ts.filter((t) => t.status === "Completed").slice(0, 3), inp = snapshot(), m = metrics(inp, deriveBoard(inp));
+    const hc = (cls: string, icon: string, title: string, body: string) => `<section class="gdHC ${cls}"><h4>${svg(icon, 15)}${title}</h4>${body}</section>`;
+    const row = (t: Task) => `<button class="gdHRow" data-go="${esc(t.id)}"><i class="gdDot ${t.status === "Running" ? "run" : t.status === "Waiting for approval" ? "wait" : "ok"}"></i><span>${esc(t.title)}</span><small>${esc(ago(t.at))}</small></button>`;
+    return hc("g", "agents", "GIDEON", busy ? `<p class="gdBig">${busy.status === "Running" ? "Working" : "Waiting for you"}</p><p class="mut">${esc(busy.title)}</p><button class="gdBtn" data-go="${esc(busy.id)}">Open</button>` : `<p class="gdBig">Idle</p><p class="mut">Ready for the next task.</p><button class="gdBtn primary" data-act="focus">New task</button>`)
+      + hc(need.length ? "n" : "", "alert", "Needs you", need.length ? `<p class="gdBig">${need.length}</p><p class="mut">${esc(need[0].who)}</p><button class="gdBtn primary" data-go="${esc(need[0].id)}">Review</button>` : `<p class="gdBig">All clear</p><p class="mut">Nothing is waiting on a decision.</p>`)
+      + hc("", "pulse", `Running now · ${run.length}`, run.length ? run.slice(0, 4).map(row).join("") : `<p class="mut">No agents running.</p>`)
+      + hc("", "check", "Recent work", done.length ? done.map(row).join("") : `<p class="mut">Finished work shows here.</p>`)
+      + hc("", "models", "Tokens this session", `<p class="gdBig">${m.tokens === null ? "Unknown" : m.tokens.toLocaleString("en-US")}</p><p class="mut">Reported by agents.</p>`);
+  }
   const filtered = () => agileCols().flatMap((c) => c.cards);
   function agileBar() {
     const all = filtered(), projs = [...new Set(all.map((c) => c.project).filter(Boolean))], ags = [...new Set(all.map((c) => c.exec?.agent ?? c.agent).filter(Boolean))];
@@ -531,7 +547,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const col = agileCols().find((x) => x.id === id)!, cs = col.cards.filter(passes);
     return head ? `<h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdEmpty">${id === "done" ? "Nothing finished yet" : "Nothing here"}</div>`;
   };
-  const panel = (name: string) => name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "insp" ? inspector() : panel2(name);
+  const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "insp" ? inspector() : panel2(name);
   const panel2 = (name: string) => (({ projNav, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: chatLog, queue: () => queue(false), queueFull: () => queue(true), models, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
   // ----- projects: the list in the left nav, and each project's own tabbed page -----
@@ -565,7 +581,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   function pQueue() {
     const ids = new Set(projBoards().flatMap((b) => b.nodes.map((n) => n.id))), ts = tasks().filter((t) => ids.has(t.id));
-    return ts.length ? card("Recent work", `${ts.length}`, `<div class="gdTable">${ts.slice(0, 8).map((t) => `<button class="gdTr gdTasks gdRow" data-go="${esc(t.id)}"><span class="gdCell"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></span>${pill(t.status)}<span>${esc(t.agent)}</span><span class="mut">${esc(ago(t.at))}</span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`) : card("Recent work", "", empty("Nothing has run in this project yet."));
+    return ts.length ? card("Recent work", `${ts.length}`, `<div class="gdTable">${ts.slice(0, 8).map((t) => `<button class="gdTr gdTasks gdRow" data-go="${esc(t.id)}"><span class="gdCell"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small></span>${pill(t.status)}<span>${esc(t.agent)}</span><span class="mut">${esc(ago(t.at))}</span><span class="mut">${svg("chev", 14)}</span></button>`).join("")}</div>`) : card("Recent work", "", empty("Nothing has run in this project yet. Ask GIDEON for something in the Chat tab.", '<button class="gdBtn primary" data-ptab="chat">Open chat</button>'));
   }
   function pThreads() {
     const live = ctx.live(), rows = projBoards().flatMap((b) => b.nodes.filter((n) => n.kind === "console" || n.kind === "mission" || n.kind === "pipeline").map((n) => {
@@ -635,7 +651,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const P = (name: string, cls = "") => `<section class="gdCard ${cls}" data-panel="${name}"></section>`;
   function layout() {
     if (page === "project") return projectLayout();
-    if (page === "overview") return `${chatBox("What should we work on?", false)}
+    if (page === "overview") return `${chatBox(greeting(), false)}
+      <div class="gdChips" data-panel="chips"></div>
+      <div class="gdHome" data-panel="homeCards"></div>
       <div data-panel="sprint"></div>
       <div class="gdGrid"><div class="gdMain">${P("queue")}<div class="gdTwo">${P("models")}${P("workflows")}</div></div>
         <div class="gdSide"><div class="gdApproval" data-panel="approval"></div>${P("roster")}${P("audit")}</div></div>`;
@@ -718,7 +736,12 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       if (e.dataset.panel === "banner") { e.hidden = !html; e.classList.toggle("hand", phase() === "handoff"); }
     });
     pushCrew();
+    badges();
     tick();
+  }
+  function badges() {
+    const ts = tasks(), n: Record<string, number> = { overview: needing().length, tasks: ts.filter((t) => t.status === "Running").length, agile: ts.filter((t) => t.status === "Waiting for approval").length };
+    root.querySelectorAll<HTMLElement>("[data-badge]").forEach((e) => { const v = n[e.dataset.badge!] ?? 0, t = v ? String(v) : ""; e.hidden = !v; e.classList.toggle("wait", e.dataset.badge !== "tasks"); if (e.textContent !== t) e.textContent = t; });
   }
   function tick() {
     if (root.hidden) return;
@@ -884,6 +907,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "run": return void run(false);
       case "plan": return void run(true);
       case "mic": return ctx.toggleVoice();
+      case "focus": return void root.querySelector<HTMLTextAreaElement>("#gdText")?.focus();
+      case "chip": { const ta = root.querySelector<HTMLTextAreaElement>("#gdText"); if (ta) { ta.value = act.dataset.t ?? ""; draft = ta.value; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } return; }
       case "at": { const ta = root.querySelector<HTMLTextAreaElement>("#gdText"); if (ta) { ta.value = ta.value.startsWith("@") ? ta.value : "@" + ta.value; draft = ta.value; ta.focus(); ta.setSelectionRange(1, 1); } return; }
       case "start": ui().sessionStart = Date.now(); ctx.save(); return refresh();
       case "reset": return void (async () => {

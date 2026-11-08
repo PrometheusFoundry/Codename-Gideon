@@ -95,3 +95,18 @@ export function sprite(p: Persona, state: SpriteState, size = 40): string {
   cache.set(key, out);
   return out;
 }
+
+// ---------- GIDEON's state orb (reusable). Pure CSS: styles live under "Agents and knowledge (wave 2)" in styles.css. ----------
+export type OrbState = "idle" | "thinking" | "working" | "needs" | "error" | "done";
+const ORB_TXT: Record<OrbState, string> = { idle: "Idle", thinking: "Thinking", working: "Working", needs: "Needs you", error: "Error", done: "Done" };
+/** Maps a hive CellState onto an orb state (queued reads as thinking). */
+export const orbState = (s: string): OrbState => (({ running: "working", queued: "thinking", waiting: "needs", failed: "error", done: "done" }) as Record<string, OrbState>)[s] ?? "idle";
+/** One animated orb as an HTML string. `size` is CSS pixels. Motion is switched off by prefers-reduced-motion (the colour still shows the state). */
+export const orbHtml = (state: OrbState = "idle", size = 56) =>
+  `<span class="gdOrb o-${state}" style="--s:${size}px" role="img" aria-label="GIDEON: ${ORB_TXT[state]}"><i class="oR"></i><i class="oR b"></i><i class="oC"></i></span>`;
+/** Mounts an orb into `host`; call set() to change state without restarting the animation of the others. */
+export function mountOrb(host: HTMLElement, state: OrbState = "idle", size = 56) {
+  host.innerHTML = orbHtml(state, size);
+  const o = host.firstElementChild as HTMLElement;
+  return { set(s: OrbState) { o.className = `gdOrb o-${s}`; o.setAttribute("aria-label", `GIDEON: ${ORB_TXT[s]}`); } };
+}

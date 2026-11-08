@@ -133,3 +133,14 @@ export function toMarkdown(items: Item[], title: string): string {
 
 /** Claude Code's folder name for a project folder (and ours for its attachments). */
 export const slugOf = (cwd: string) => cwd.replace(/[^A-Za-z0-9]/g, "-");
+
+/** A unified-diff-looking text for an Edit, MultiEdit or Write call, so the transcript shows what changed instead of raw JSON. "" for other tools. */
+export function editDiff(name: string, input: string): string {
+  let j: any;
+  try { j = JSON.parse(input); } catch { return ""; }
+  const side = (t: unknown, p: string) => String(t ?? "").split("\n").map((l) => p + l).join("\n");
+  if (name === "Edit" && j.old_string != null) return `${side(j.old_string, "-")}\n${side(j.new_string, "+")}`;
+  if (name === "MultiEdit" && Array.isArray(j.edits)) return j.edits.map((e: any) => `@@\n${side(e.old_string, "-")}\n${side(e.new_string, "+")}`).join("\n");
+  if (name === "Write" && typeof j.content === "string") return side(j.content, "+");
+  return "";
+}

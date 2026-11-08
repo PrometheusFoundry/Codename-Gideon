@@ -1,33 +1,68 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openInBrowser } from "./nodes";
+import { esc } from "./types";
+import { ic, paint } from "./icons";
 
 interface CmdOut { code: number; stdout: string; stderr: string }
 const h = (html: string) => Object.assign(document.createElement("div"), { className: "panel", innerHTML: html });
 const q = <T extends HTMLElement>(root: HTMLElement, s: string) => root.querySelector(s) as T;
+const st = (k: string) => (k === "??" ? "U" : k[0]);
+const diffHtml = (text: string) => text.split("\n").map((l) => `<div class="${/^\+(?!\+\+)/.test(l) ? "add" : /^-(?!--)/.test(l) ? "del" : /^@@/.test(l) ? "hunk" : ""}">${esc(l) || " "}</div>`).join("");
 
-/** Branch, status, log, and commit/pull/push through the user's own git. */
+/** Branch, ahead/behind, PR, changed files with per-file diffs, and commit/pull/push through the user's own git. */
 export function mountGit(body: HTMLElement, cwd: string) {
-  const p = h(`<div class="row"><b class="branch">…</b><span class="sync"></span><a class="pr" hidden></a><span class="grow"></span>
-    <button data-a="refresh" title="Refresh">↻</button><button data-a="pull">Pull</button><button data-a="push">Push</button></div>
-    <pre class="status"></pre>
-    <div class="row"><input class="msg grow" placeholder="Commit message"><button data-a="commit">Commit all</button></div>
-    <pre class="log"></pre><pre class="err"></pre>`);
+  const p = h(`<div class="gtHead"><span class="gtBranch">${ic("git-branch")}<b class="branch">…</b></span><span class="sync gtSync"></span><a class="pr gtPr" hidden></a><span class="grow"></span>
+    <button data-a="refresh" title="Refresh" aria-label="Refresh">↻</button><button data-a="pull" title="Pull (fast-forward only)">Pull</button><button data-a="push" title="Push the current branch">Push</button></div>
+    <div class="gtMsgErr err" hidden role="alert"></div>
+    <section class="gtCard"><div class="gtCardHead"><b>Changes</b><small class="mut gtCount"></small></div><div class="gtFiles"></div>
+      <div class="gtCommit"><textarea class="msg" rows="2" placeholder="Commit message" aria-label="Commit message" spellcheck="false"></textarea>
+        <div class="gtBtns"><button data-a="commit" disabled>Commit all</button><button class="primary" data-a="commitpush" disabled>Commit &amp; push</button></div></div></section>
+    <section class="gtCard"><div class="gtCardHead"><b>Recent commits</b></div><div class="gtLog"></div></section>`);
   body.append(p);
+  paint(p);
   const git = (...args: string[]) => invoke<CmdOut>("run_cmd", { cwd, program: "git", args });
-  const err = q<HTMLElement>(p, ".err");
+  const err = q<HTMLElement>(p, ".gtMsgErr"), msg = q<HTMLTextAreaElement>(p, ".msg");
+  const say = (t: string) => { err.textContent = t; err.hidden = !t; };
+  const open = new Set<string>(), diffs = new Map<string, string>();
+  let files: [string, string][] = [], sig = "", repo = true, busy = false;
+
+  const setBusy = (b: boolean) => { busy = b; renderBtns(); };
+  const renderBtns = () => {
+    const none = !files.length || !repo || busy;
+    q<HTMLButtonElement>(p, "[data-a=commit]").disabled = none; q<HTMLButtonElement>(p, "[data-a=commitpush]").disabled = none;
+    p.querySelectorAll<HTMLButtonElement>("[data-a=pull],[data-a=push]").forEach((b) => (b.disabled = !repo || busy));
+  };
+  const renderFiles = () => {
+    q(p, ".gtCount").textContent = files.length ? `${files.length} file${files.length > 1 ? "s" : ""}` : "";
+    q(p, ".gtFiles").innerHTML = !repo ? '<div class="gtEmpty mut">Not a git repository.</div>'
+      : files.map(([k, f]) => `<div class="gtFile${open.has(f) ? " open" : ""}"><button class="gtRow" data-file="${esc(f)}" aria-expanded="${open.has(f)}"><span class="cdSt st-${esc(st(k))}">${esc(st(k))}</span><span class="mono">${esc(f)}</span><i class="cdChev">›</i></button>${open.has(f) ? `<pre class="cdDText">${diffHtml(diffs.get(f) ?? "Loading…")}</pre>` : ""}</div>`).join("")
+        || '<div class="gtEmpty"><b>Working tree clean</b><small class="mut">Nothing to commit.</small></div>';
+    renderBtns();
+  };
+  async function loadDiff(f: string) {
+    const k = files.find(([, x]) => x === f)?.[0];
+    const r = k === "??" ? null : await git("diff", "HEAD", "--", f).catch(() => null);
+    diffs.set(f, k === "??" ? "New file, not tracked by git yet." : r?.stdout || (r?.stderr.trim() ?? "") || "No differences.");
+    renderFiles();
+  }
 
   async function refresh() {
-    const st = await git("status", "-sb").catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
-    if (st.code) {
-      q(p, ".branch").textContent = "Not a git repository";
-      err.textContent = st.stderr.trim();
-      return;
+    const st = await git("status", "--porcelain=v1", "-b", "-uall").catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
+    repo = !st.code;
+    if (!repo) {
+      q(p, ".branch").textContent = "No repository"; q(p, ".sync").textContent = ""; files = [];
+      say(st.stderr.trim()); renderFiles(); return;
     }
-    const [head, ...files] = st.stdout.trimEnd().split("\n");
-    q(p, ".branch").textContent = head.replace(/^## /, "").split("...")[0];
-    q(p, ".sync").textContent = head.match(/\[(.+)\]/)?.[1] ?? "";
-    q(p, ".status").textContent = files.join("\n") || "Working tree clean";
-    q(p, ".log").textContent = (await git("log", "--oneline", "-8")).stdout;
+    const [head, ...rows] = st.stdout.trimEnd().split("\n");
+    q(p, ".branch").textContent = head.replace(/^## /, "").replace(/^No commits yet on /, "").split("...")[0];
+    const ab = head.match(/\[(.+)\]/)?.[1] ?? "", ahead = ab.match(/ahead (\d+)/)?.[1], behind = ab.match(/behind (\d+)/)?.[1], gone = /gone/.test(ab);
+    q(p, ".sync").innerHTML = `${ahead ? `<span class="gdChip" title="Commits not pushed yet">↑ ${ahead}</span>` : ""}${behind ? `<span class="gdChip pr" title="Commits to pull">↓ ${behind}</span>` : ""}${gone ? '<span class="gdChip" title="Upstream branch is gone">no upstream</span>' : ""}`;
+    files = rows.filter(Boolean).map((l) => [l.slice(0, 2).trim(), l.slice(3).replace(/^.* -> /, "").replace(/^"|"$/g, "")]);
+    const next = JSON.stringify(files);
+    // Rebuilding the list every 5 s would collapse the diff you are reading: only repaint when the status changed.
+    if (next !== sig) { sig = next; diffs.clear(); renderFiles(); for (const f of [...open]) files.some(([, x]) => x === f) ? void loadDiff(f) : open.delete(f); }
+    const lg = await git("log", "--format=%h%x09%s%x09%cr", "-8").catch(() => null);
+    q(p, ".gtLog").innerHTML = lg && !lg.code && lg.stdout.trim() ? lg.stdout.trim().split("\n").map((l) => { const [hs, sub, when] = l.split("\t"); return `<div class="gtCommitRow"><code>${esc(hs)}</code><span>${esc(sub ?? "")}</span><small class="mut">${esc(when ?? "")}</small></div>`; }).join("") : '<div class="gtEmpty mut">No commits yet.</div>';
   }
   /** The branch's pull request through the user's gh. Network: on open and Refresh only, not every 5 s. */
   async function pr() {
@@ -37,35 +72,42 @@ export function mountGit(body: HTMLElement, cwd: string) {
     try { j = r && !r.code ? JSON.parse(r.stdout) : null; } catch { j = null; }
     a.hidden = !j;
     if (!j) return;
-    const checks: any[] = j.statusCheckRollup ?? [], ok = checks.filter((c) => /^(SUCCESS|NEUTRAL|SKIPPED)$/.test(c.conclusion ?? c.state ?? "")).length;
-    a.textContent = `PR #${j.number} · ${j.isDraft ? "draft" : String(j.state).toLowerCase()}${checks.length ? ` · checks ${ok}/${checks.length}` : ""}`;
-    a.title = j.title; a.href = j.url;
+    const checks: any[] = j.statusCheckRollup ?? [], c = (x: any) => String(x.conclusion || x.state || x.status || "").toUpperCase();
+    const ok = checks.filter((x) => /^(SUCCESS|NEUTRAL|SKIPPED)$/.test(c(x))).length, bad = checks.filter((x) => /^(FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED)$/.test(c(x))).length;
+    const state = j.isDraft ? "draft" : String(j.state).toLowerCase(), tone = bad ? "bad" : checks.length && ok < checks.length ? "wait" : checks.length ? "ok" : "";
+    a.className = `pr gtPr ${state} ${tone}`;
+    a.innerHTML = `<i class="gtDot"></i>PR #${j.number} · ${esc(state)}${checks.length ? ` · checks ${ok}/${checks.length}` : ""}`;
+    a.title = `${j.title}${checks.length ? ` (${bad ? `${bad} failing` : ok < checks.length ? "checks running" : "checks passed"})` : ""}`; a.href = j.url;
   }
   async function act(args: string[][]) {
-    err.textContent = "Working…";
+    say("Working…"); setBusy(true);
     for (const a of args) {
-      const r = await git(...a);
-      if (r.code) { err.textContent = (r.stderr || r.stdout).trim(); return refresh(); }
+      const r = await git(...a).catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
+      if (r.code) { say((r.stderr || r.stdout).trim()); setBusy(false); await refresh(); return false; }
     }
-    err.textContent = "";
-    refresh();
+    say(""); setBusy(false); await refresh();
+    return true;
   }
-  p.onclick = (e) => {
-    const a = (e.target as HTMLElement).dataset.a;
-    const msg = q<HTMLInputElement>(p, ".msg");
-    const link = (e.target as HTMLElement).closest<HTMLAnchorElement>("a.pr");
-    if (link) { e.preventDefault(); void openInBrowser(link.href).catch((x) => (err.textContent = String(x))); return; }
-    if (a === "refresh") { refresh(); pr(); }
-    if (a === "pull") act([["pull", "--ff-only"]]);
-    if (a === "push") act([["push", "-u", "origin", "HEAD"]]).then(pr);
-    if (a === "commit") {
-      if (!msg.value.trim()) return msg.focus();
-      act([["add", "-A"], ["commit", "-m", msg.value.trim()]]).then(() => (msg.value = ""));
-    }
+  const commit = async (push: boolean) => {
+    if (!msg.value.trim()) return msg.focus();
+    if (await act([["add", "-A"], ["commit", "-m", msg.value.trim()], ...(push ? [["push", "-u", "origin", "HEAD"]] : [])])) { msg.value = ""; if (push) void pr(); }
   };
-  refresh();
-  pr();
-  const t = setInterval(() => (p.isConnected ? p.offsetParent && refresh() : clearInterval(t)), 5000);
+  p.onclick = (e) => {
+    const t = e.target as HTMLElement, a = t.closest<HTMLElement>("[data-a]")?.dataset.a;
+    const link = t.closest<HTMLAnchorElement>("a.pr");
+    if (link) { e.preventDefault(); void openInBrowser(link.href).catch((x) => say(String(x))); return; }
+    const f = t.closest<HTMLElement>("[data-file]")?.dataset.file;
+    if (f) { if (open.has(f)) { open.delete(f); renderFiles(); } else { open.add(f); renderFiles(); void loadDiff(f); } return; }
+    if (a === "refresh") { void refresh(); void pr(); }
+    if (a === "pull") void act([["pull", "--ff-only"]]);
+    if (a === "push") void act([["push", "-u", "origin", "HEAD"]]).then(pr);
+    if (a === "commit") void commit(false);
+    if (a === "commitpush") void commit(true);
+  };
+  msg.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void commit(false); } };
+  void refresh();
+  void pr();
+  const t = setInterval(() => (p.isConnected ? p.offsetParent && !busy && refresh() : clearInterval(t)), 5000);
 }
 
 interface Row { day: string; project: string; input: number; output: number; cache_read: number; cache_write: number }

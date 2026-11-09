@@ -39,7 +39,7 @@ export const budgetLevel = (used: number, limit: number): BudgetLevel =>
 
 const k = (n: number) => n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n));
 export const budgetMessage = (used: number, limit: number, label = "today") =>
-  limit > 0 ? `Tokens ${label}: ${k(used)} of ${k(limit)} (${Math.floor((used / limit) * 100)}%)` : `Tokens ${label}: ${k(used)} (no limit)`;
+  limit > 0 ? `Tokens ${label}: ${k(used)} of ${k(limit)} (${Math.round((used / limit) * 100)}%)` : `Tokens ${label}: ${k(used)} (no limit)`;
 
 /** Local midnight at or before nowMs. */
 export const startOfLocalDay = (nowMs: number) => { const d = new Date(nowMs); d.setHours(0, 0, 0, 0); return d.getTime(); };

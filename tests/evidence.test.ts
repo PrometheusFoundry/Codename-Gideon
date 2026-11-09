@@ -60,3 +60,10 @@ test("gatherEvidence: node summary counts are not verdicts; bold reviewer labels
   assert.equal(gatherEvidence({ subs: [sub("tester", "pass\nℹ pass 160\nℹ fail 0")] }).tests, "pass");
   assert.equal(gatherEvidence({ subs: [sub("reviewer", "**SPEC:** pass\n**QUALITY:** pass")] }).review, "pass");
 });
+
+test("gatherEvidence: a coder that only wrote a text file is not a code change", () => {
+  const e = gatherEvidence({ subs: [sub("coder", "C:\p\check.txt"), sub("tester", "pass: cat check.txt")] });
+  assert.equal(e.codeChanged, false);
+  assert.equal(completionVerdict(e), "verified");
+  assert.equal(gatherEvidence({ subs: [sub("coder", "Files changed: src/a.ts"), sub("tester", "pass")] }).codeChanged, true);
+});

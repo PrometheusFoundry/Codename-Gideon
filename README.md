@@ -22,7 +22,7 @@
 [![Obsidian](https://img.shields.io/badge/Obsidian-vault-7C3AED?style=for-the-badge&logo=obsidian&logoColor=white)](#-knowledge-obsidian-graphify-and-a-neural-net-you-can-poke)
 [![Langflow](https://img.shields.io/badge/Langflow-per%20project-FF4F8B?style=for-the-badge)](#-langflow-per-project)
 
-**Jump to:** [🧭 At a glance](#-at-a-glance) · [🎬 How a task flows](#-how-a-task-flows) · [👥 The crew](#-the-crew-17-agents-and-one-ghost) · [🐝 Hive](#-the-hive-and-the-command-matrix) · [📋 Agile](#-the-agile-board) · [📊 Usage](#-usage-page-and-budget-limits) · [🧠 Routing](#-model-routing-the-cheapest-brain-that-fits) · [🎙️ Voice](#%EF%B8%8F-voice-talk-to-it-it-talks-back) · [🔧 Build](#-install-and-build)
+**Jump to:** [🧭 At a glance](#-at-a-glance) · [🎬 How a task flows](#-how-a-task-flows) · [🗺️ Schematics](#%EF%B8%8F-how-it-works-the-schematics) · [👥 The crew](#-the-crew-17-agents-and-one-ghost) · [🐝 Hive](#-the-hive-and-the-command-matrix) · [📋 Agile](#-the-agile-board) · [📊 Usage](#-usage-page-and-budget-limits) · [🧠 Routing](#-model-routing-the-cheapest-brain-that-fits) · [🎙️ Voice](#%EF%B8%8F-voice-talk-to-it-it-talks-back) · [🔧 Build](#-install-and-build)
 
 </div>
 
@@ -71,6 +71,323 @@ flowchart LR
 5. **⏱️ Stop on time.** Sessions have a hard 4-hour wall clock. Before the end, GIDEON writes a handoff so the next session picks up where this one stopped instead of starting over.
 
 There's also an always-on **Mission** node per project: it boots with the project, takes tasks from its node (Ctrl+Enter) or its console, and rings you when it's done. And a **Compare** mode runs the same task for several contenders in their own worktrees so you can keep the best diff. Agent cage match, but productive.
+
+---
+
+## 🗺️ How it works: the schematics
+
+Ten diagrams, from "what's in the box" down to "what happens when the reviewer says no for the second time". Every one of the 17 agents shows up, and so do all the loops. Diagrams are drawn from the code ([`src/mission.ts`](src/mission.ts), [`src/pipeline.ts`](src/pipeline.ts), [`src/router.ts`](src/router.ts), [`src/budget.ts`](src/budget.ts), [`src/sessionclock.ts`](src/sessionclock.ts), [`src-tauri/src/freeproxy.rs`](src-tauri/src/freeproxy.rs)), not from wishful thinking.
+
+### 1️⃣ What's in the box (system architecture)
+
+```mermaid
+flowchart TB
+    subgraph UI["🖼️ Gideon window: vanilla TS + Vite"]
+        Board["Board canvas<br/>consoles, notes, kanban, ink"]
+        Pages["GIDEON pages<br/>Hive · Matrix · Agile · Tasks<br/>Models · Usage · Knowledge · Activity"]
+        Mission["Mission node<br/>GIDEON on Opus"]
+        Voice["Voice<br/>Whisper in · Kokoro out"]
+        Router["Model router<br/>light · general · strong · brain"]
+    end
+
+    subgraph Core["🦀 Rust core: Tauri 2"]
+        PTY["PTY manager<br/>portable-pty / ConPTY"]
+        Hooks["Local hook + API server<br/>token protected"]
+        Proxy["Free / hybrid proxy<br/>freeproxy.rs"]
+        Scan["Usage scanner<br/>Claude transcripts"]
+        Files["Scoped file commands"]
+    end
+
+    subgraph CLIs["🧱 Real terminals"]
+        CC["Claude Code consoles<br/>GIDEON + workers"]
+        Other["Codex · Gemini · Aider<br/>shell · SSH · ..."]
+    end
+
+    subgraph Models["🧠 Model providers"]
+        Claude["Claude<br/>Opus · Sonnet · Haiku"]
+        NV["NVIDIA Build<br/>free text-only"]
+        Ollama["Ollama<br/>local Qwen"]
+        Agy["Antigravity CLI"]
+    end
+
+    subgraph Store["💾 Memory on disk"]
+        Ledger["Work ledger<br/>~/.paddock/gideon-work.json"]
+        LLMlog["llm-usage.jsonl"]
+        Outcomes["gideon-outcomes.jsonl<br/>patterns.md"]
+        Vault["Obsidian vault<br/>Gideon/"]
+        LF["Langflow :7861<br/>one project per project"]
+        Graph["Graphify graph"]
+    end
+
+    Board --> PTY --> CC & Other
+    CC -->|"hooks: busy / idle / needs-you"| Hooks --> Board
+    CC -->|"gideon worker / check / reply"| Hooks
+    CC -->|"API calls"| Proxy
+    Proxy -->|"Sonnet / Opus / file-editing Haiku"| Claude
+    Proxy -->|"read-only Haiku (hybrid)<br/>everything (free mode)"| NV & Ollama
+    Router --> Claude & NV & Ollama & Agy
+    Router --> LLMlog
+    Scan --> Pages
+    Mission --> CC
+    Mission --> Ledger --> Pages
+    Mission --> Outcomes & Vault
+    Voice --> Mission
+    Pages --> LF & Graph
+    Files --> Vault
+```
+
+### 2️⃣ The whole crew and who talks to whom
+
+GIDEON is the only orchestrator. Everybody reports to GIDEON, nobody reports straight to you, and nobody signs off their own work.
+
+```mermaid
+flowchart TB
+    You(["🧑 You<br/>the only one who merges,<br/>pushes or approves skills"])
+    G{{"🛰️ GIDEON<br/>Chief Orchestrator · Opus 5.5"}}
+    You <-->|"tasks · approvals · reports"| G
+
+    subgraph Intake["📥 Intake and planning"]
+        TR["✂️ TRANSCRIBER<br/>requirements, subtasks"]
+        SAFO["📋 SAFO<br/>task ids, ledger, lifecycle"]
+        DIS["🔀 DISPATCH<br/>agent + model per task"]
+        AT["🏛️ ATLAS<br/>design, risks"]
+        OR["🔮 ORACLE<br/>facts, sources, past patterns"]
+    end
+
+    subgraph Build["🏗️ Build"]
+        FO["🔨 FORGE<br/>implements in a worktree"]
+        IN["🔌 INTEGRATOR<br/>interfaces, schemas, APIs"]
+        VE["⚡ VECTOR<br/>measures, then optimises"]
+    end
+
+    subgraph Check["🔎 Check"]
+        SE["🛡️ SENTINEL<br/>tests, gates, spec review"]
+        CR["🗡️ CRITIC<br/>adversarial review"]
+        AE["🔐 AEGIS<br/>security review"]
+        SH["🔍 SHERLOCK<br/>repro + root cause"]
+    end
+
+    subgraph Ship["🚀 Ship, remember, recover"]
+        RE["📦 RELEASE<br/>build, install, git hygiene"]
+        SC["📜 SCRIBE<br/>vault notes, handoffs"]
+        EV["🧬 EVOLVE<br/>learns from outcomes"]
+        PH["🔥 PHOENIX<br/>restore, rollback"]
+    end
+
+    ST["👻 STANDBY<br/>agents nobody could place"]
+
+    G --> TR --> SAFO --> DIS
+    G --> AT & OR
+    DIS --> FO & IN & VE
+    FO --> SE
+    SE -->|fail| SH -->|root cause| FO
+    SE -->|pass| CR & AE
+    CR & AE -->|"blocking findings"| FO
+    CR & AE -->|clean| G
+    G --> RE & SC
+    RE -->|"bad install"| PH
+    SC --> EV -->|"proposed prompt / skill changes"| G
+    G -.-> ST
+```
+
+### 3️⃣ One task, start to finish (lifecycle)
+
+These are the real states from [`src/taskstate.ts`](src/taskstate.ts) that the Agile board shows.
+
+```mermaid
+stateDiagram-v2
+    [*] --> received
+    received --> triaged: SAFO registers it
+    triaged --> backlog: not now
+    backlog --> triaged
+    triaged --> planning: GIDEON + ATLAS + ORACLE
+    planning --> awaiting_approval: plan needs your OK
+    awaiting_approval --> delegating: approved
+    planning --> delegating: small task
+    delegating --> building: DISPATCH picks model, FORGE starts
+    building --> reviewing: @@DONE
+    building --> blocked: @@BLOCKED
+    blocked --> needs_you
+    reviewing --> fixing: findings
+    fixing --> reviewing: next round
+    reviewing --> needs_you: still failing after 2 rounds
+    needs_you --> fixing: you send it back
+    reviewing --> completed: SENTINEL pass + CRITIC/AEGIS clean
+    completed --> merged: you click Merge
+    completed --> discarded: you click Discard
+    building --> failed
+    failed --> delegating: reassign / escalate model
+    building --> paused: budget or 4 h clock
+    paused --> delegating: next session / new day
+    merged --> [*]
+    discarded --> [*]
+```
+
+### 4️⃣ The Mission loop (GIDEON supervising a worker)
+
+The main loop. Note the two escape hatches: escalate the model, then ask you.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as 🧑 You
+    participant G as 🛰️ GIDEON (Opus)
+    participant O as 🔮 ORACLE (Explore, Haiku)
+    participant D as 🔀 DISPATCH
+    participant F as 🔨 FORGE (coder)
+    participant S as 🛡️ SENTINEL (tester / reviewer)
+    participant C as 🗡️ CRITIC / 🔐 AEGIS
+    participant SC as 📜 SCRIBE (quick-edit)
+
+    U->>G: task
+    G->>O: read .paddock/patterns.md, find past matches
+    O-->>G: what worked, what to avoid (hints only)
+    G->>D: classify the task
+    D-->>G: agent + cheapest model that fits, with the reason
+    loop until verified (max 3 tries per problem per model)
+        G->>F: brief: files, acceptance criteria, gate command
+        F-->>G: @@DONE + files changed + gate exit code
+        G->>S: run the gate, review diff vs brief
+        alt gate or SPEC fails
+            S-->>G: failures with command + exit code
+            G->>F: next round with the findings
+        else passes
+            S-->>G: SPEC pass · QUALITY pass
+            G->>C: adversarial + security review (different model family)
+            C-->>G: findings or clean
+        end
+        opt two failed rounds on the same kind of finding
+            G->>D: change the model (Haiku → Sonnet → Opus) or ask the user
+        end
+    end
+    G->>SC: append a 3-line pattern entry, write the vault note
+    G-->>U: VERIFIED report (or PARTIALLY VERIFIED, with what isn't)
+```
+
+### 5️⃣ The review pipeline loop
+
+The Team run's review pipeline: one builder, **four reviewers in parallel**, an approver, and at most two rounds before a human gets the final say.
+
+```mermaid
+flowchart LR
+    Req(["📝 Request"]) --> Spec["✂️ Spec writer<br/>TRANSCRIBER"]
+    Spec --> Build["🔨 Builder<br/>FORGE in its own worktree"]
+    Build -->|"@@DONE"| R1 & R2 & R3 & R4
+    subgraph Reviews["4 parallel reviews"]
+        R1["🔐 Security<br/>AEGIS / CRITIC"]
+        R2["🧭 UX review<br/>ATLAS"]
+        R3["🎨 UI design review<br/>ATLAS"]
+        R4["🧾 Code review<br/>SENTINEL"]
+    end
+    R1 & R2 & R3 & R4 --> Gate{"Any review<br/>asks for changes?"}
+    Gate -->|"yes, round < 2"| Fix["Send issues back"] --> Build
+    Gate -->|"yes, round = 2"| Human(["🙋 Needs you"])
+    Human -->|"Send back to builder"| Build
+    Gate -->|no| App{"🗳️ Approver<br/>+ merge gate"}
+    App -->|"low confidence or<br/>gate exit ≠ 0"| Human
+    App -->|approved| Merge(["✅ Merge"])
+```
+
+The merge gate ([`src/approval.ts`](src/approval.ts)) refuses an approver whose confidence is below 0.7, any failing review, or a non-zero build/test exit code.
+
+### 6️⃣ Model routing, fallbacks and the budget gate
+
+```mermaid
+flowchart TB
+    Call(["A model call"]) --> Budget{"💰 Daily Claude budget"}
+    Budget -->|"≥ 100%"| Refuse["⛔ New task refused"]
+    Budget -->|"≥ 80%"| Warn["⚠️ Warn, then continue"] --> Mode
+    Budget -->|"< 80%"| Mode{"Free models only,<br/>or Claude capped / down?"}
+
+    Mode -->|yes| Free["🆓 Free mode proxy"]
+    Free --> Q["⚫ local:qwen3.5:0.8b"]
+    Q -->|"fails"| NVT["🟢 nv: model for the tier"]
+
+    Mode -->|no| Kind{"Who is calling?"}
+    Kind -->|"claude sub-agent on Haiku,<br/>read-only"| Hyb{"Hybrid on?"}
+    Hyb -->|yes| NVL["🟢 NVIDIA light"]
+    Hyb -->|no| CL
+    Kind -->|"Sonnet / Opus /<br/>file-editing Haiku"| CL["🟠 Claude"]
+    Kind -->|"router tier:<br/>light · general · strong · brain"| Tier["Tier's model from Settings"]
+
+    Tier --> P{"Provider"}
+    P -->|"nv:"| NV2["🟢 NVIDIA Build"]
+    P -->|"local:"| OL["⚫ Ollama"]
+    P -->|"agy:"| AG["🔵 Antigravity<br/>sandboxed, empty folder"]
+    P -->|"claude"| CP["🟠 claude -p on your plan"]
+
+    NV2 & OL & AG -->|"transient / rate-limit error"| FB{"Fallback is free?"}
+    FB -->|"yes, once"| Q
+    FB -->|"no (paid)"| Err["❌ Refused: never a paid fallback"]
+    NV2 & OL -->|"auth / bad-model error"| Cfg["❌ Surface it: config errors never fall back"]
+
+    CL & CP & NV2 & OL & AG & NVL & Q --> Log[("llm-usage.jsonl<br/>→ Usage page + budget")]
+    Log -.->|"tallied"| Budget
+```
+
+### 7️⃣ The 4-hour clock
+
+Claude sessions have a hard wall-clock limit, so GIDEON plans for it instead of getting cut off mid-sentence.
+
+```mermaid
+flowchart LR
+    S0(["⏱️ First task starts the clock"]) --> S1["Step 1: assess<br/>will the rest fit?"]
+    S1 --> S2["Step 2: write the handoff<br/>(sent only when the console is quiet)"]
+    S2 -->|"no handoff seen"| S3["Step 3: tell GIDEON it was missed"]
+    S2 --> S4
+    S3 --> S4["Step 4: stop at the limit<br/>(the stop never waits)"]
+    S4 --> Next(["Next session reads HANDOFF + ledger<br/>and picks up"])
+```
+
+### 8️⃣ The learning loop
+
+How Gideon gets less dumb over time, with receipts.
+
+```mermaid
+flowchart LR
+    Done(["✅ Verified task"]) --> Pat["📜 SCRIBE appends to<br/>.paddock/patterns.md"]
+    Done --> Out["📋 SAFO logs to<br/>gideon-outcomes.jsonl"]
+    Done --> SA["Agent self-assessment<br/>10 questions"]
+    Pat --> Vault[("📓 Vault: Gideon/Patterns.md")]
+    Out & SA & Use[("llm-usage.jsonl")] --> Ev["🧬 EVOLVE<br/>finds repeated friction"]
+    Ev --> Prop["Proposed prompt / process / skill change<br/>(in ~/.claude/skill-proposals/)"]
+    Prop --> G{{"🛰️ GIDEON checks it"}} --> You(["🧑 You approve or reject"])
+    You -->|approved| Live["Becomes part of the contract"]
+    Vault --> Next(["Next task: ORACLE reads the patterns first"])
+```
+
+### 9️⃣ Voice loop
+
+```mermaid
+stateDiagram-v2
+    [*] --> off
+    off --> idle: enable
+    idle --> listening: hold Space / 🎙
+    listening --> thinking: release, Whisper transcribes locally
+    thinking --> chat: small talk → local Qwen answers
+    thinking --> planner: sounds like a board command → planner / GIDEON
+    chat --> speaking
+    planner --> speaking
+    speaking --> idle: Kokoro finishes
+    speaking --> listening: you talk = barge-in, Gideon stops
+    idle --> off: disable
+```
+
+### 🔟 Ship and recover loop
+
+```mermaid
+flowchart TB
+    Ready(["Verified changes"]) --> Rel["📦 RELEASE: secret scan<br/>npm run check -- repo"]
+    Rel --> Mem{"≥ 3 GB free commit memory?<br/>Langflow stopped?"}
+    Mem -->|no| Wait["Wait / free memory"] --> Mem
+    Mem -->|yes| BuildI["npx tauri build"]
+    BuildI --> Back["Back up real %APPDATA%\com.paddock.app<br/>to ~/.paddock"]
+    Back --> Inst["Install via one-shot scheduled task<br/>(outside the MSIX sandbox)"]
+    Inst --> Ver{"boards.json still has its boards?<br/>gideon.exe has a new timestamp?"}
+    Ver -->|yes| OK(["✅ Installed and verified"])
+    Ver -->|no| PH["🔥 PHOENIX: restore from the backup first"]
+    PH --> Ver
+```
 
 ---
 

@@ -6,6 +6,9 @@ export type Verdict = "verified" | "unverified" | "failed";
 export type SubRecord = { type: string; status: string; result?: string };
 
 const CODE_AGENTS = new Set(["coder", "quick-edit"]);
+const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs|rs|py|go|java|kt|cs|cpp|cc|c|h|hpp|rb|php|swift|vue|svelte|css|scss|html|sql|sh|ps1|toml|ya?ml|json)\b/i, ANYFILE = /\.[a-z0-9]{1,5}\b/i;
+/** Conservative: any editor run counts as a code change unless every file its reports name is a non-source file (e.g. check.txt). */
+const codeChangedBy = (r: string[]) => r.length > 0 && (!r.some((t) => ANYFILE.test(t)) || r.some((t) => SOURCE.test(t)));
 const last = (subs: SubRecord[], type: string) => subs.filter((s) => s.type === type && s.status === "done" && s.result).at(-1)?.result;
 
 /** Tester prompt: "pass or fail" first, "status is pass, fail or not-run". The latest run wins (a rerun after a fix). */
@@ -28,7 +31,8 @@ export function gatherEvidence(input: { subs: SubRecord[]; codeChanged?: boolean
   return {
     tests: testsOf(last(subs, "tester")),
     review: reviewOf(last(subs, "reviewer")),
-    codeChanged: input.codeChanged ?? subs.some((s) => CODE_AGENTS.has(s.type)),
+    // An editor ran AND some report names a source file. A coder that only wrote check.txt is not a code change (live test, 2026-11-08).
+    codeChanged: input.codeChanged ?? codeChangedBy(subs.filter((s) => CODE_AGENTS.has(s.type)).map((s) => s.result ?? "")),
   };
 }
 

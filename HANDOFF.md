@@ -34,7 +34,7 @@
 4. Run `npm run check`.
 5. Done: the 0.9.25-0.9.29 work is committed locally on main (Mubeen asked 2026-11-01); not pushed.
 
-## Latest: bug hunt and fix pass (2026-11-16, installed as 0.9.49; committed locally, not pushed)
+## Latest: bug hunt and fix pass (2026-11-16, installed as 0.9.49; committed as d783e6e and pushed to origin/main)
 
 Status: PARTIALLY VERIFIED. Source checks ran on the final tree and 0.9.49 is built and installed. The fixes themselves have not been exercised in the running app. Base commit 2678a44 on `main`. Version 0.9.49 in package.json and src-tauri/tauri.conf.json.
 
@@ -58,7 +58,8 @@ Status: PARTIALLY VERIFIED. Source checks ran on the final tree and 0.9.49 is bu
   6. Local API: a slow pre-auth connection can hold a thread.
   7. CSP allows all of cdn.jsdelivr.net.
   8. Free-mode env is applied only when the command starts with claude.
-- Next: the by-hand checks in the app; Mubeen decides on pushing; then the outstanding items above.
+- Pushed and logged (2026-11-16, at Mubeen's request "do it for me"): `git push origin main`, 2678a44..d783e6e, a fast-forward. Google Sheet tab "Codename: Paddock - Gideon": one row added at row 6 for v0.9.49 and the dashboard line in A3 updated (version and revision date only; "Prochaine" left as it was).
+- Next: the by-hand checks in the app; then the outstanding items above.
 
 ## Latest: waves 2-4, visible overhaul and usage (2026-11-08, installed as 0.9.42; committed locally)
 

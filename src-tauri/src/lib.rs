@@ -22,9 +22,13 @@ struct Ptys(Mutex<HashMap<String, Pty>>);
 static SEQ: AtomicU64 = AtomicU64::new(1);
 
 impl Ptys {
+    /// The map, even after a panic poisoned the lock: one crashed command must not kill every console afterwards.
+    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<String, Pty>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
     /// True while `seq` is still the live process for `id` (a restart replaces it under the same id).
     fn is_current(&self, id: &str, seq: u64) -> bool {
-        self.0.lock().unwrap().get(id).is_some_and(|p| p.seq == seq)
+        self.map().get(id).is_some_and(|p| p.seq == seq)
     }
 }
 
@@ -107,7 +111,7 @@ fn pty_spawn(
     // If Gideon itself was started from inside Claude Code, these would mark every agent here as a nested
     // child session (no transcripts: no resume, no usage stats).
     for (k, _) in std::env::vars() {
-        if k == "CLAUDECODE" || k.starts_with("CLAUDE_CODE_") {
+        if extras::drop_from_child_env(&k) {
             cmd.env_remove(k);
         }
     }
@@ -125,6 +129,9 @@ fn pty_spawn(
     for (k, v) in env {
         cmd.env(k, v);
     }
+    // Last word: CommandBuilder::new also reads the registry's user/system environment, so the key can be in the base env even when
+    // Gideon's own process lacks it, and the webview-supplied map above must not bring it back.
+    cmd.env_remove("NVIDIA_API_KEY");
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
@@ -132,7 +139,7 @@ fn pty_spawn(
     // Register before reading: ConPTY opens with a cursor-position query (ESC[6n) and blocks until
     // the terminal answers, so the answer must find this PTY in the map.
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    if let Some(mut old) = ptys.0.lock().unwrap().insert(id.clone(), Pty { seq, master: pair.master, writer, child }) {
+    if let Some(mut old) = ptys.map().insert(id.clone(), Pty { seq, master: pair.master, writer, child }) {
         let _ = old.child.kill();
     }
 
@@ -147,7 +154,7 @@ fn pty_spawn(
             }
             let _ = tapp.emit("pty-data", Data { id: tid.clone(), data: buf[..n].to_vec() });
         }
-        let mut map = ptys.0.lock().unwrap();
+        let mut map = ptys.map();
         if map.get(&tid).is_some_and(|p| p.seq == seq) {
             map.remove(&tid);
             drop(map);
@@ -159,7 +166,7 @@ fn pty_spawn(
 
 #[tauri::command]
 fn pty_write(ptys: State<Ptys>, id: String, data: String) -> Result<(), String> {
-    match ptys.0.lock().unwrap().get_mut(&id) {
+    match ptys.map().get_mut(&id) {
         Some(p) => p.writer.write_all(data.as_bytes()).map_err(|e| e.to_string()),
         None => Ok(()),
     }
@@ -167,7 +174,7 @@ fn pty_write(ptys: State<Ptys>, id: String, data: String) -> Result<(), String> 
 
 #[tauri::command]
 fn pty_resize(ptys: State<Ptys>, id: String, cols: u16, rows: u16) -> Result<(), String> {
-    match ptys.0.lock().unwrap().get(&id) {
+    match ptys.map().get(&id) {
         Some(p) => p
             .master
             .resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
@@ -181,7 +188,7 @@ fn pty_resize(ptys: State<Ptys>, id: String, cols: u16, rows: u16) -> Result<(),
 async fn console_ports(app: AppHandle) -> HashMap<String, Vec<u16>> {
     let roots: Vec<(String, u32)> = {
         let ptys = app.state::<Ptys>();
-        let map = ptys.0.lock().unwrap();
+        let map = ptys.map();
         map.iter().filter_map(|(id, p)| Some((id.clone(), p.child.process_id()?))).collect()
     };
     if roots.is_empty() {
@@ -216,7 +223,7 @@ async fn console_ports(app: AppHandle) -> HashMap<String, Vec<u16>> {
 
 #[tauri::command]
 fn pty_kill(ptys: State<Ptys>, id: String) {
-    if let Some(mut p) = ptys.0.lock().unwrap().remove(&id) {
+    if let Some(mut p) = ptys.map().remove(&id) {
         let _ = p.child.kill();
     }
 }

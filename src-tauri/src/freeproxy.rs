@@ -2,6 +2,7 @@
 //! /v1/messages in, NVIDIA or local Ollama chat out) instead of Anthropic, so the console, its tools, hooks and sub-agents
 //! keep working when Claude is capped or down. Lives on the token-protected hook server. Claude's own permission
 //! prompts still run in the CLI. There is never a paid fallback: a route that is not nv: or local: is skipped.
+use crate::extras::LockOk;
 use crate::extras;
 use serde_json::{json, Value};
 use std::io::Write;
@@ -24,8 +25,8 @@ static CALL: AtomicU64 = AtomicU64::new(1);
 /// Turn free mode on or off for `claude` processes started from now on, and set the models it uses.
 #[tauri::command]
 pub fn free_mode(hooks: State<extras::HookServer>, active: bool, hybrid: bool, light: String, general: String, strong: String, fallback: String) {
-    *BASE.lock().unwrap() = hooks.free_url();
-    *ROUTES.lock().unwrap() = Some(Routes { light, general, strong, fallback });
+    *BASE.lock_ok() = hooks.free_url();
+    *ROUTES.lock_ok() = Some(Routes { light, general, strong, fallback });
     ACTIVE.store(active, Ordering::Relaxed);
     HYBRID.store(hybrid, Ordering::Relaxed);
 }
@@ -33,8 +34,8 @@ pub fn free_mode(hooks: State<extras::HookServer>, active: bool, hybrid: bool, l
 /// Environment that points a `claude` command at the translator; empty unless free mode is on. The auth token only stops the
 /// CLI asking for a login: nothing reaches Anthropic, and the real NVIDIA key stays in this process.
 pub fn env_for(command: &str) -> Vec<(&'static str, String)> {
-    let light = ROUTES.lock().unwrap().as_ref().map(|r| r.light.clone()).unwrap_or_default();
-    env_with(ACTIVE.load(Ordering::Relaxed), HYBRID.load(Ordering::Relaxed), &light, &BASE.lock().unwrap(), command)
+    let light = ROUTES.lock_ok().as_ref().map(|r| r.light.clone()).unwrap_or_default();
+    env_with(ACTIVE.load(Ordering::Relaxed), HYBRID.load(Ordering::Relaxed), &light, &BASE.lock_ok(), command)
 }
 
 /// Free mode: the CLI is pointed at the translator with a fake token. Hybrid (free mode off, light route is nv:): only the base URL
@@ -302,7 +303,7 @@ fn nvidia(app: &AppHandle, model: &str, req: &Value) -> Result<Value, String> {
 
 /// Tell the app (notification bell) which third-party model is in use: on each change, and every 5 minutes while it stays the same.
 fn notice(app: &AppHandle, model: &str, why: &str) {
-    let mut last = LAST.lock().unwrap();
+    let mut last = LAST.lock_ok();
     if !why.is_empty() || last.as_ref().is_none_or(|(m, t)| m != model || t.elapsed().as_secs() >= 300) {
         *last = Some((model.to_string(), Instant::now()));
         let _ = app.emit("free-model", json!({ "model": model, "why": why }));
@@ -328,7 +329,7 @@ fn is_stuck(req: &Value, reply: &Value) -> bool {
 }
 
 fn answer(app: &AppHandle, req: &Value) -> Result<Value, (u16, String)> {
-    let routes = ROUTES.lock().unwrap().clone().unwrap_or_default();
+    let routes = ROUTES.lock_ok().clone().unwrap_or_default();
     answer_with(app, req, candidates(&routes, req["model"].as_str().unwrap_or_default()))
 }
 
@@ -357,8 +358,9 @@ fn error_json(code: u16, msg: &str) -> Value {
 /// Haiku turns that carry tools but none that edit files. Live test 2026-11-08: a Haiku coder on NVIDIA lightning said it had
 /// written a file without making any tool call; the tester caught it. Read-only agents (Explore, tester) go to NVIDIA, editors stay on Claude.
 fn read_only_tools(req: &Value) -> bool {
-    const EDIT: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
-    req["tools"].as_array().is_some_and(|t| !t.is_empty() && !t.iter().any(|x| EDIT.contains(&x["name"].as_str().unwrap_or_default())))
+    // Allowlist, exact and case-sensitive: anything else (Bash, MCP tools that write or click, Agent, unknown names) stays on Claude.
+    const READ_ONLY: [&str; 7] = ["Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "TodoWrite"];
+    req["tools"].as_array().is_some_and(|t| !t.is_empty() && t.iter().all(|x| x["name"].as_str().is_some_and(|n| READ_ONLY.contains(&n))))
 }
 /// Only Haiku turns that carry tools (sub-agent work) go to NVIDIA; tool-less Haiku calls (titles, Bash permission prefix checks) stay on Claude (AEGIS).
 fn hybrid_route(r: &Routes, method: &str, rest: &[&str], model: &str, has_tools: bool) -> Option<String> {
@@ -413,7 +415,7 @@ fn forward(mut s: TcpStream, base: &str, method: &str, rest: &[&str], headers: &
 /// Handle /<token>/free/v1/<rest>. `rest` is ["messages?beta=true"] or ["messages", "count_tokens?beta=true"].
 pub fn serve(app: &AppHandle, mut s: TcpStream, method: &str, rest: &[&str], headers: &[(String, String)], body: &[u8]) -> Option<()> {
     if !ACTIVE.load(Ordering::Relaxed) && HYBRID.load(Ordering::Relaxed) {
-        let routes = ROUTES.lock().unwrap().clone().unwrap_or_default();
+        let routes = ROUTES.lock_ok().clone().unwrap_or_default();
         let req: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
         if let Some(nv) = hybrid_route(&routes, method, rest, req["model"].as_str().unwrap_or_default(), read_only_tools(&req)) {
             // A NVIDIA failure falls through to Anthropic: that is what would have happened anyway, not a paid fallback.
@@ -563,7 +565,15 @@ mod tests {
         assert_eq!(hybrid_route(&r, "POST", &["messages"], "claude-sonnet-5-5", true), None);
         assert_eq!(hybrid_route(&r, "POST", &["messages", "count_tokens?beta=true"], "haiku", true), None);
         assert_eq!(hybrid_route(&r, "GET", &["messages"], "haiku", true), None);
-        assert!(read_only_tools(&json!({ "tools": [{ "name": "Read" }, { "name": "Grep" }, { "name": "Bash" }] })));
+        for ok in ["Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "TodoWrite"] {
+            assert!(read_only_tools(&json!({ "tools": [{ "name": ok }] })), "{ok}");
+        }
+        assert!(read_only_tools(&json!({ "tools": [{ "name": "Read" }, { "name": "Grep" }, { "name": "Glob" }, { "name": "LS" }, { "name": "WebFetch" }, { "name": "WebSearch" }, { "name": "TodoWrite" }] })));
+        for bad in ["Bash", "MultiEdit", "mcp__supabase__apply_migration", "mcp__github__create_pull_request", "Agent", "read", "SomethingNew", ""] { // one unlisted tool sends the turn to Claude
+            assert!(!read_only_tools(&json!({ "tools": [{ "name": "Read" }, { "name": bad }] })), "{bad}");
+        }
+        assert!(!read_only_tools(&json!({ "tools": [{ "name": "Read" }, { "nope": 1 }] })));
+        assert!(!read_only_tools(&json!({})));
         assert!(!read_only_tools(&json!({ "tools": [{ "name": "Read" }, { "name": "Edit" }] })));
         assert!(!read_only_tools(&json!({ "tools": [] })));
         assert_eq!(hybrid_route(&r, "POST", &["messages"], "haiku", false), None); // no tools: a background call, stays on Claude

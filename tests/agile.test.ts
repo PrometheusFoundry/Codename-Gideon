@@ -1,7 +1,7 @@
 // Tests for src/agile.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { phaseFor, deriveBoard, metrics, moveCard, parseOutcomes, fmtAge, shortModel, toolSummary, pipeProgress, agentSummary, elapsed, WORK_DONE_TTL, type Input, type Move } from "../src/agile.ts";
+import { parseWork, phaseFor, deriveBoard, metrics, moveCard, parseOutcomes, fmtAge, shortModel, toolSummary, pipeProgress, agentSummary, elapsed, WORK_DONE_TTL, type Input, type Move } from "../src/agile.ts";
 
 const base = (o: Partial<Input> = {}): Input => ({ now: 10_000_000, backlog: [], nodes: [], pipelines: [], outcomes: [], ...o });
 const col = (i: Input, id: string) => deriveBoard(i).find((c) => c.id === id)!.cards;
@@ -178,4 +178,10 @@ test("work ledger: a live row with no update for 2 days leaves the board; one 1 
   const w = (id: string, at: number) => ({ id, title: id, project: "P", status: "working", agent: "Claude", model: "", at });
   const cards = deriveBoard(base({ now, work: [w("old", now - 2 * 86400000 - 1), w("recent", now - 86400000)] })).flatMap((c: any) => c.cards ?? []);
   assert.deepEqual(cards.map((c: any) => c.title), ["recent"]);
+});
+
+test("prototype-key statuses and stages are unknown, not columns", () => {
+  assert.deepEqual(parseWork(JSON.stringify({ items: [{ id: "1", title: "t", status: "constructor", updatedAt: 1 }, { id: "2", title: "t", status: "toString", updatedAt: 1 }] })), []);
+  const i = base({ pipelines: [{ id: "p", title: "x", project: "p", stage: "constructor", at: 1 } as any] });
+  assert.equal(deriveBoard(i).flatMap((c) => c.cards).length, 0);
 });

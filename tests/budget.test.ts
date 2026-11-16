@@ -52,3 +52,18 @@ test("startOfLocalDay is local midnight", () => {
 test("parseUsageLog: at is unix seconds in the file, ms in the row", () => {
   assert.equal(parseUsageLog('{"at":1700000000,"provider":"nvidia","usage":{"total_tokens":5}}')[0].at, 1700000000000);
 });
+
+test("budgetMessage: 999999 rolls to the M branch, not 1000k", () => {
+  assert.equal(budgetMessage(999999, 0), "Tokens today: 1M (no limit)");
+  assert.equal(budgetMessage(999499, 0), "Tokens today: 999k (no limit)");
+});
+
+test("claudeSpend: everything but the free family counts; an empty map counts the whole delta", async () => {
+  const { claudeSpend, isFreeModelId } = await import("../src/budget.ts");
+  assert.equal(claudeSpend({ opus: 100, free: 900 }, 1000), 100);
+  assert.equal(claudeSpend({ free: 900 }, 900), 0);
+  assert.equal(claudeSpend({ sonnet: 5, other: 7, haiku: 1, opus: -3 }, 13), 13);
+  assert.equal(claudeSpend({}, 42), 42);
+  for (const id of ["nv:minimaxai/minimax-m3.1-flash", "local:qwen3.5:0.8b", "nvidia/nemotron-3.5-bolt-e4b", "qwen3.5:0.8b"]) assert.equal(isFreeModelId(id), true, id);
+  for (const id of ["claude-opus-5-5", "claude-fable-5-2", "claude-newthing-9", "agy:claude-sonnet-4-6", ""]) assert.equal(isFreeModelId(id), false, id);
+});

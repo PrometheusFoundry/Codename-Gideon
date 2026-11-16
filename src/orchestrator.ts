@@ -6,6 +6,7 @@ import { inventory, type Inventory } from "./agents";
 import { reportAfter } from "./mission";
 import { overLimit } from "./sessionclock";
 import { noReportVerdict } from "./stall";
+import { fixGraph, depGate, nextRung } from "./taskstate";
 
 // ---------- types ----------
 interface CmdOut { code: number; stdout: string; stderr: string }
@@ -114,15 +115,14 @@ function parsePlan(text: string): Plan {
   const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
   const p = JSON.parse(json) as Plan;
   if (!Array.isArray(p.workers) || !p.workers.length) throw new Error("The plan has no workers.");
-  const ids = new Set<string>();
   p.workers = p.workers.map((w, i) => {
     const id = slug(String(w.id || `w${i + 1}`));
-    ids.add(id);
     return { id, title: String(w.title || id), kind: String(w.kind || "feature"), agent: String(w.agent || "claude"),
       model: String(w.model || "sonnet"), subagent: w.subagent || null, tools: (w.tools ?? []).map(String), mcp: (w.mcp ?? []).map(String),
       depends_on: (w.depends_on ?? []).map((x) => slug(String(x))), task: String(w.task || w.title), why: String(w.why || ""), verify: String(w.verify ?? "") };
   });
-  p.workers.forEach((w) => (w.depends_on = w.depends_on.filter((d) => ids.has(d) && d !== w.id)));
+  const dropped = fixGraph(p.workers); // unique ids, no unknown/self deps, cycles broken (a cyclic edge is dropped, so the run cannot hang)
+  if (dropped.length) p.summary = `${p.summary ?? ""}\n${dropped.map((e) => `Dependency ${e.replace("->", "→")} dropped (cycle).`).join("\n")}`.trim();
   return p;
 }
 
@@ -231,10 +231,11 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
     for (const w of d.plan!.workers) {
       const r = rw(w.id);
       if (slots <= 0 || r.state !== "waiting") continue;
-      if (w.depends_on.some((dep) => rw(dep)?.state !== "verified" && rw(dep)?.state !== "merged")) continue;
-      if (w.depends_on.some((dep) => ["failed", "blocked", "discarded"].includes(rw(dep)?.state))) { r.state = "blocked"; r.note = "a dependency did not finish"; continue; }
+      const gate = depGate(w.depends_on.map((dep) => rw(dep)?.state));
+      if (gate === "blocked") { r.state = "blocked"; r.note = "a dependency did not finish"; continue; }
+      if (gate === "wait") continue;
       slots--;
-      launch(w).catch((e) => { r.state = "failed"; r.note = String(e).slice(0, 300); log(`${w.id} could not start: ${r.note}`); schedule(); });
+      launch(w).catch((e) => launchFailed(w, e));
     }
     if (Object.values(run.workers).every((w) => FINAL.includes(w.state))) {
       d.phase = "review";
@@ -245,6 +246,11 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
     host.save();
     render();
     host.edges();
+  }
+
+  function launchFailed(w: PlanWorker, e: unknown) {
+    const r = rw(w.id);
+    r.state = "failed"; r.note = String(e).slice(0, 300); log(`${w.id} could not start: ${r.note}`); schedule();
   }
 
   async function launch(w: PlanWorker, context = "") {
@@ -464,14 +470,15 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
       render();
       return;
     }
-    const next = LADDER[LADDER.indexOf(r.model) + 1];
+    const next = nextRung(LADDER, r.model); // unknown model: no escalation (never a downgrade)
     if (!over && next && r.escalations < 1) {
       r.escalations++;
       r.attempts = 0;
       const from = r.model;
       r.model = next;
       log(`${w.id}: escalating from ${from} to ${next} after repeated failures.`);
-      await launch(w, `A previous attempt by ${from} did not pass verification:\n${why}\nYour worktree already contains that attempt; continue from it.`);
+      try { await launch(w, `A previous attempt by ${from} did not pass verification:\n${why}\nYour worktree already contains that attempt; continue from it.`); }
+      catch (e) { launchFailed(w, e); }
       render();
       return;
     }
@@ -515,12 +522,13 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
   }
   async function reassign(w: PlanWorker, model: string) {
     const r = rw(w.id);
-    r.model = model;
+    r.model = LADDER.includes(model) ? model : LADDER.includes(r.model) ? r.model : "opus"; // never launch with an empty model
     r.attempts = 0;
     r.state = "waiting";
     log(`${w.id} reassigned to ${model}.`);
     d.phase = "running";
-    await launch(w, r.note ? `A previous attempt stopped with: ${r.note}\nYour working directory already contains that attempt; continue from it.` : "");
+    try { await launch(w, r.note ? `A previous attempt stopped with: ${r.note}\nYour working directory already contains that attempt; continue from it.` : ""); }
+    catch (e) { launchFailed(w, e); }
     render();
   }
 
@@ -581,7 +589,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
       const paused = d.run && Object.values(d.run.workers).some((r) => r.state === "paused");
       stopRow.append(el("span", "grow"),
         ...(paused ? [btn("Resume run", "primary", () => {
-          for (const r of Object.values(d.run!.workers)) if (r.state === "paused" && r.nodeId) { host.resumeWorker(r.nodeId); r.state = "working"; }
+          for (const r of Object.values(d.run!.workers)) if (r.state === "paused" && r.nodeId) { host.resumeWorker(r.nodeId); if (r.pending && !r.sentAt) { r.state = "starting"; r.startedAt = Date.now(); } else r.state = "working"; } // an undelivered task is sent by the tick
           d.phase = "running"; host.save(); render();
         })] : []),
         btn("Stop run", "", async () => {
@@ -649,7 +657,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
     if (r && ["blocked", "failed", "needs-you"].includes(r.state)) {
       const m = el("select");
       ["haiku", "sonnet", "opus"].forEach((x) => m.append(Object.assign(el("option", "", x), { value: x })));
-      m.value = LADDER[Math.min(2, LADDER.indexOf(r.model) + 1)] ?? "opus";
+      m.value = nextRung(LADDER, r.model) ?? (LADDER.includes(r.model) ? r.model : "opus");
       acts.append(m);
       b("Reassign", () => reassign(w, m.value));
     }

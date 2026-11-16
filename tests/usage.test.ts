@@ -211,3 +211,9 @@ test("totals: antigravity rows count as calls with unknown cost, not free", () =
   const t = totals([], llm, 0)["agy:gemini-3.8-flash-low"];
   assert.deepEqual([t.calls, t.unpriced, t.costUsd], [1, 1, 0]);
 });
+test("limitsView: written_at in seconds or ms gives the same age", () => {
+  const now = 1_800_000_000_000, rl = { five_hour: { used_percentage: 10, resets_at: (now + 3600_000) / 1000 } };
+  const ms = limitsView(JSON.stringify({ written_at: now - 60_000, rate_limits: rl }), now), sec = limitsView(JSON.stringify({ written_at: (now - 60_000) / 1000, rate_limits: rl }), now);
+  assert.equal((ms as any).ageMs, 60_000);
+  assert.deepEqual(sec, ms);
+});

@@ -37,7 +37,7 @@ export interface Settings {
   voiceBrain: string;    // answers what you say out loud: local:<ollama model> (free, on this PC), or empty to use the planner
   gpu: boolean;
   desktopNotify: boolean;
-  shell: "powershell" | "pwsh" | "cmd"; // plain shell consoles on Windows; agents always start through cmd.exe
+  shell: "powershell" | "pwsh" | "cmd" | "wsl"; // plain shell consoles on Windows; agents always start through cmd.exe
   projectsDir?: string; // where "New project" puts folders (last location used)
   background: "dots" | "grid" | "plain";
   theme: "system" | "light" | "dark"; // colour theme; "system" follows the OS

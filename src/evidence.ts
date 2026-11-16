@@ -14,7 +14,7 @@ const last = (subs: SubRecord[], type: string) => subs.filter((s) => s.type === 
 /** Tester prompt: "pass or fail" first, "status is pass, fail or not-run". The latest run wins (a rerun after a fix). */
 function testsOf(text?: string): Check {
   // Every line that leads with a verdict; "pass 160" / "fail 7" are node's summary counts, not verdicts. Any fail fails.
-  const all = [...(text ?? "").matchAll(/^\W*(?:status\W*)?(pass|fail|not-run)\b(?![ \t]*\d)/gim)].map((m) => m[1].toLowerCase());
+  const all = [...(text ?? "").matchAll(/^\W*(?:status\W*)?(pass|fail|not-run)\b(?![ \t]*\d)(?![ \t]*:[ \t]*0\b)(?!-)/gim)].map((m) => m[1].toLowerCase());
   return all.includes("fail") ? "fail" : all.at(-1) === "pass" ? "pass" : "none";
 }
 /** Reviewer prompt: "SPEC: pass or fail, QUALITY: pass or fail". Accepts "SPEC PASS" too. Any fail fails; pass needs SPEC pass. */
@@ -39,6 +39,12 @@ export function gatherEvidence(input: { subs: SubRecord[]; codeChanged?: boolean
 export function completionVerdict(e: Evidence): Verdict {
   if (e.tests === "fail" || e.review === "fail") return "failed";
   return e.tests === "pass" && (e.review === "pass" || !e.codeChanged) ? "verified" : "unverified";
+}
+
+/** Verdict for a finished task. With sub-agents: the evidence verdict. Without: a chat answer, verified unless the orchestrator itself wrote files (observed tool use, not task wording). */
+export function missionVerdict(subs: SubRecord[], wrote: boolean | undefined): Verdict {
+  if (subs.length) { const e = gatherEvidence({ subs }); return completionVerdict({ ...e, codeChanged: e.codeChanged || !!wrote }); }
+  return wrote ? "unverified" : "verified";
 }
 
 export const verdictLabel = (v: Verdict) => v === "verified" ? "done" : v === "unverified" ? "done (unverified)" : "failed";

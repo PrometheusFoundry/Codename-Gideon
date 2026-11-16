@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyError, askTier, claudeDown } from "../src/router.ts";
+import { classifyError, askTier, askChat, claudeDown } from "../src/router.ts";
 
 const S = (o: Record<string, string> = {}) => ({ routeLight: "nv:a/b", routeGeneral: "claude-sonnet", routeStrong: "claude-opus", routeFallback: "local:qwen", nvidiaModels: "a/b", ...o }) as never;
 const claudeSpy = () => { const calls: string[] = []; return { calls, fn: async (m: string) => { calls.push(m); return "claude-ok"; } }; };
@@ -78,4 +78,11 @@ test("agy: specs dispatch as external; a free fallback is never agy and agy is r
 test("antigravity: flag-like model ids are refused before any call", async () => {
   const { antigravity } = await import("../src/router.ts");
   await assert.rejects(() => antigravity("--dangerously-skip-permissions", "hi"), /unknown model/);
+});
+test("askChat: a model that never answers is cut off at the cap and the next one answers", async () => {
+  const r = await askChat(S({ chatModel: "nv:a/b", routeFallback: "" }), "hi", async () => "claude", { capMs: 30, external: (_s, m) => (m === "nv:a/b" ? new Promise<string>(() => {}) : Promise.resolve("x")) }).catch((e) => e as Error);
+  assert.match(String((r as Error).message), /nv:a\/b failed: no answer in/);
+  // a Claude model is never cut off by the cap
+  const c = await askChat(S(), "hi", () => new Promise<string>((ok) => setTimeout(() => ok("slow-claude"), 80)), { capMs: 20, external: async () => "ext" });
+  assert.equal(c.text, "slow-claude");
 });

@@ -10,6 +10,7 @@ export const MODELS: ModelInfo[] = [
   { id: "claude-haiku-5-5", provider: "claude", tier: "light", free: false, strengths: ["search", "mechanical edits", "docs"], note: "ROSTER: Explore, quick-edit, tester, docs" },
   { id: "claude-sonnet-5-5", provider: "claude", tier: "general", free: false, strengths: ["code", "tests", "review", "research"], note: "ROSTER: coder, reviewer, researcher, debugger, security" },
   { id: "claude-opus-5-5", provider: "claude", tier: "strong", free: false, strengths: ["orchestration", "architecture", "hard debugging"], note: "GIDEON orchestrator; ROSTER: architect" },
+  { id: "claude-fable-5-2", provider: "claude", tier: "strong", free: false, strengths: ["orchestration", "hard debugging"], note: "selectable orchestrator; unpriced (no PRICES entry)" },
   { id: "nvidia/nemotron-3.5-bolt-e4b", provider: "nvidia", tier: "light", free: true, strengths: ["fast text", "classification", "json"], note: "default routeLight; 0.24-0.55 s in the 2026-10-24 matrix" },
   { id: "minimaxai/minimax-m3.1-flash", provider: "nvidia", tier: "general", free: true, strengths: ["text", "drafts", "tool_call"], note: "default routeGeneral; reasons even with thinking off" },
   { id: "nvidia/nemotron-3.5-lightning-30b-a3b", provider: "nvidia", tier: "strong", free: true, strengths: ["reviews", "analysis"], note: "default routeStrong; needs enable_thinking=false for long tasks" },
@@ -30,7 +31,7 @@ export function modelInfo(spec: string): ModelInfo | undefined {
   if (s.startsWith("nv:")) return MODELS.find((m) => m.provider === "nvidia" && m.id === s.slice(3));
   if (s.startsWith("agy:")) return MODELS.find((m) => m.provider === "antigravity" && m.id === s);
   if (s.startsWith("local:")) return MODELS.find((m) => m.provider === "ollama" && m.id === s.slice(6));
-  const fam = /opus|sonnet|haiku/i.exec(s)?.[0].toLowerCase();
+  const fam = /opus|sonnet|haiku|fable/i.exec(s)?.[0].toLowerCase();
   return fam ? MODELS.find((m) => m.provider === "claude" && m.id.includes(fam)) : undefined;
 }
 

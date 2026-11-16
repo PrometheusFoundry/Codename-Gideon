@@ -78,7 +78,7 @@ export function parseWork(text: string): WorkIn[] {
   for (const r of rows) {
     if (!r || typeof r !== "object") continue;
     const id = s(r.id), title = s(r.title), status = s(r.status).toLowerCase(), at = t(r.updatedAt) ?? t(r.startedAt);
-    if (!id || !title || !WORK_COL[status] || at === undefined) continue;
+    if (!id || !title || !Object.hasOwn(WORK_COL, status) || at === undefined) continue;
     const url = s(r.url);
     out.push({ id, title: trunc(title, 140), project: s(r.project), status, agent: s(r.agent) || "Claude", model: s(r.model), url: /^https:\/\//.test(url) ? url : undefined, note: s(r.note) ? trunc(s(r.note), 160) : undefined, startedAt: t(r.startedAt), at });
   }
@@ -201,7 +201,7 @@ export function deriveBoard(inp: Input): { id: Col; title: string; cards: Card[]
     cards.push({ id: "n:" + n.id, col, source: n.kind === "mission" ? "Mission" : "Worker", title: n.title, agent: n.agent, model: n.model, project: n.project, at: n.at, fail, nodeId: n.id, url: n.url, draggable: true, exec, phase: phaseFor(col, { fail, cancelled: exec.state === "cancelled" }) });
   }
   for (const p of inp.pipelines) {
-    const col = PIPE_COL[p.stage];
+    const col = Object.hasOwn(PIPE_COL, p.stage) ? PIPE_COL[p.stage] : undefined; // not "constructor"/"toString"
     if (!col) continue;
     cards.push({ id: "p:" + p.id, col, source: "Pipeline", title: p.title, agent: "Pipeline", model: p.model ?? "", project: p.project, at: p.at, fail: p.stage === "failed" || p.stage === "stopped", nodeId: p.id, url: p.url, detail: PIPE_LABEL[p.stage], draggable: true, exec: execForPipe(p), phase: phaseFor(col, { fail: p.stage === "failed", cancelled: p.stage === "stopped", hint: p.stage }) });
   }

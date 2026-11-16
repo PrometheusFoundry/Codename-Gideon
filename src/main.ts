@@ -378,7 +378,7 @@ async function snapshotBoards(boards: Board[], label: string) {
   await invoke("write_file", { path: `${home}/.paddock/removed/${name}`, text: JSON.stringify({ projectName: projectName(boards[0].cwd), boards }, null, 1) });
 }
 
-async function closeBoard(b: Board, confirmIt = true) {
+async function closeBoard(b: Board, confirmIt = true, switchAfter = true) {
   const running = b.nodes.filter((n) => live.get(n.id)?.running).length;
   if (confirmIt) {
     if (!(await ask(`Close the workspace "${wsName(b)}"${b.nodes.length ? ` and its ${b.nodes.length} item(s)` : ""}${running ? `, stopping ${running} running console(s)` : ""}? A copy is kept in .paddock/removed.`, { kind: "warning" }))) return false;
@@ -388,8 +388,11 @@ async function closeBoard(b: Board, confirmIt = true) {
   worlds.get(b.id)!.remove();
   worlds.delete(b.id);
   inks.delete(b.id);
+  edgeLayers.delete(b.id);
+  undoStacks.delete(b.id);
+  redoStacks.delete(b.id);
   state.boards = state.boards.filter((x) => x !== b);
-  switchTo(state.boards.find((x) => x.cwd === b.cwd)?.id ?? "");
+  if (switchAfter) switchTo(state.boards.find((x) => x.cwd === b.cwd)?.id ?? "");
   return true;
 }
 
@@ -422,7 +425,7 @@ function removeProject(cwd: string) {
       if (d.returnValue !== "remove" || typed.value.trim() !== name) return done(false);
       const boards = state.boards.filter((b) => b.cwd === cwd);
       try { await snapshotBoards(boards, name); } catch (e) { await message(`Not removed: the safety copy failed. ${e}`, { kind: "error" }); return done(false); }
-      for (const b of boards) await closeBoard(b, false);
+      for (const b of boards) await closeBoard(b, false, false);
       state.archived = (state.archived ?? []).filter((c) => c !== cwd);
       save();
       goHome();
@@ -1035,7 +1038,7 @@ listen<{ id: string; data: number[] }>("pty-data", ({ payload }) => {
   if (n?.loop?.on && n.loop.match) {
     const text = stripAnsi(L.decoder.decode(bytes, { stream: true }));
     try {
-      if (Date.now() - L.loopAt > 5000 && new RegExp(n.loop.match, "i").test(text)) setTimeout(() => fireLoop(n), 1500);
+      if (Date.now() - L.loopAt > 5000 && new RegExp(n.loop.match, "i").test(text)) { L.loopAt = Date.now(); setTimeout(() => fireLoop(n), 1500); }
     } catch { /* invalid regex: the loop form validates, old data may not */ }
   }
 });
@@ -1134,14 +1137,15 @@ async function updatePills() {
       const dir = n.env?.CLAUDE_CONFIG_DIR ?? "";
       if (!claudeCache.has(dir)) claudeCache.set(dir, invoke<{ input: number; output: number }[]>("claude_usage", { dirs: [dir], since: today })
         .then((rows) => rows.reduce((a, r) => a + r.input + r.output, 0)));
-      const t = await claudeCache.get(dir)!;
+      const t = await claudeCache.get(dir)!.catch(() => -1);
+      if (t < 0) continue;
       pill.textContent = `${t >= 1e6 ? (t / 1e6).toFixed(1) + "M" : Math.round(t / 1e3) + "k"} today`;
       pill.title = "Claude Code tokens (input + output) today, from this account's local logs";
       pill.hidden = false;
     } else if (n.agent === "codex") {
       const home = n.env?.CODEX_HOME ?? "";
       if (!codexCache.has(home)) codexCache.set(home, invoke("codex_usage", { home }));
-      const rl = await codexCache.get(home)!;
+      const rl = await codexCache.get(home)!.catch(() => null);
       if (!rl) continue;
       const pct = (w: any) => (w?.used_percent != null ? Math.round(w.used_percent) + "%" : "");
       pill.textContent = [rl.primary && `5h ${pct(rl.primary)}`, rl.secondary && `wk ${pct(rl.secondary)}`].filter(Boolean).join(" · ");
@@ -1725,7 +1729,7 @@ dlg.querySelector("form")!.onsubmit = async (e) => {
     next.autoApprove = false;
   }
   next.shortcuts = collectShortcuts();
-  state.settings = next;
+  state.settings = { ...state.settings, ...next }; // keep optional keys the form does not have (projectsDir ...)
   applyLook();
   save();
   syncFree();
@@ -3018,7 +3022,7 @@ function snapshot(b: Board) {
 function restoreSnap(b: Board, json: string) {
   const s = JSON.parse(json) as { nodes: Node[]; links: Link[] };
   const keep = new Set(s.nodes.map((n) => n.id));
-  for (const n of [...b.nodes]) if (!keep.has(n.id)) removeNode(b, n);
+  for (const n of [...b.nodes]) if (!keep.has(n.id) && !live.get(n.id)?.running) removeNode(b, n); // undo never kills a running console
   for (const sn of s.nodes) {
     const cur = b.nodes.find((x) => x.id === sn.id);
     if (cur) {
@@ -3523,16 +3527,33 @@ async function dropFloor(b: Board) {
   logEvent(`Discarded ${b.floor.branch}`, undefined, "warn");
   await closeFloor(b, true);
 }
+const closingFloors = new Set<string>();
 async function closeFloor(b: Board, deleteBranch: boolean) {
-  consoles(b).forEach((n) => removeNode(b, n));
-  await gitIn(b.cwd, ["worktree", "remove", "--force", b.root!]);
-  if (deleteBranch) await gitIn(b.cwd, ["branch", "-D", b.floor!.branch]);
+  if (closingFloors.has(b.id)) return;
+  closingFloors.add(b.id);
+  try { await closeFloor0(b, deleteBranch); } finally { closingFloors.delete(b.id); }
+}
+async function closeFloor0(b: Board, deleteBranch: boolean) {
+  const running = consoles(b).filter((n) => live.get(n.id)?.running);
+  running.forEach((n) => killConsole(n.id));
+  if (running.length) await new Promise((r) => setTimeout(r, 1500)); // let the processes release the worktree before git removes it
+  [...b.nodes].forEach((n) => removeNode(b, n));
+  const fails: string[] = [];
+  const rm = await gitIn(b.cwd, ["worktree", "remove", "--force", b.root!]);
+  if (rm.code !== 0) fails.push(`worktree not removed: ${(rm.stderr || rm.stdout).trim()}`);
+  if (deleteBranch) {
+    const br = await gitIn(b.cwd, ["branch", "-D", b.floor!.branch]);
+    if (br.code !== 0) fails.push(`branch ${b.floor!.branch} not deleted: ${(br.stderr || br.stdout).trim()}`);
+  }
   const home = state.boards.find((x) => x.cwd === b.cwd && x !== b);
   worlds.get(b.id)?.remove();
   worlds.delete(b.id);
+  inks.delete(b.id);
+  edgeLayers.delete(b.id);
   state.boards = state.boards.filter((x) => x !== b);
   switchTo(home?.id ?? "");
   save();
+  if (fails.length) await message(`The floor is closed in Gideon, but cleanup was incomplete:\n${fails.join("\n")}`, { kind: "warning" });
 }
 const gitIn = (cwd: string, args: string[]) => invoke<{ code: number; stdout: string; stderr: string }>("run_cmd", { cwd, program: "git", args, stdin: null })
   .catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
@@ -3711,7 +3732,7 @@ document.addEventListener("keydown", (e) => {
   if (state.ui?.sidebar !== false) toggleSidebar(true); // the project list is visible unless you closed it
   updatePorts();
   gideon = mountCommand({
-    state: () => state, settings, live: () => live, events: () => events, notifs: () => notifs, moveToClaude,
+    state: () => state, settings, live: () => live, events: () => events, notifs: () => notifs, moveToClaude, kill: killConsole,
     agentName: (id) => AGENTS.find((a) => a.id === id)?.name ?? id ?? "Unknown",
     detectAgents, status: () => $("#cmdOut").textContent ?? "", toggleVoice: () => { ensureBoard(); toggleVoice("board"); },
     submit: async (text) => { ensureBoard(); return submitComposer(text); },

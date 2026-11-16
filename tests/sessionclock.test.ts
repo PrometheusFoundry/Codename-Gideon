@@ -75,3 +75,9 @@ test("startOrNow keeps a real start and gives old runs a fresh one", () => {
   assert.equal(startOrNow(NaN, S), S);
   assert.equal(overLimit(startOrNow(undefined, S), S + 1000), false);
 });
+
+test("migrateClock: a user-stopped step-3 mission that has sessionAt is left alone", async () => {
+  const { migrateClock } = await import("../src/sessionclock.ts");
+  assert.equal(migrateClock({ startedAt: 5, sessionAt: 2, status: "stopped", clock: 3 }), undefined);
+  assert.deepEqual(migrateClock({ startedAt: 5, status: "stopped", clock: 3 }), { sessionAt: 5, clock: 4, capped: true });
+});

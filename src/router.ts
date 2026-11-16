@@ -98,7 +98,7 @@ export function classifyError(msg: string): ErrClass {
 }
 
 /** Optional transport override (tests); defaults to the real NVIDIA / Ollama calls. */
-export interface TierDeps { external?: (s: Settings, model: string, prompt: string) => Promise<string> }
+export interface TierDeps { external?: (s: Settings, model: string, prompt: string) => Promise<string>; capMs?: number }
 
 /** A tier's model, then the free fallback (Settings) once, only on transient/rate-limit/unknown errors. Auth and bad-model errors surface (a fallback would hide a config error). A Claude route runs `claude -p` and uses the plan; a Claude fallback is never used. */
 export async function askTier(s: Settings, tier: Tier | string, prompt: string, claude: (model: string, prompt: string) => Promise<string>, deps?: TierDeps) {
@@ -133,7 +133,10 @@ export async function askChat(s: Settings, prompt: string, claude: (model: strin
   if (!order.length) throw new Error("No chat model set (Settings → Chat).");
   for (const m of order) {
     try {
-      const text = await (isExternal(m) ? ext(s, m, prompt) : claude(m, prompt));
+      // A chat or voice turn must not wait 15 min on one model: each gets 120 s, then the next in the order (non-Claude models only). The abandoned call is not cancelled (no handle), only no longer awaited.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // Claude calls keep their old timing: an abandoned `claude -p` can't be killed (double spend) and a long Opus answer may pass 120 s.
+      const text = await (!isExternal(m) ? claude(m, prompt) : Promise.race([ext(s, m, prompt), new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`no answer in ${Math.round((deps?.capMs ?? 120_000) / 1000)}s`)), deps?.capMs ?? 120_000); })]).finally(() => clearTimeout(timer)));
       const down = isExternal(m) ? "" : claudeDown(text.split(/\r?\n/));
       if (down) throw new Error(down);
       if (!text.trim()) throw new Error("empty answer");

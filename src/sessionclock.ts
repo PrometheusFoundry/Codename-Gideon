@@ -15,9 +15,8 @@ export function clockStep(nowMs: number, startedAtMs: number, step: number, quie
 export const pastLimit = (nowMs: number, sessionAtMs: number) => nowMs - sessionAtMs >= STOP_MS;
 /** Saved missions from before the hard cap: give them a session start, and read the old step 3 ("stopped") as capped (new step 4). */
 export function migrateClock(c: { startedAt: number; sessionAt?: number; clock?: number; status: string; capped?: boolean }): { sessionAt: number; clock?: number; capped?: boolean } | undefined {
-  if (c.sessionAt !== undefined && !(c.clock === 3 && c.status === "stopped" && !c.capped)) return undefined;
-  const legacyStop = c.sessionAt === undefined && c.clock === 3 && c.status === "stopped";
-  return { sessionAt: c.sessionAt ?? c.startedAt, ...(legacyStop || (c.clock === 3 && c.status === "stopped") ? { clock: 4, capped: true } : {}) };
+  if (c.sessionAt !== undefined) return undefined;
+  return { sessionAt: c.startedAt, ...(c.clock === 3 && c.status === "stopped" ? { clock: 4, capped: true } : {}) };
 }
 /** Builders and workers: over the 4-hour cap since they started. A missing start never counts as over (see startOrNow). */
 export const overLimit = (startedAtMs: number | undefined, nowMs: number) => startedAtMs !== undefined && pastLimit(nowMs, startedAtMs);

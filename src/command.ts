@@ -55,6 +55,7 @@ export interface CommandCtx {
   mission(cwd: string): MissionControl | undefined;
   missionBoard(cwd: string): string | undefined;
   moveToClaude(nodeId: string): Promise<void>;
+  kill(nodeId: string): void;
   save(): void;
 }
 export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean; openProject(cwd: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void }
@@ -374,7 +375,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       uLlm = parseUsageLog(log); uLimits = lim; uAt = Date.now();
     } finally { uBusy = false; uTried = true; refresh(); }
   }
-  const CLAUDE_ID = /claude|opus|sonnet|haiku/i, FAMILY = /opus|sonnet|haiku/i;
+  const CLAUDE_ID = /claude|opus|sonnet|haiku/i, FAMILY = /opus|sonnet|haiku|fable/i;
   const sumT = (l: Totals[]): Totals => l.reduce((a, t) => ({ calls: a.calls + t.calls, fresh: a.fresh + t.fresh, cached: a.cached + t.cached, costUsd: a.costUsd + t.costUsd, unpriced: a.unpriced + t.unpriced }), { calls: 0, fresh: 0, cached: 0, costUsd: 0, unpriced: 0 });
   const claudeOf = (r: Record<string, Totals>) => sumT(Object.entries(r).filter(([k]) => CLAUDE_ID.test(k)).map(([, t]) => t));
   const nTok = (n: number) => n.toLocaleString("en-US");
@@ -393,7 +394,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (!uAt) return `<section class="gdCard gdUsage">${card("Claude", "", usagePending())}</section>`;
     const now = Date.now(), tot = totals(uRows, uLlm, now - 7 * 86400000), td = claudeToday(), w7 = window7d(uRows, now), w5 = window5h(uRows, now), lv = limitsView(uLimits, now);
     const stat = (label: string, t: Totals | undefined, note = "") => `<div class="gdUStat"><small>${label}</small><b>${t ? nTok(t.fresh) : "No activity"}</b><span>${t ? esc(usd(t)) : ""}</span><small>${t ? `+ ${nTok(t.cached)} cached` : ""}${note ? ` · ${note}` : ""}</small></div>`;
-    const fam = (n: string) => sumT(Object.entries(tot).filter(([k]) => k.toLowerCase().includes(n)).map(([, t]) => t)), fams = ["opus", "sonnet", "haiku"].map((n) => [n, fam(n)] as const), max = Math.max(1, ...fams.map(([, t]) => t.fresh));
+    const fam = (n: string) => sumT(Object.entries(tot).filter(([k]) => /^claude-/i.test(k) && k.toLowerCase().includes(n)).map(([, t]) => t)), fams = ["opus", "sonnet", "haiku", "fable"].map((n) => [n, fam(n)] as const), max = Math.max(1, ...fams.map(([, t]) => t.fresh));
     const bars = fams.map(([n, t]) => `<div class="gdUBar"><span>${n[0].toUpperCase() + n.slice(1)}</span><div class="gdMeter"><i style="width:${Math.round((t.fresh / max) * 100)}%"></i></div><small>${nTok(t.fresh)} · ${esc(usd(t))}</small></div>`).join("");
     const at = (v: number) => { const ms = v < 1e12 ? v * 1000 : v, d = new Date(ms); return d.toDateString() === new Date().toDateString() ? hm(ms) : `${d.toLocaleDateString(undefined, { weekday: "short" })} ${hm(ms)}`; };
     const meter = (label: string, x?: { pct: number; resetsAt: number }) => x ? `<div class="gdULim"><span>${label}</span><div class="gdMeter ${limPct(x.pct) >= 90 ? "hot" : ""}" role="progressbar" aria-valuenow="${limPct(x.pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${limPct(x.pct)}%"></i></div><b>${limPct(x.pct)}%</b><small>resets ${at(x.resetsAt)}</small></div>` : "";
@@ -407,7 +408,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const st = ctx.settings(), out: string[] = [], fam = FAMILY.exec(m.id)?.[0].toLowerCase();
     const hit = (spec: unknown) => { const x = String(spec ?? "").trim(); return m.provider === "nvidia" ? x === `nv:${m.id}` : m.provider === "ollama" ? x === `local:${m.id}` : m.provider === "antigravity" ? x === m.id : !!fam && !/^(nv|local|agy):/.test(x) && FAMILY.exec(x)?.[0].toLowerCase() === fam; };
     for (const [spec, label] of [[st.routeLight, "Light"], [st.routeGeneral, "General"], [st.routeStrong, "Strong"], [st.routeFallback, "Fallback"], [st.chatModel, "Chat"]] as const) if (hit(spec)) out.push(label);
-    if (m.provider === "claude" && fam === "opus") out.push("GIDEON orchestrator");
+    if (m.provider === "claude" && fam) { // the mission consoles' own model family (default Opus 5.5)
+      const mf = ctx.state().boards.flatMap((b) => b.nodes).filter((n) => n.kind === "mission").map((n) => FAMILY.exec(String(n.data?.model ?? "claude-opus-5-5"))?.[0].toLowerCase());
+      if ((mf.length ? mf : ["opus"]).includes(fam)) out.push("GIDEON orchestrator");
+    }
     return out;
   }
   function usageModels() {
@@ -853,8 +857,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (projTab === "instructions") {
       const t = root.querySelector<HTMLTextAreaElement>("#gdInstr")!;
       const show = () => { t.value = instr.text; const n = root.querySelector<HTMLElement>("[data-instrnote]"); if (n) n.textContent = instr.note; };
+      const c0 = projCwd; // the read below belongs to this project even if the user switches before it returns
       if (instr.cwd === projCwd && instr.dirty) show();
-      else invoke<string>("read_text", { path: `${projCwd}/CLAUDE.md` }).then((x) => ({ text: x, note: "" }), () => ({ text: "", note: "No CLAUDE.md yet. Save creates it." })).then((r) => { instr = { cwd: projCwd, dirty: false, ...r }; show(); });
+      else invoke<string>("read_text", { path: `${c0}/CLAUDE.md` }).then((x) => ({ text: x, note: "" }), () => ({ text: "", note: "No CLAUDE.md yet. Save creates it." })).then((r) => { if (c0 !== projCwd) return; instr = { cwd: c0, dirty: false, ...r }; show(); });
       t.oninput = () => { instr.text = t.value; instr.dirty = true; };
     }
     if (projTab === "memory") {
@@ -921,10 +926,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (log) log.scrollTop = log.scrollHeight;
     // A project's chat acts on that project's board.
     if (key && board()?.cwd !== key) { const b = projBoards(key)[0]; if (b) ctx.switchBoard(b.id); }
-    try { const r = await ctx.chat(planFirst ? `Plan only, don't implement: ${text}` : text, history); if (!key && board()) viaGlobal.add(board()!.cwd); msgs.push({ from: "gideon", text: r.text || "Done.", at: Date.now(), model: r.model, note: r.note }); }
-    catch (e) { msgs.push({ from: "gideon", text: `I could not get an answer: ${String(e).slice(0, 400)}`, at: Date.now(), error: true }); }
+    try { const r = await ctx.chat(planFirst ? `Plan only, don't implement: ${text}` : text, history); if (!key && board()) viaGlobal.add(board()!.cwd); if (chatMsgs(key) === msgs) msgs.push({ from: "gideon", text: r.text || "Done.", at: Date.now(), model: r.model, note: r.note }); }
+    catch (e) { if (chatMsgs(key) === msgs) msgs.push({ from: "gideon", text: `I could not get an answer: ${String(e).slice(0, 400)}`, at: Date.now(), error: true }); }
     thinking.delete(key);
-    msgs.splice(0, Math.max(0, msgs.length - 200));
+    { const m = chatMsgs(key); m.splice(0, Math.max(0, m.length - 200)); } // re-read: "New chat" may have replaced the array while waiting
     ctx.save();
     refresh();
     root.querySelector<HTMLElement>('[data-panel="chatlog"]')?.scrollTo({ top: 1e9 });
@@ -1079,7 +1084,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "view": view = act.dataset.v === "table" ? "table" : "kanban"; shell(); return renderForm();
       case "closeinsp": inspId = null; return refresh();
       case "toclaude": return void ctx.moveToClaude(act.dataset.id!);
-      case "stopnode": { const id = act.dataset.id!; if (await ask("Stop this agent's console?", { kind: "warning" })) invoke("pty_kill", { id }).catch(() => {}); return; }
+      case "stopnode": { const id = act.dataset.id!; if (await ask("Stop this agent's console?", { kind: "warning" })) ctx.kill(id); return; }
       case "addcard": formFor = formFor === "new" ? null : "new"; return renderForm();
       case "cancelcard": formFor = null; return renderForm();
       case "savecard": return saveForm();
@@ -1105,6 +1110,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "pclosews": return ctx.closeWorkspace(act.dataset.id!);
       case "instrsave": {
         const note = root.querySelector<HTMLElement>("[data-instrnote]");
+        if (instr.cwd !== projCwd) { if (note) note.textContent = "Not saved: these instructions belong to another project. Reopen this tab."; return; }
         await invoke("write_file", { path: `${projCwd}/CLAUDE.md`, text: instr.text }).then(() => { instr.dirty = false; instr.note = "Saved."; }, (x) => { instr.note = `Not saved: ${x}`; });
         if (note) note.textContent = instr.note;
         return;

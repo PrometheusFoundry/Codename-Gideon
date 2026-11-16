@@ -6,6 +6,7 @@ import { appendOutcome } from "./outlog";
 import { mergeDecision } from "./approval";
 import { overLimit, startOrNow } from "./sessionclock";
 import { isAsking } from "./stall";
+import { clipDiff, diffNeedsHuman } from "./taskstate";
 import { askExternal, isExternal, loadNvidiaModels, nvidiaModels } from "./router";
 import type { Settings } from "./types";
 
@@ -217,6 +218,14 @@ ${d.request.trim()}`);
       return fail(dirty ? "The builder left uncommitted changes and no commits; ask it to commit, then press Re-review." : "The builder made no changes.");
     }
     const results: Record<string, Verdict> = {};
+    const clipped = clipDiff(diff, 40000);
+    if (diffNeedsHuman(clipped.truncated, REVIEWS.map((k) => d.models[k]), isLocal)) { // no model call: a builder cannot fix "too large", and a partial pass must not count
+      run.stage = "human";
+      outcome("human", ["diff too large for a text-only reviewer"], "gideon");
+      log(`The diff is too large for the free (local/NVIDIA) reviewer: needs you. Review it yourself or pick Claude reviewers.`);
+      host.notify("Pipeline needs you", "The diff is too large for the free reviewer.");
+      return;
+    }
     await Promise.all(REVIEWS.map(async (k) => {
       const model = d.models[k];
       const prompt = `You are the ${LABEL[k]} reviewer in a code review pipeline. Focus only on: ${FOCUS[k]}
@@ -228,7 +237,7 @@ Only flag real problems a reviewer would block on; ignore nits. End your answer 
 ${run.spec}
 
 # Changed files
-${stat}${isLocal(model) ? `\n\n# Diff\n${diff.slice(0, 40000)}` : ""}`;
+${stat}${isLocal(model) ? `\n\n# Diff\n${clipped.text}` : ""}`;
       try {
         const out = await ask1(model, run.path, prompt);
         const j = lastJson(out);
@@ -300,8 +309,15 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
     if (run) appendOutcome(run.repo, { kind: "approval", mission: run.id, role: "approver", model: d.models.approver, verdict: decision, reasons, who });
   };
 
+  let merging = false;
   async function merge(who: "gideon" | "user" = "user") {
+    if (merging) return; // a double click must not merge (and log) twice
+    merging = true;
+    try { await merge1(who); } finally { merging = false; }
+  }
+  async function merge1(who: "gideon" | "user") {
     const run = r()!;
+    if (run.stage === "merged") return;
     const id = ["-c", "user.name=Gideon", "-c", "user.email=gideon@localhost"];
     const m = await host.git([...id, "merge", "--no-ff", "--no-edit", run.branch], run.repo);
     if (m.code) {
@@ -376,7 +392,15 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
     req.oninput = () => { d.request = req.value; host.save(); go.disabled = !d.request.trim() || busy(); };
     const go = el("button", "primary", busy() ? "Running…" : run ? "Start again" : "Start pipeline");
     go.disabled = !d.request.trim() || busy();
-    go.onclick = () => { d.run = undefined; start(); };
+    go.onclick = async () => {
+      const old = d.run;
+      if (old && old.stage !== "merged") { // "Start again" drops the old run: remove its worktree and branch like Discard does (already gone is fine)
+        if (!(await ask(`Start again? The previous run's worktree and branch ${old.branch} are deleted, including any unmerged work.`, { kind: "warning" }))) return;
+        await host.git(["worktree", "remove", "--force", old.path], old.repo).catch(() => {});
+        await host.git(["branch", "-D", old.branch], old.repo).catch(() => {});
+      }
+      d.run = undefined; start();
+    };
     const opts = el("div", "row");
     const auto = el("label", "mcheck");
     const cb = el("input");

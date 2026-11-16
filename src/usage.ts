@@ -89,7 +89,7 @@ export type LimitsView = { state: "none" } | { state: "ok"; ageMs: number; fiveH
 export function limitsView(raw: string, nowMs: number): LimitsView {
   let o: any;
   try { o = JSON.parse(raw); } catch { return { state: "none" }; }
-  const w = num(o?.written_at);
+  const w0 = num(o?.written_at), w = w0 > 0 && w0 < 1e11 ? w0 * 1000 : w0; // the bridge may write epoch seconds
   if (w > nowMs + 60000) return { state: "none" }; // a future timestamp would look fresh forever (AEGIS)
   if (!w) return { state: "none" };
   const win = (x: any) => {

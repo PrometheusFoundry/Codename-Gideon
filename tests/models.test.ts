@@ -31,3 +31,11 @@ test("agy: specs resolve to Antigravity models and are never free", () => {
   assert.equal(MODELS.filter((m) => m.provider === "antigravity").length, 6);
   assert.ok(MODELS.filter((m) => m.provider === "antigravity").every((m) => !m.free && m.id.startsWith("agy:")));
 });
+
+test("Fable 5.2 resolves as a strong, paid, unpriced Claude model", async () => {
+  const { PRICES } = await import("../src/models.ts");
+  for (const s of ["claude-fable-5-2", "fable", "Fable"]) { const m = modelInfo(s); assert.equal(m?.id, "claude-fable-5-2", s); assert.equal(m?.provider, "claude"); assert.equal(m?.tier, "strong"); assert.equal(m?.free, false); }
+  assert.equal(isFree("claude-fable-5-2"), false);
+  assert.ok(!Object.keys(PRICES).some((k) => /fable/i.test(k)));
+  assert.equal(modelInfo("claude-opus-5-5")?.id, "claude-opus-5-5");
+});

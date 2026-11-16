@@ -8,8 +8,8 @@ import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, count
 import { claudeDown } from "./router";
 import { classifyTask, routeFor } from "./classify";
 import { isAsking } from "./stall";
-import { budgetLevel, budgetMessage, startOfLocalDay } from "./budget";
-import { gatherEvidence, completionVerdict, verdictLabel } from "./evidence";
+import { budgetLevel, budgetMessage, startOfLocalDay, claudeSpend, isFreeModelId } from "./budget";
+import { missionVerdict, verdictLabel } from "./evidence";
 
 // A mission: one Claude Code session is the orchestrator. It plans, delegates to sub-agents it spawns itself on the
 // cheapest model that can do each job, reviews, and reports. Gideon launches it with a lean team, rules that keep
@@ -144,8 +144,8 @@ interface Mission {
   id: string; sessionId: string; task: string; model: string; startedAt: number; endedAt?: number;
   status: "starting" | "running" | "needs-you" | "done" | "stopped" | "ready"; summary?: string; masterId?: string; subs: SubCard[];
   chat?: boolean /* a standing orchestrator console: tasks are messages to it; it goes back to "ready" after each */;
-  base?: { fresh: number; byFamily: Record<string, number> } /* token totals when the current task was sent */;
-  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; acked?: boolean; sends?: number; checkedAt?: number;
+  base?: { fresh: number; cached?: number; byFamily: Record<string, number> } /* token totals when the current task was sent */;
+  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; wrote?: boolean /* the orchestrator itself used Edit/Write/MultiEdit/NotebookEdit this task */; lastRaw?: string /* the last accepted @@DONE report, unprefixed: to tell a stale one on screen */; acked?: boolean; sends?: number; checkedAt?: number;
   clock?: number /* session-clock steps already taken: 1 assess (3h), 2 handoff (3h15), 3 handoff-missed told (3h30), 4 stopped (3h45) */;
   sessionAt?: number /* wall-clock start of this orchestrator session (startedAt moves with each task) */;
   capped?: boolean /* the 4-hour limit was reached: nothing more goes into this console until the user confirms a new session */;
@@ -217,11 +217,12 @@ const crt = (a: string) => '"' + a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$
 const sq = (a: string) => `'${a.replace(/'/g, `'\\''`)}'`;
 const arg = (a: string) => (isWin ? crt(a) : sq(a));
 
-const fresh = (t: { input: number; output: number; cache_write: number }) => t.input + t.output + t.cache_write;
+const fresh = (t: { input: number; output: number; cache_write: number }) => t.input + t.output; // fresh = input+output; cache reads and writes count as cached, as in usage.ts
 const fmt = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
-const family = (model: string) => (/opus/i.test(model) ? "opus" : /sonnet/i.test(model) ? "sonnet" : /haiku/i.test(model) ? "haiku" : /fable/i.test(model) ? "fable" : "other");
-const MODEL_LABEL: Record<string, string> = { "claude-opus-5-5": "Opus 5.5 (GIDEON, recommended)", sonnet: "Sonnet", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable" };
+const family = (model: string) => (isFreeModelId(model) ? "free" : /opus/i.test(model) ? "opus" : /sonnet/i.test(model) ? "sonnet" : /haiku/i.test(model) ? "haiku" : /fable/i.test(model) ? "fable" : "other");
+const MODEL_LABEL: Record<string, string> = { "claude-opus-5-5": "Opus 5.5 (GIDEON, recommended)", sonnet: "Sonnet", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
 
+const WRITE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const CAPPED_MSG = "Session limit reached: confirm a new session to continue";
 
 // ---------- the mission node ----------
@@ -346,8 +347,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (c && (c.capped || pastLimit(Date.now(), c.sessionAt ?? c.startedAt))) { if (!c.capped) capSession(c, c.masterId ?? ""); c.summary = CAPPED_MSG; host.save(); render(); return; }
     if (!c?.chat || c.status !== "ready" || !task) return;
     const t = totals(c.tokens ?? []);
-    Object.assign(c, { task, pending: task, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], sends: 0, acked: false,
-      base: { fresh: t.fresh, byFamily: { ...t.byFamily } } });
+    Object.assign(c, { task, pending: task, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], wrote: false, sends: 0, acked: false,
+      base: { fresh: t.fresh, cached: t.cached, byFamily: { ...t.byFamily } } });
     d.task = "";
     host.save(); render(); host.edges();
   }
@@ -356,7 +357,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
   window.addEventListener("gideon:free-mode", onEngine);
 
   // ----- deliver the task once the orchestrator is up; keep the token meter fresh; pick up late reports -----
-  let trustWaiting = false, lastTokens = 0, starting = false, resumes = 0, unhookedSince: number | undefined, startFails = 0, nextStart = 0;
+  let failingOver = false, trustWaiting = false, lastTokens = 0, starting = false, resumes = 0, unhookedSince: number | undefined, startFails = 0, nextStart = 0;
   const tick = setInterval(() => {
     if (!root.isConnected) { controls.delete(n.id); return clearInterval(tick); }
     trustWaiting = false;
@@ -394,11 +395,11 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     }
     if (c.status !== "stopped" && !c.capped) sessionClock(c, id); // wall clock: runs in every active status, the stop never waits for a quiet console
     if (c.capped) return;
-    if (!host.freeReason() && host.running(id) && !relaunching) { // Claude stopped answering: carry on with the free models
+    if (!host.freeReason() && host.running(id) && !relaunching && !failingOver) { // Claude stopped answering: carry on with the free models
       const why = claudeDown(host.read(id, 30), host.busy(id));
-      if (why) { host.failover(why).then((moved) => moved ? relaunch(`Claude is unavailable (${why})`) : undefined); return; }
+      if (why) { failingOver = true; host.failover(why).then((moved) => moved ? relaunch(`Claude is unavailable (${why})`) : undefined).catch(() => {}).finally(() => { failingOver = false; }); return; }
     }
-    if (relaunching) return;
+    if (relaunching || failingOver) return;
     // The engine changed while this console ran (Claude came back, or the Settings switch): move at the next quiet moment, never mid-turn or into a prompt.
     if (onFree !== !!host.freeReason() && host.ready(id) && !host.busy(id) && !c.pending && !isAsking(host.read(id, 40).join("\n"))) {
       relaunch(onFree ? "Claude is back" : host.freeReason());
@@ -450,38 +451,49 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     const c = m(), id = c?.masterId;
     if (!c || !id || relaunching) return;
     relaunching = true;
-    if (c.status === "ready") c.task = ""; // nothing in hand: the check-in below is not that old task's report
-    const free = !!host.freeReason(), wasFree = onFree;
-    onFree = free;
-    host.notify(id, free ? "GIDEON moved to free models" : "GIDEON moved back to Claude", free ? `${why}. Now on: ${host.routes()}` : "This session continues on Claude.", true);
-    const file = `${await host.appDir(`missions/${c.id}`)}/orchestrator.md`;
-    const text = await invoke<string>("read_text", { path: file }).catch(() => "");
-    if (text) await invoke("write_file", { path: file, text: text.split(FREE_MARK)[0] + (free ? freeNote(host.routes()) : "") }).catch(() => {});
-    const seen = await invoke<TokenRow[]>("mission_tokens", { sessionId: c.sessionId, configDir: "" }).catch(() => []);
-    host.kill(id);
-    await new Promise((r) => setTimeout(r, 1200)); // the old process must release the console first
-    host.resume(id, !seen.length); // no transcript yet: start fresh on the same session id
-    if (c.status !== "ready" || why.startsWith("Claude")) { // a switch by the user while idle has nothing to continue
-      const task = c.task && !["done", "stopped", "ready"].includes(c.status) ? `Continue this task from where it stopped: ${c.task}` : "If my last message was not answered, answer it now. Otherwise say you are ready, then end with @@DONE.";
-      // The session and its transcript carry over both ways, so each model sees what the other did. Claude checks the free models' work before building on it.
-      const review = !free && wasFree ? " Free models carried this session while Claude was out; their work is above. Check it against the files and test output (git status, git diff, the tests) and fix what is wrong before relying on it." : "";
-      Object.assign(c, { status: "starting", pending: `${why}, so this session now runs on ${free ? "free models" : "Claude"}.${review} ${task}`, sends: 0, acked: false, sentAt: undefined, endedAt: undefined, summary: undefined });
-    }
-    relaunching = false;
+    try {
+      if (c.status === "ready") c.task = ""; // nothing in hand: the check-in below is not that old task's report
+      const free = !!host.freeReason(), wasFree = onFree;
+      onFree = free;
+      host.notify(id, free ? "GIDEON moved to free models" : "GIDEON moved back to Claude", free ? `${why}. Now on: ${host.routes()}` : "This session continues on Claude.", true);
+      const file = `${await host.appDir(`missions/${c.id}`)}/orchestrator.md`;
+      const text = await invoke<string>("read_text", { path: file }).catch(() => "");
+      if (text) await invoke("write_file", { path: file, text: text.split(FREE_MARK)[0] + (free ? freeNote(host.routes()) : "") }).catch(() => {});
+      const seen = await invoke<TokenRow[]>("mission_tokens", { sessionId: c.sessionId, configDir: "" }).catch(() => []);
+      host.kill(id);
+      await new Promise((r) => setTimeout(r, 1200)); // the old process must release the console first
+      host.resume(id, !seen.length); // no transcript yet: start fresh on the same session id
+      if (c.status !== "ready" || why.startsWith("Claude")) { // a switch by the user while idle has nothing to continue
+        const task = c.task && !["done", "stopped", "ready"].includes(c.status) ? `Continue this task from where it stopped: ${c.task}` : "If my last message was not answered, answer it now. Otherwise say you are ready, then end with @@DONE.";
+        // The session and its transcript carry over both ways, so each model sees what the other did. Claude checks the free models' work before building on it.
+        const review = !free && wasFree ? " Free models carried this session while Claude was out; their work is above. Check it against the files and test output (git status, git diff, the tests) and fix what is wrong before relying on it." : "";
+        Object.assign(c, { status: "starting", pending: `${why}, so this session now runs on ${free ? "free models" : "Claude"}.${review} ${task}`, sends: 0, acked: false, sentAt: undefined, endedAt: undefined, summary: undefined });
+      }
+    } finally { relaunching = false; }
     host.save(); render(); host.edges();
   }
 
   // ----- the 4-hour session limit, by wall clock: assess at 3h, hand off at 3h15, warn at 3h30 if that never went in, stop at 3h45 -----
+  let clockSending = false;
   function sessionClock(c: Mission, id: string) {
     const asking = isAsking(host.read(id, 40).join("\n"));
     const r = clockStep(Date.now(), c.sessionAt ?? c.startedAt, c.clock ?? 0, host.ready(id) && !asking && (c.status === "running" || c.status === "ready")); // messages go in only between turns, never into a prompt
-    if (r.action === "none") return;
+    if (r.action === "none" || clockSending) return;
+    if (r.action === "assess" || r.action === "handoff") { // advance the step and tell the user only if the console took the message; otherwise try again next tick
+      clockSending = true;
+      const text = r.action === "assess"
+        ? "Gideon session clock: 3 hours used of 4. Judge now whether this task can finish and be verified by 3h45. If not, stop starting new work and get ready to hand off."
+        : "Gideon session clock: 3h15. Write or update HANDOFF.md in the repository root now: done, failed, blocked and pending work, test results, files changed, and exact next steps. Then end with @@DONE.";
+      host.send(id, text).then((ok) => {
+        if (!ok || m() !== c || c.capped) return;
+        c.clock = r.step;
+        if (r.action === "handoff") host.notify(id, "Mission", "3h15 used: the orchestrator is writing its handoff", true);
+        host.save(); render();
+      }).catch(() => {}).finally(() => { clockSending = false; });
+      return;
+    }
     c.clock = r.step;
-    if (r.action === "assess") host.send(id, "Gideon session clock: 3 hours used of 4. Judge now whether this task can finish and be verified by 3h45. If not, stop starting new work and get ready to hand off.");
-    else if (r.action === "handoff") {
-      host.send(id, "Gideon session clock: 3h15. Write or update HANDOFF.md in the repository root now: done, failed, blocked and pending work, test results, files changed, and exact next steps. Then end with @@DONE.");
-      host.notify(id, "Mission", "3h15 used: the orchestrator is writing its handoff", true);
-    } else if (r.action === "handoff-missed") host.notify(id, "Mission", "3h30 used: the handoff prompt could not be delivered (the console was never quiet). The session stops at 3h45; ask GIDEON for HANDOFF.md yourself.", true);
+    if (r.action === "handoff-missed") host.notify(id, "Mission", "3h30 used: the handoff prompt could not be delivered (the console was never quiet). The session stops at 3h45; ask GIDEON for HANDOFF.md yourself.", true);
     else capSession(c, id);
     host.save(); render();
   }
@@ -530,6 +542,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       calls.push({ type: ti.subagent_type || "general-purpose", model: ti.model, description: String(ti.description || ti.prompt || "").slice(0, 160) });
       return;
     }
+    if (event === "working" && !b.agent_id && WRITE_TOOLS.has(b.tool_name)) c.wrote = true; // the hook body has agent_id only for a sub-agent's own tool calls, so this is the orchestrator's
     if (event === "working" && b.agent_id) {
       const card = c.subs.find((s) => s.id === b.agent_id);
       if (card && b.tool_name) { card.tools[b.tool_name] = (card.tools[b.tool_name] ?? 0) + 1; if (card.nodeId) host.refresh(card.nodeId); }
@@ -583,7 +596,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       return;
     }
     const summary = reportAfter(lines, at);
-    if (c.chat && summary === c.summary) at = -1; // the previous task's report, still on screen
+    if (c.chat && summary === c.lastRaw) at = -1; // the previous task's report, still on screen
     if (at < 0) {
       if (turnEnded && c.status === "running" && c.acked && !c.subs.some((s) => s.status === "running")) {
         c.status = "needs-you";
@@ -592,9 +605,10 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       }
       return;
     }
+    c.lastRaw = summary;
     c.summary = onFree ? `A free model's report, not checked by Claude: ${summary}` : summary; // qwen3.5:0.8b reported done with the test still failing (2026-10-31)
     // Done counts only with evidence: a tester pass and, when code changed, a reviewer SPEC pass (audit C3). No sub-agents = a chat answer.
-    const verdict = c.subs.length ? completionVerdict(gatherEvidence({ subs: c.subs })) : "verified";
+    const verdict = missionVerdict(c.subs, c.wrote); // no sub-agents: a plain answer unless the orchestrator itself wrote files
     if (verdict !== "verified") c.summary = `${verdictLabel(verdict)}: ${c.summary || answerBefore(lines, at)}`;
     c.status = c.chat ? "ready" : "done";
     c.endedAt = Date.now();
@@ -602,16 +616,16 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     updateTokens().then(() => {
       const t = totals(c.tokens ?? []), base = c.base ?? { fresh: 0, byFamily: {} };
       const byModel = Object.fromEntries(Object.entries(t.byFamily).map(([k, v]) => [k, v - (base.byFamily[k] ?? 0)]));
-      d.history.unshift({ task: c.task, at: c.startedAt, minutes: Math.round((c.endedAt! - c.startedAt) / 600) / 100, fresh: t.fresh - base.fresh, cached: t.cached,
+      d.history.unshift({ task: c.task, at: c.startedAt, minutes: Math.round((c.endedAt! - c.startedAt) / 600) / 100, fresh: Math.max(0, t.fresh - base.fresh), cached: Math.max(0, t.cached - (base.cached ?? 0)),
         byModel, subs: c.subs.length, outcome: c.summary ?? "" });
       d.history.splice(12);
       const day = startOfLocalDay(Date.now());
       if (d.spent?.day !== day) d.spent = { day, tokens: 0 };
-      d.spent.tokens += Math.max(0, t.fresh - base.fresh);
+      d.spent.tokens += claudeSpend(byModel, Math.max(0, t.fresh - base.fresh)); // only Claude families count; free-model tokens do not
       host.save();
       render();
-      writeRunLog(c, "done", byModel);
-      appendOutcome(host.cwd, { kind: "mission", mission: c.id, role: "orchestrator", persona: "GIDEON", model: c.model, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500) });
+      writeRunLog(c, verdictLabel(verdict), byModel);
+      appendOutcome(host.cwd, { kind: "mission", mission: c.id, role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500) });
     });
     host.notify(c.masterId, "Mission done", c.summary || "Finished", true); // it rings, so you know…
     host.settle(c.masterId); // …but finishing isn't "needs you": settle after notify, which marks the card
@@ -636,7 +650,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       const f = fresh(t);
       byFamily[family(model)] = (byFamily[family(model)] ?? 0) + f;
       all += f;
-      cached += t.cache_read;
+      cached += t.cache_read + t.cache_write;
       if (r.file === "orchestrator") master += f;
     }
     return { byFamily, fresh: all, cached, master };

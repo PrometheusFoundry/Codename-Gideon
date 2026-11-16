@@ -62,3 +62,43 @@ export function findCycle(deps: Record<string, string[]>): string[] | null {
   for (const n of Object.keys(deps)) { const c = visit(n); if (c) return c; }
   return null;
 }
+
+// ---------- orchestrator/pipeline helpers (pure, so they can be tested without tauri) ----------
+type Node2 = { id: string; depends_on: string[] };
+/** Makes worker ids unique (-2, -3 suffixes; a depends_on on a duplicated id points at its first holder), drops unknown/self
+ * dependencies, then drops one edge of every dependency cycle (the last edge of the closed path) until none is left, so a
+ * plan can never wait on itself. Returns the dropped cycle edges as "a->b". Mutates `ws`. */
+export function fixGraph(ws: Node2[]): string[] {
+  const seen = new Set<string>(), first = new Map<string, string>(), ren: string[] = [];
+  for (const w of ws) {
+    const orig = w.id;
+    let id = orig, k = 2;
+    while (seen.has(id)) id = `${orig}-${k++}`;
+    seen.add(id);
+    if (!first.has(orig)) first.set(orig, id);
+    ren.push(id); w.id = id;
+  }
+  for (const w of ws) w.depends_on = [...new Set(w.depends_on.map((x) => first.get(x) ?? x))].filter((x) => seen.has(x) && x !== w.id);
+  const dropped: string[] = [];
+  for (;;) {
+    const c = findCycle(Object.fromEntries(ws.map((w) => [w.id, w.depends_on])));
+    if (!c) return dropped;
+    const a = c[c.length - 2], b = c[c.length - 1], w = ws.find((x) => x.id === a)!;
+    w.depends_on = w.depends_on.filter((x) => x !== b);
+    dropped.push(`${a}->${b}`);
+  }
+}
+/** What a waiting worker should do given its dependencies' states; a failed/blocked/discarded dependency wins over "not done yet". */
+export function depGate(states: (string | undefined)[]): "ready" | "blocked" | "wait" {
+  if (states.some((s) => s === "failed" || s === "blocked" || s === "discarded")) return "blocked";
+  return states.every((s) => s === "verified" || s === "merged") ? "ready" : "wait";
+}
+/** The next model rung up, or undefined at the top or for a model that is not on the ladder (never a downgrade). */
+export const nextRung = (ladder: readonly string[], model: string) => { const i = ladder.indexOf(model); return i < 0 ? undefined : ladder[i + 1]; };
+/** Clips a diff for a text-only reviewer; a clipped diff carries a marker and must not count as a pass. */
+export function clipDiff(diff: string, max: number): { text: string; truncated: boolean } {
+  if (diff.length <= max) return { text: diff, truncated: false };
+  return { text: `${diff.slice(0, max)}\n[diff truncated: ${diff.length - max} bytes omitted]`, truncated: true };
+}
+/** True when a clipped diff would go to a text-only (local/NVIDIA) reviewer: no model should be called; a human reviews it. */
+export const diffNeedsHuman = (truncated: boolean, models: string[], isLocal: (m: string) => boolean) => truncated && models.some(isLocal);

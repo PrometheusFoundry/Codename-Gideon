@@ -64,7 +64,7 @@ pub fn start_hook_server(app: AppHandle) -> HookServer {
 }
 
 fn serve(s: TcpStream, token: &str, app: &AppHandle, pending: &Pending) -> Option<()> {
-    let (mut s, method, path, headers, body) = read_request(s)?;
+    let (mut s, method, path, headers, body) = read_request(s, token)?;
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     match parts[..] {
         [t, "free", "v1", ref rest @ ..] if t == token => crate::freeproxy::serve(app, s, &method, rest, &headers, &body),
@@ -72,12 +72,12 @@ fn serve(s: TcpStream, token: &str, app: &AppHandle, pending: &Pending) -> Optio
             // Hand the call to the UI (which owns the board) and wait for its answer.
             let rid = RID.fetch_add(1, Ordering::Relaxed);
             let (tx, rx) = mpsc::channel();
-            pending.lock().unwrap().insert(rid, tx);
+            pending.lock_ok().insert(rid, tx);
             let _ = app.emit("api-call", ApiCall { rid, body: String::from_utf8_lossy(&body).into() });
             let reply = rx
                 .recv_timeout(std::time::Duration::from_secs(300))
                 .unwrap_or_else(|_| r#"{"ok":false,"error":"Gideon did not answer in time"}"#.into());
-            pending.lock().unwrap().remove(&rid);
+            pending.lock_ok().remove(&rid);
             let head = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 reply.len()
@@ -97,7 +97,7 @@ fn serve(s: TcpStream, token: &str, app: &AppHandle, pending: &Pending) -> Optio
 /// The UI's answer to an `api-call`.
 #[tauri::command]
 pub fn api_reply(hooks: State<HookServer>, rid: u64, json: String) {
-    if let Some(tx) = hooks.pending.lock().unwrap().remove(&rid) {
+    if let Some(tx) = hooks.pending.lock_ok().remove(&rid) {
         let _ = tx.send(json);
     }
 }
@@ -251,18 +251,34 @@ pub fn listening() -> Vec<(u32, u16)> {
 
 /// Method, path, headers (names and values as sent; never logged) and body of one request.
 type Request = (TcpStream, String, String, Vec<(String, String)>, Vec<u8>);
-fn read_request(s: TcpStream) -> Option<Request> {
+const MAX_HEAD: usize = 64 * 1024;
+
+/// True when the first path segment is the launch token.
+fn path_has_token(path: &str, token: &str) -> bool {
+    path.trim_start_matches('/').split('/').next() == Some(token)
+}
+
+/// One header line, counted against the shared head budget; None when the budget runs out before the line ends.
+fn head_line(r: &mut impl BufRead, used: &mut usize) -> Option<String> {
+    let mut h = String::new();
+    let n = r.by_ref().take((MAX_HEAD - *used) as u64).read_line(&mut h).ok()?;
+    *used += n;
+    (n > 0 && h.ends_with('\n')).then_some(h)
+}
+
+/// The body is read only when the path carries `token`; otherwise it stays empty and `serve` answers 404.
+fn read_request(s: TcpStream, token: &str) -> Option<Request> {
     s.set_read_timeout(Some(std::time::Duration::from_secs(2))).ok()?;
     let mut r = BufReader::new(s.try_clone().ok()?);
-    let mut line = String::new();
-    r.read_line(&mut line).ok()?;
+    let mut used = 0usize;
+    let line = head_line(&mut r, &mut used)?;
     let method = line.split_whitespace().next()?.to_string();
     let path = line.split_whitespace().nth(1)?.to_string();
     let mut len = 0usize;
     let mut headers = vec![];
     loop {
-        let mut h = String::new();
-        if r.read_line(&mut h).ok()? == 0 || h == "\r\n" {
+        let h = head_line(&mut r, &mut used)?;
+        if h == "\r\n" || h == "\n" {
             break;
         }
         if let Some((k, v)) = h.split_once(':') {
@@ -272,6 +288,7 @@ fn read_request(s: TcpStream) -> Option<Request> {
             headers.push((k.trim().to_string(), v.trim().to_string()));
         }
     }
+    if !path_has_token(&path, token) { len = 0; }
     if len > 32 * 1024 * 1024 { return None; } // over the cap: refuse rather than forward a cut body (AEGIS)
     let mut body = vec![0u8; len]; // Claude Code's API calls in free mode carry the whole conversation
     r.read_exact(&mut body).ok()?;
@@ -336,7 +353,7 @@ fn allowed_roots(app: &AppHandle) -> Vec<PathBuf> {
         }
     }
     roots.push(std::env::temp_dir());
-    roots.extend(app.state::<Granted>().0.lock().unwrap().iter().cloned());
+    roots.extend(app.state::<Granted>().0.lock_ok().iter().cloned());
     roots
 }
 
@@ -399,7 +416,7 @@ pub async fn new_project_dir(app: AppHandle, location: String, folder: String) -
         }
     }
     std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
-    app.state::<Granted>().0.lock().unwrap().insert(path);
+    app.state::<Granted>().0.lock_ok().insert(path);
     Ok(empty)
 }
 
@@ -499,7 +516,7 @@ pub async fn pick_folder(app: AppHandle, title: Option<String>) -> Option<String
         d = d.set_title(t);
     }
     let path = d.blocking_pick_folder()?.into_path().ok()?;
-    app.state::<Granted>().0.lock().unwrap().insert(path.clone());
+    app.state::<Granted>().0.lock_ok().insert(path.clone());
     Some(path.to_string_lossy().into_owned())
 }
 
@@ -522,7 +539,7 @@ pub async fn pick_save(app: AppHandle, default_path: Option<String>, filter_name
         d = d.add_filter(filter_name.unwrap_or_default(), &exts);
     }
     let path = d.blocking_save_file()?.into_path().ok()?;
-    app.state::<Granted>().0.lock().unwrap().insert(path.clone());
+    app.state::<Granted>().0.lock_ok().insert(path.clone());
     Some(path.to_string_lossy().into_owned())
 }
 
@@ -577,10 +594,17 @@ pub fn hook_url(hooks: State<HookServer>, id: String, event: String) -> Result<S
     Ok(format!("http://127.0.0.1:{}/{}/{id}/{event}", hooks.port, hooks.token))
 }
 
+/// Variables child processes must not inherit: Claude Code's session markers (a nested session has no transcripts) and the NVIDIA key,
+/// which only the Rust core uses (`gideon llm` goes through the core, not the console's environment).
+pub fn drop_from_child_env(k: &str) -> bool {
+    k == "CLAUDECODE" || k.starts_with("CLAUDE_CODE_") || k.eq_ignore_ascii_case("NVIDIA_API_KEY")
+}
+
 /// Commands we start are top-level sessions, even if Gideon was launched from inside Claude Code.
 pub fn strip_claude_session_env(c: &mut std::process::Command) {
+    c.env_remove("NVIDIA_API_KEY"); // unconditional: a key set after Gideon started is still not for children
     for (k, _) in std::env::vars() {
-        if k == "CLAUDECODE" || k.starts_with("CLAUDE_CODE_") {
+        if drop_from_child_env(&k) {
             c.env_remove(k);
         }
     }
@@ -632,6 +656,39 @@ pub struct UsageRow {
     cache_write: u64,
 }
 
+/// A folder the webview asks to scan: local only (a UNC path would open outbound SMB), no stream or secret paths (AEGIS).
+/// Custom account folders (CLAUDE_CONFIG_DIR, CODEX_HOME) are legitimate, so unlike `usage_scan` this is not limited to the default.
+fn is_disk_path(p: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    if !cfg!(windows) {
+        let s = p.to_string_lossy();
+        return !s.starts_with("//");
+    }
+    // Both slashes are separators on Windows: `/\host\share` and `\/host/share` are UNC paths too. `\??\UNC` has no std prefix, so it fails the Prefix test.
+    let s = p.to_string_lossy().replace('/', "\\");
+    let p = Path::new(&s);
+    p.has_root() && matches!(p.components().next(), Some(Component::Prefix(x)) if matches!(x.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+}
+
+fn scan_dir_ok(p: &Path) -> bool {
+    // The lexical drive test comes first: resolve() canonicalizes, which would already contact a UNC share.
+    if !is_disk_path(p) || scope::has_stream(p) || scope::is_denied(p) {
+        return false;
+    }
+    let r = scope::resolve(p); // a directory link to a UNC target resolves to a non-disk path
+    is_disk_path(&r) && !scope::has_stream(&r) && !scope::is_denied(&r)
+}
+
+/// Locks that survive a poisoned mutex: one panicked thread must not make every later command panic.
+pub trait LockOk<T> {
+    fn lock_ok(&self) -> std::sync::MutexGuard<'_, T>;
+}
+impl<T> LockOk<T> for Mutex<T> {
+    fn lock_ok(&self) -> std::sync::MutexGuard<'_, T> {
+        self.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 fn jsonl_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = e.path();
@@ -654,6 +711,9 @@ pub async fn claude_usage(dirs: Vec<String>, since: String) -> Vec<UsageRow> {
     let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
     let mut files = vec![];
     for d in dirs {
+        if !d.is_empty() && !scan_dir_ok(Path::new(&d)) {
+            continue;
+        }
         let root = if d.is_empty() { Path::new(&home).join(".claude") } else { PathBuf::from(d) }.join("projects");
         let mut found = vec![];
         jsonl_files(&root, &mut found);
@@ -880,7 +940,11 @@ pub fn list_files(app: AppHandle, root: String, ext: String) -> Vec<String> {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let p = e.path();
             let name = e.file_name().to_string_lossy().into_owned();
-            if p.is_dir() {
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_symlink() {
+                continue; // no links or junctions: they could leave the root or loop (AEGIS)
+            }
+            if ft.is_dir() {
                 // Hidden folders (.claude, .omc, …) hold tool state, not the project's notes.
                 if !name.starts_with('.') && !SKIP.contains(&name.as_str()) && out.len() < 5000 {
                     walk(&p, root, ext, out);
@@ -928,16 +992,18 @@ pub async fn codex_usage(home: String) -> Option<serde_json::Value> {
     let home = if home.is_empty() {
         let h = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).ok()?;
         Path::new(&h).join(".codex")
-    } else {
+    } else if scan_dir_ok(Path::new(&home)) {
         PathBuf::from(home)
+    } else {
+        return None;
     };
     let mut files = vec![];
     jsonl_files(&home.join("sessions"), &mut files);
     files.sort_by_key(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok());
     for f in files.iter().rev().take(5) {
-        let text = std::fs::read_to_string(f).ok()?;
+        let Ok(text) = std::fs::read_to_string(f) else { continue }; // one unreadable log must not hide the others
         for line in text.lines().rev().filter(|l| l.contains("rate_limits")) {
-            let v: serde_json::Value = serde_json::from_str(line).ok()?;
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
             let rl = v.pointer("/payload/rate_limits").or_else(|| v.pointer("/payload/info/rate_limits")).or_else(|| v.get("rate_limits"));
             if let Some(rl) = rl.filter(|r| r.is_object()) {
                 return Some(rl.clone());
@@ -1018,7 +1084,7 @@ pub fn nv_blocking(log: Option<PathBuf>, key: String, path: String, body: Option
     let mut out = Err(String::new());
     for attempt in 0..5 {
         loop {
-            let mut q = NV_CALLS.lock().unwrap();
+            let mut q = NV_CALLS.lock_ok();
             while q.front().is_some_and(|t| t.elapsed().as_secs() >= 60) { q.pop_front(); }
             if q.len() < 35 { q.push_back(std::time::Instant::now()); break; }
             let wait = std::time::Duration::from_secs(60).saturating_sub(q.front().unwrap().elapsed());
@@ -1074,7 +1140,7 @@ static STREAM_PIDS: std::sync::LazyLock<Mutex<HashMap<String, u32>>> = std::sync
 /// Stops a stream's process and everything it started (claude runs under cmd.exe, hence /T).
 #[tauri::command]
 pub fn stream_kill(id: String) -> Result<(), String> {
-    let pid = *STREAM_PIDS.lock().unwrap().get(&id).ok_or("Not running")?;
+    let pid = *STREAM_PIDS.lock_ok().get(&id).ok_or("Not running")?;
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -1099,7 +1165,8 @@ pub fn run_stream(app: AppHandle, id: String, cwd: String, program: String, args
         c.creation_flags(0x0800_0000);
     }
     let mut child = c.spawn().map_err(|e| e.to_string())?;
-    STREAM_PIDS.lock().unwrap().insert(id.clone(), child.id());
+    let pid = child.id();
+    STREAM_PIDS.lock_ok().insert(id.clone(), pid);
     let mut pipe = child.stdin.take().unwrap();
     std::thread::spawn(move || {
         let _ = pipe.write_all(stdin.as_bytes());
@@ -1129,7 +1196,11 @@ pub fn run_stream(app: AppHandle, id: String, cwd: String, program: String, args
             let _ = app.emit("stream-out", StreamChunk { id: id.clone(), chunk });
         }
         let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
-        STREAM_PIDS.lock().unwrap().remove(&id);
+        let mut pids = STREAM_PIDS.lock_ok();
+        if pids.get(&id) == Some(&pid) {
+            pids.remove(&id); // a newer stream may have reused this id
+        }
+        drop(pids);
         let stderr = err_text.join().unwrap_or_default();
         let _ = app.emit("stream-done", StreamDone { id, code, stderr });
     });
@@ -1180,6 +1251,9 @@ fn transcript_tokens(path: &Path) -> HashMap<String, ModelTokens> {
 /// Looks in ~/.claude/projects/*/<session>.jsonl and its <session>/subagents/ folder.
 #[tauri::command]
 pub async fn mission_tokens(session_id: String, config_dir: String) -> Vec<TranscriptTokens> {
+    if !is_uuid(&session_id) || (!config_dir.is_empty() && !scan_dir_ok(Path::new(&config_dir))) {
+        return vec![]; // a session id with `..` or a separator would climb out of projects/
+    }
     let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
     let root = if config_dir.is_empty() { Path::new(&home).join(".claude") } else { PathBuf::from(config_dir) }.join("projects");
     let mut out = vec![];
@@ -1213,8 +1287,10 @@ pub async fn codex_tokens(home: String, since: String) -> Vec<DayTokens> {
     let home = if home.is_empty() {
         let h = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
         Path::new(&h).join(".codex")
-    } else {
+    } else if scan_dir_ok(Path::new(&home)) {
         PathBuf::from(home)
+    } else {
+        return vec![];
     };
     let mut files = vec![];
     jsonl_files(&home.join("sessions"), &mut files);
@@ -1520,5 +1596,52 @@ ollama"] { assert_eq!(usage_provider(bad), None, "{bad:?}"); }
         assert_eq!(scan_projects(&root, 1_794_045_630_000).len(), 2, "since filters rows");
         assert!(scan_projects(&root, u64::MAX / 2).is_empty(), "mtime filter skips every file");
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod hardening_tests {
+    use super::*;
+
+    #[test]
+    fn scan_dir_refuses_unc_streams_and_secrets() {
+        for bad in [r"\\evil\share", "//evil/share", r"/\host\share", r"\/host/share", r"\??\UNC\host\share", r"\\?\UNC\host\share",
+            r"C:\x\.codex\auth.json", r"C:\x:stream", r"C:\Users\a\.ssh", "C:foo", r"relative\dir", ""] {
+            assert!(!scan_dir_ok(Path::new(bad)), "{bad}");
+        }
+        for good in [r"C:\Users\a\.claude-work", r"C:\Users\x", r"\\?\C:\Users\x", "C:/Users/x"] {
+            assert!(!cfg!(windows) || scan_dir_ok(Path::new(good)), "{good}");
+        }
+    }
+
+    #[test]
+    fn children_do_not_inherit_the_nvidia_key() {
+        assert!(drop_from_child_env("NVIDIA_API_KEY") && drop_from_child_env("nvidia_api_key") && drop_from_child_env("CLAUDECODE"));
+        assert!(!drop_from_child_env("PATH") && !drop_from_child_env("NVIDIA_VISIBLE_DEVICES"));
+    }
+
+    #[test]
+    fn token_is_the_first_path_segment() {
+        assert!(path_has_token("/abc/free/v1/messages", "abc"));
+        assert!(!path_has_token("/abcd/api", "abc") && !path_has_token("/", "abc"));
+    }
+
+    /// Sends `raw` to read_request over loopback and returns its answer (the sender stays open, so a wrong read would block until the 2 s timeout).
+    fn through(raw: Vec<u8>, token: &str) -> Option<Request> {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut c = TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        let (s, _) = l.accept().unwrap();
+        std::thread::spawn(move || { let _ = c.write_all(&raw); std::thread::sleep(std::time::Duration::from_secs(3)); });
+        read_request(s, token)
+    }
+
+    #[test]
+    fn header_is_capped_and_body_waits_for_the_token() {
+        assert!(through(format!("GET /t/x HTTP/1.1\r\nX: {}\r\n\r\n", "a".repeat(70_000)).into_bytes(), "t").is_none());
+        let ok = through(b"POST /t/api HTTP/1.1\r\nContent-Length: 2\r\n\r\nhi".to_vec(), "t").unwrap();
+        assert_eq!(ok.4, b"hi");
+        // wrong token + a promised 30 MiB body: nothing is read or allocated, the caller gets an empty body (and 404s)
+        let bad = through(b"POST /nope/api HTTP/1.1\r\nContent-Length: 31457280\r\n\r\n".to_vec(), "t").unwrap();
+        assert!(bad.4.is_empty());
     }
 }

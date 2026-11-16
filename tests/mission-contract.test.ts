@@ -37,3 +37,15 @@ test("debugger, security and docs are on the roster, delegable and mapped to the
     assert.equal(personaFor(k).id, p, k);
   }
 });
+
+test("Fable 5.2 is a selectable orchestrator label; the default stays Opus 5.5", () => {
+  assert.ok(mission.includes('"claude-fable-5-2": "Fable 5.2"'));
+  assert.ok(mission.includes('model: "claude-opus-5-5", opusSet: true'));
+});
+test("mission wiring: raw report kept apart, fail-closed verdict, guarded relaunch/failover, send result checked", () => {
+  assert.ok(mission.includes("c.lastRaw"));
+  assert.ok(mission.includes("missionVerdict(c.subs, c.wrote)") && mission.includes("!b.agent_id && WRITE_TOOLS.has(b.tool_name)"));
+  assert.ok(mission.includes("failingOver"));
+  assert.ok(/try \{[\s\S]*\} finally \{\s*relaunching = false;/.test(mission));
+  assert.ok(mission.includes("writeRunLog(c, verdictLabel(verdict)") && mission.includes('model: c.model, verdict,'));
+});

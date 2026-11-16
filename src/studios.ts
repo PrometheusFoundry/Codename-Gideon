@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { pendingSaver } from "./pendingsave.ts";
 import { listen } from "@tauri-apps/api/event";
 import "highlight.js/styles/github-dark.css";
 import { marked } from "marked";
@@ -202,7 +203,15 @@ export function mountVault(body: HTMLElement, n: Node, ctx: Ctx) {
     if (!files.length) list.append(el("small", "hint", "No Markdown files in this repo yet."));
     open();
   }
+  const saver = pendingSaver((path, text) => invoke("write_file", { path, text }));
+  const flush = async () => {
+    clearTimeout(timer);
+    const err = await saver.flush();
+    if (err) { saved.textContent = `not saved: ${err}`; timer = window.setTimeout(flush, 5000); } // stays queued and visible until a write succeeds
+    else saved.textContent = "saved";
+  };
   async function open() {
+    await flush();
     list.querySelectorAll<HTMLElement>(".trow").forEach((b, i) => b.classList.toggle("on", files[i] === d.open));
     text = d.open ? await invoke<string>("read_text", { path: join(ctx.cwd, d.open) }).catch(() => "") : "";
     title.textContent = d.open ?? "No note open";
@@ -213,11 +222,9 @@ export function mountVault(body: HTMLElement, n: Node, ctx: Ctx) {
     text = ta.value;
     saved.textContent = "…";
     clearTimeout(timer);
-    timer = window.setTimeout(async () => {
-      if (!d.open) return;
-      await invoke("write_file", { path: join(ctx.cwd, d.open), text });
-      saved.textContent = "saved";
-    }, 600);
+    if (!d.open) return;
+    saver.set(join(ctx.cwd, d.open), text); // path and text captured now, so a note switch can't redirect the write
+    timer = window.setTimeout(flush, 600);
   };
   prev.onclick = (e) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[data-note]");

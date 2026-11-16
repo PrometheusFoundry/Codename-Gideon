@@ -39,3 +39,9 @@ test("classify: review fixes (token budget, release notes, add error handling)",
   assert.equal(classifyTask("add error handling to the parser").kind, "feature");
   assert.equal(classifyTask("rotate the API key used by the planner").risk, "high");
 });
+
+test("risk: auth words are high, author words are not", async () => {
+  const { classifyTask } = await import("../src/classify.ts");
+  for (const t of ["fix the auth flow", "add authentication", "check authz", "authorize the user", "rotate authorizations", "authenticate first", "authn rules", "rename authMiddleware", "leaky auth_token", "authProvider breaks", "authed users", "authorise the user", "authorisation rules"]) assert.equal(classifyTask(t).risk, "high", t);
+  for (const t of ["credit the author", "the authored commits", "update authors list", "the authority of the maintainer"]) assert.equal(classifyTask(t).risk, "low", t);
+});

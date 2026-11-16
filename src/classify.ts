@@ -17,7 +17,7 @@ const KINDS: [Kind, RegExp][] = [
   ["question", /^\s*(what|why|how|where|when|who|which|is|are|does|do|can|could|should|explain)\b|\?\s*$/i],
 ];
 const RISK: [string, RegExp][] = [
-  ["auth", /\b(auth\w*|login|password|oauth|access token|auth token|bearer|jwt|api key|permission)s?\b/i],
+  ["auth", /\b(auth(?!or(?!i[sz]))\w*|login|password|oauth|access token|auth token|bearer|jwt|api key|permission)s?\b/i],
   ["credentials/secrets", /\b(credentials?|secrets?|api[ _-]?keys?|\.env)\b/i],
   ["network", /\b(network|http|https|socket|webhook|firewall|cors)\b/i],
   ["subprocess", /\b(subprocess|spawn|exec|shell|powershell|child process|pty)\b/i],

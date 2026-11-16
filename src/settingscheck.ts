@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS, type Settings } from "./types.ts";
 export interface SettingProblem { field: string; problem: string; fixed: unknown }
 
 const ENUMS: Record<string, readonly string[]> = {
-  plannerEngine: ["off", "cli", "http"], shell: ["powershell", "pwsh", "cmd"], background: ["dots", "grid", "plain"], theme: ["system", "light", "dark"],
+  plannerEngine: ["off", "cli", "http"], shell: ["powershell", "pwsh", "cmd", "wsl"], background: ["dots", "grid", "plain"], theme: ["system", "light", "dark"],
 };
 const URLS = ["plannerUrl"];
 // Sane ranges (inclusive). maxWorkers/maxRetries may be stored as numeric strings; fontSize is a px string.

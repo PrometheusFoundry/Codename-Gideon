@@ -67,3 +67,19 @@ test("gatherEvidence: a coder that only wrote a text file is not a code change",
   assert.equal(completionVerdict(e), "verified");
   assert.equal(gatherEvidence({ subs: [sub("coder", "Files changed: src/a.ts"), sub("tester", "pass")] }).codeChanged, true);
 });
+
+test("fail lines: a zero count or 'fail-safe' is not a verdict; real FAIL lines still fail", () => {
+  for (const t of ["pass\nFail: 0", "pass\nFail-safe mode checked", "pass\nfail: 0\n"]) assert.equal(gatherEvidence({ subs: [sub("tester", t)] }).tests, "pass", t);
+  for (const t of ["FAIL", "fail: 3", "pass\nFAIL src/x.test.ts"]) assert.equal(gatherEvidence({ subs: [sub("tester", t)] }).tests, "fail", t);
+});
+
+test("missionVerdict: no sub-agents is verified unless the orchestrator wrote files; with subs the evidence decides", async () => {
+  const { missionVerdict } = await import("../src/evidence.ts");
+  assert.equal(missionVerdict([], false), "verified");
+  assert.equal(missionVerdict([], undefined), "verified");
+  assert.equal(missionVerdict([], true), "unverified");
+  assert.equal(missionVerdict([sub("tester", "pass"), sub("coder", "x")], false), "unverified");
+  assert.equal(missionVerdict([sub("tester", "fail")], false), "failed");
+  assert.equal(missionVerdict([sub("tester", "pass")], true), "unverified"); // the orchestrator edited files itself: tests alone are not enough
+  assert.equal(missionVerdict([sub("tester", "pass"), sub("reviewer", "SPEC: pass\nQUALITY: pass")], true), "verified");
+});

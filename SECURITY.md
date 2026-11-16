@@ -6,7 +6,7 @@ This file describes what Gideon protects, where its trust boundaries are, which 
 
 | Asset | Where it lives | Notes |
 |---|---|---|
-| NVIDIA API key | `NVIDIA_API_KEY` in the Windows user environment | Read only by the Rust core (`src-tauri/src/extras.rs`). Never sent to the webview. Error text has the key replaced with `[key]`. |
+| NVIDIA API key | `NVIDIA_API_KEY` in the Windows user environment | Read only by the Rust core (`src-tauri/src/extras.rs`). Never sent to the webview. Error text has the key replaced with `[key]`. Gideon removes `NVIDIA_API_KEY` from the environment of the consoles and child commands it starts (0.9.49, 2026-11-16); before this change the key was inherited by them. Residual: a process running as the same user can still read a key stored in the user environment from the registry. |
 | Planner key | `plannerKey` in board settings, saved in `boards.json` | Stored in plaintext. Open gap B5. |
 | Boards and backups | `boards.json` in the app data folder (`%APPDATA%\com.paddock.app`). Install backups go to `%USERPROFILE%\.paddock`. `npm run backup` writes bundles to `OneDrive\Backups\Codename-Gideon`. | Boards hold settings, the planner key and saved terminal scrollback. |
 | Repos and worktrees | The projects the user opens, and the git worktrees that pipelines and team runs create | Agents write here. Merges are local. Nothing is pushed. |
@@ -23,6 +23,7 @@ This file describes what Gideon protects, where its trust boundaries are, which 
    - Model text that reaches a command line (model and agent names, `gideon html`, `browse` URLs, the Open button) passes `src/guard.ts` first: `safeToken`, `safeUrl`, `insideRoot`. `nvidia_post` uses a fixed host and a path allowlist.
 2. **Consoles and agents versus the local API.** The local API listens on 127.0.0.1 and needs the token in its URL path. Every console receives the URL through `PADDOCK_API`. An agent that holds it can spawn, send to and stop other consoles. Spawned consoles inherit the global auto-approve setting if it is on.
 3. **Free mode sends project content to the free models.** When GIDEON runs without Claude (`src-tauri/src/freeproxy.rs`), the whole conversation, including any file a tool read, goes to local Ollama first and to NVIDIA Build when Ollama fails or a reply does nothing. NVIDIA's free-tier data terms are UNVERIFIED. It runs on the local API's token, the key stays in the Rust core, and Claude Code's own permission prompts still apply. A route that is not `nv:` or `local:` is skipped, so it can never fall to a paid model.
+   - **Hybrid mode (0.9.49, 2026-11-16).** With `haikuOnNvidia` on (the default), a Haiku turn is sent with its conversation to the NVIDIA free tier only when every tool it carries is one of Read, Grep, Glob, LS, WebFetch, WebSearch or TodoWrite. Any other tool set goes to Anthropic. This applies to every project.
 4. **External content is untrusted.** This covers web nodes (iframes), rendered markdown and SVG, the Graphify viewer, model output and repository files. Markdown and SVG are sanitized with DOMPurify (`src/studios.ts`). Sanitizing does not make content safe to act on. Content from these sources does not grant permission. Model output is data. The one place a model verdict acts as approval is the pipeline merge gate, described below.
 
 ## Permission tiers
@@ -57,6 +58,10 @@ The five tiers come from the GIDEON master plan: 1 read approved docs and permit
 5. **No backlog ID (audit 15.d).** Gideon keeps no durable record of decisions made in Claude Code's permission prompts. Those answers are not in the outcomes log.
 6. **B2, partly open.** A model's "approve" verdict merges without a click while `autoMerge` is on. The approver is a model.
 7. **B3, mostly closed.** The session limit is a timer in the app's UI and runs only while the app is open.
+8. **Open (0.9.49, 2026-11-16).** The read-only exception for `~/.claude.json` still returns MCP server env and header values to the webview. The design AEGIS proposed is a Rust `write_mcp_config` command.
+9. **Open (0.9.49, 2026-11-16).** Any process running as the same user can read the NVIDIA key through `reg query HKCU\Environment`. Closing this needs the key moved out of the user environment, for example into Windows Credential Manager.
+10. **Open (0.9.49, 2026-11-16).** The local API can be held by a slow pre-auth connection, which holds a thread.
+11. **Open (0.9.49, 2026-11-16).** The CSP allows all of cdn.jsdelivr.net, not only the voice models' ONNX runtime.
 
 ## Key rotation
 

@@ -14,7 +14,16 @@ This file lists how Gideon is checked today, what the automated tests cover, and
 
 ## Last recorded run
 
-On 2026-10-25, in the repository working copy (with uncommitted changes). The working copy was still changing during the session, so the counts are for the time of each run:
+On 2026-11-16, source only (on `main` at base 2678a44, built and installed as 0.9.49; no check of the fixes in the running app), GIDEON ran these checks on the final tree:
+
+- `npm test`: 258 tests, 258 pass, 0 fail, 0 skipped (was 236 before the bug hunt and fix pass).
+- `npx tsc --noEmit`: exit 0.
+- `npx vite build`: exit 0.
+- `cargo test --lib -j 1`: exit 0, 30 passed, 0 failed, 0 ignored.
+- `npm run check`: NOT RUN.
+- Any check in the running app: NOT RUN.
+
+Earlier, on 2026-10-25, in the repository working copy (with uncommitted changes). The working copy was still changing during the session, so the counts are for the time of each run:
 
 - `npm test`: 78 tests, 78 pass, 0 fail (the same command gave 75 earlier that day, before the working copy changed).
 - `npx tsc --noEmit`: exit 0.
@@ -35,10 +44,12 @@ On 2026-10-25, in the repository working copy (with uncommitted changes). The wo
 - `src-tauri/src/freeproxy.rs` (`cargo test --lib freeproxy`, 7 tests): model order, request and reply translation, stream events, the small prompt for local models, a reply that ignores its tools. Live runs through a dev copy, 2026-10-31: `docs/free-mode.md`.
 - `tests/sessionclock.test.ts`: the 3h, 3h15, 3h30 and 3h45 steps; wall-clock timing; no step repeats.
 - `tests/taskstate.test.ts`: legal and illegal transitions; mappings from the older state enums; dependency cycle detection.
+- `tests/orchestrator-graph.test.ts` (added 2026-11-16, source only): the dependency gate (a failed dependency blocks), the escalation rule that never downgrades, duplicate worker id suffixes, cycle breaking, diff clipping, and when a text-only reviewer needs a human.
+- `tests/ui-pendingsave.test.ts` (added 2026-11-16, source only): Markdown note autosave in `src/pendingsave.ts`: a failed save is kept and retried, a switch of note keeps each note's own path, and an edit made during a write is not cleared by the older write.
 
 ## What is not covered
 
-- Most Rust code in `src-tauri/`. Only `scope.rs` and `freeproxy.rs` have tests, and no script runs `cargo test`.
+- Most Rust code in `src-tauri/`. `scope.rs`, `freeproxy.rs` and `extras.rs` have tests (30 in total with `cargo test --lib`), and no script runs `cargo test`.
 - `src/main.ts` and the other DOM code. Much of the UI logic sits inside DOM mount functions that `node --test` cannot run.
 - `src/orchestrator.ts`: the Team run scheduler, retries, escalation and merging. `src/taskstate.ts` defines the state table, but no runtime code uses it yet, so only the table is tested.
 - Most of `src/mission.ts` and `src/pipeline.ts`. Only the session clock and the merge gate are tested.
@@ -47,6 +58,7 @@ On 2026-10-25, in the repository working copy (with uncommitted changes). The wo
 - Live model calls to NVIDIA and Ollama. `docs/nvmatrix.mjs` and `docs/olmatrix.mjs` are recorded-run scripts, not tests.
 - Performance. There are no baselines and no regression checks.
 - Continuous integration. The repository has no CI workflow.
+- As of 2026-11-16, `src/mission.ts`, `src/orchestrator.ts`, `src/pipeline.ts`, `src/main.ts`, `src/command.ts` and `src/studios.ts` are covered only through extracted pure helpers and source-text checks (tests that read the module's source as text, as `tests/mission-contract.test.ts` does). Their behaviour is not checked by running the modules.
 
 ## Adding a test
 

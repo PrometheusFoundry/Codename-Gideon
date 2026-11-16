@@ -29,3 +29,8 @@ test("unknown keys kept, input not mutated, problems never carry the bad value",
   assert.equal(r.extra, 1); assert.equal(r.plannerKey, ""); assert.equal((s as any).plannerKey, 5);
   assert.ok(!JSON.stringify(checkSettings(s)).includes("5,"));
 });
+test("shell wsl is a valid choice and is not reset", () => {
+  assert.equal(checkSettings(bad({ shell: "wsl" })).length, 0);
+  assert.equal((repairSettings(bad({ shell: "wsl" })) as any).shell, "wsl");
+  assert.equal(checkSettings(bad({ shell: "zsh" })).length, 1);
+});

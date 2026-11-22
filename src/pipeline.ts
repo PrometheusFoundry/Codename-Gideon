@@ -3,6 +3,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { type Node, el, esc } from "./types";
 import { reportAfter } from "./mission";
 import { appendOutcome } from "./outlog";
+import { vaultProjectDir } from "./patterns";
 import { mergeDecision } from "./approval";
 import { overLimit, startOrNow } from "./sessionclock";
 import { isAsking } from "./stall";
@@ -35,6 +36,7 @@ export interface PipelineHost {
   showText(title: string, text: string): void;
   settings(): Settings;
   vault(): string;
+  project(): string; // the board's name: the vault folder for this project's run logs
 }
 
 type StageKey = "spec" | "builder" | "security" | "ux" | "ui" | "code" | "approver";
@@ -96,7 +98,7 @@ export function mountPipeline(body: HTMLElement, n: Node, host: PipelineHost) {
       "## Log", ...[...run.log].reverse().map((l) => `- ${new Date(l.at).toTimeString().slice(0, 5)} ${l.text}`), "",
     ].join("\n");
     invoke("write_file", { path: `${run.repo}/.paddock/runs/pipeline-${run.id}.md`, text }).catch(() => {});
-    if (host.vault()) invoke("write_file", { path: `${host.vault()}/Gideon/Runs/pipeline-${run.id}.md`, text }).catch(() => {});
+    if (host.vault()) invoke("write_file", { path: `${host.vault()}/${vaultProjectDir(host.project())}/Runs/pipeline-${run.id}.md`, text }).catch(() => {});
   }
   loadLocalModels().then(render);
   loadNvidiaModels(host.settings()).then(render);

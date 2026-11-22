@@ -25,6 +25,7 @@ import { mountOrchestrator, type OrchHost } from "./orchestrator";
 import { mountMission, mountSubagent, missionControl, type MissionHost } from "./mission";
 import { runCli } from "./studios";
 import { memoryCommand, MEMORY_HELP } from "./memorycli";
+import { memoryIo, memoryPackFor } from "./memoryio";
 import { projectFolder } from "./patterns";
 import { mountPipeline, loadLocalModels, type PipelineHost } from "./pipeline";
 import { askTier, testModels, initFree, syncFree, failover, backToClaude, freeReason } from "./router";
@@ -2592,13 +2593,7 @@ async function api(cmd: string, args: string[], callerId: string) {
     }
     case "memory": {
       const vault = String(settings().vaultPath ?? "").trim();
-      const io = {
-        list: (root: string) => invoke<string[]>("list_files", { root, ext: "md" }).catch((e) => { if (/os error [23]\b/.test(String(e))) return []; throw e; }),
-        // Missing file (os error 2 or 3) reads as empty; any other error stops the memory write.
-        read: (path: string) => invoke<string>("read_text", { path }).catch((e) => { if (/os error [23]\b/.test(String(e))) return ""; throw e; }),
-        write: (path: string, text: string) => invoke<void>("write_file", { path, text }),
-      };
-      return memoryCommand(io, { vault, project: projectFolder(board?.name), by: caller?.title ?? "gideon", session: caller?.sessionId }, pos, flags);
+      return memoryCommand(memoryIo, { vault, project: board ? projectFolder(board.name) : "", by: caller?.title ?? "gideon", session: caller?.sessionId }, pos, flags);
     }
     case "spawn": {
       const a = findAgent(pos[0] ?? "");
@@ -2889,6 +2884,7 @@ function missionHost(b: Board, o: Node): MissionHost {
   // Only output since this app session started the console: restored scrollback is a picture, not a live prompt.
   const readLines = (id: string, k: number) => { const L = live.get(id); return L?.mark ? termLines(L.term, Math.max(k, 60), L.mark.isDisposed ? 0 : L.mark.line).slice(-k) : []; };
   return {
+    memoryPack: (task: string) => memoryPackFor(String(settings().vaultPath ?? "").trim(), projectFolder(b.name), task),
     get cwd() { return b.cwd; },
     save,
     spawnMaster: (m) => {
@@ -2945,6 +2941,7 @@ function missionHost(b: Board, o: Node): MissionHost {
 // ---------- a review pipeline's view of the board ----------
 function pipelineHost(b: Board, o: Node): PipelineHost {
   return {
+    memoryPack: (task: string) => memoryPackFor(String(settings().vaultPath ?? "").trim(), projectFolder(b.name), task),
     get cwd() { return b.root ?? b.cwd; },
     save,
     runCli: (cwd, cli, prompt) => runCli(cwd, cli, prompt),
@@ -2976,6 +2973,7 @@ function pipelineHost(b: Board, o: Node): PipelineHost {
 // ---------- the orchestrator's view of the board ----------
 function orchHost(b: Board, o: Node): OrchHost {
   return {
+    memoryPack: (task: string) => memoryPackFor(String(settings().vaultPath ?? "").trim(), projectFolder(b.name), task),
     get cwd() { return b.cwd; },
     save,
     spawnWorker: (w) => {

@@ -1,0 +1,74 @@
+[
+  {
+    "task": "fix the type-check errors before handoff",
+    "project": "gideon",
+    "expect": [
+      "mem-20261001-build1"
+    ]
+  },
+  {
+    "task": "run the test suite",
+    "project": "gideon",
+    "expect": [
+      "mem-20261001-test01"
+    ]
+  },
+  {
+    "task": "install the new build with a scheduled task",
+    "project": "gideon",
+    "expect": [
+      "mem-20261001-inst1x",
+      "mem-20261001-backu1"
+    ]
+  },
+  {
+    "task": "which model should the router use for text-only summarising",
+    "project": "gideon",
+    "expect": [
+      "mem-20261001-route1"
+    ]
+  },
+  {
+    "task": "where is the NVIDIA api key stored",
+    "project": "gideon",
+    "expect": [
+      "mem-20261001-sec001"
+    ]
+  },
+  {
+    "task": "git bash path conversion for windows commands",
+    "project": "gideon",
+    "expect": [
+      "mem-20261001-gl01"
+    ]
+  },
+  {
+    "task": "deploy the site",
+    "project": "tknl",
+    "expect": [
+      "mem-20261001-tk01"
+    ]
+  },
+  {
+    "task": "add arabic rtl layout",
+    "project": "tknl",
+    "expect": [
+      "mem-20261001-tk07"
+    ]
+  },
+  {
+    "task": "write supabase migration for new table",
+    "project": "tknl",
+    "expect": [
+      "mem-20261001-tk03",
+      "mem-20261001-tk08"
+    ]
+  },
+  {
+    "task": "what happens when a mission stalls and never ends the turn",
+    "project": "gideon",
+    "expect": [
+      "mem-20261001-stall1"
+    ]
+  }
+]

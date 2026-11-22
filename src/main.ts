@@ -24,6 +24,8 @@ import { mountAgents } from "./agents";
 import { mountOrchestrator, type OrchHost } from "./orchestrator";
 import { mountMission, mountSubagent, missionControl, type MissionHost } from "./mission";
 import { runCli } from "./studios";
+import { memoryCommand, MEMORY_HELP } from "./memorycli";
+import { projectFolder } from "./patterns";
 import { mountPipeline, loadLocalModels, type PipelineHost } from "./pipeline";
 import { askTier, testModels, initFree, syncFree, failover, backToClaude, freeReason } from "./router";
 import { withRemoteControl, threadUrl, claudeAppLink } from "./claudeapp";
@@ -2478,6 +2480,8 @@ Orchestrating visible workers:
   stop <worker>                 stop a worker's console
   done <summary...>             (worker) report the brief finished, with a short summary
   ask <question...>             (worker) ask the console that started you, then wait for its reply
+Memory:
+${MEMORY_HELP.split("\n").map((l) => "  " + l).join("\n")}
 Consoles are matched by name, case-insensitively, e.g. "Claude Code 2".`;
 
 // ---------- visible workers: an orchestrator console starts agent consoles and hears back from them ----------
@@ -2527,7 +2531,7 @@ function parseArgs(args: string[]) {
     const a = args[i];
     if (!a.startsWith("--")) { pos.push(a); continue; }
     const k = a.slice(2);
-    flags[k] = ["lines", "count", "team", "role", "profile", "title", "model", "wait"].includes(k) ? args[++i] ?? "" : "1";
+    flags[k] = ["lines", "count", "team", "role", "profile", "title", "model", "wait", "type", "subject", "kind", "ref", "confidence", "task"].includes(k) ? args[++i] ?? "" : "1";
   }
   return { pos, flags };
 }
@@ -2585,6 +2589,16 @@ async function api(cmd: string, args: string[], callerId: string) {
       if (!safeToken(tier)) throw new Error("Refused: tier/model must be a plain id (letters, digits, . : / @ + -).");
       const r = await askTier(settings(), tier, prompt, (model, p) => runCli(board?.root ?? board?.cwd ?? ".", `claude -p --model ${model} --strict-mcp-config`, p));
       return `${r.note ? `[${r.note}]\n` : ""}[${r.model}]\n${r.text}`;
+    }
+    case "memory": {
+      const vault = String(settings().vaultPath ?? "").trim();
+      const io = {
+        list: (root: string) => invoke<string[]>("list_files", { root, ext: "md" }).catch((e) => { if (/os error [23]\b/.test(String(e))) return []; throw e; }),
+        // Missing file (os error 2 or 3) reads as empty; any other error stops the memory write.
+        read: (path: string) => invoke<string>("read_text", { path }).catch((e) => { if (/os error [23]\b/.test(String(e))) return ""; throw e; }),
+        write: (path: string, text: string) => invoke<void>("write_file", { path, text }),
+      };
+      return memoryCommand(io, { vault, project: projectFolder(board?.name), by: caller?.title ?? "gideon", session: caller?.sessionId }, pos, flags);
     }
     case "spawn": {
       const a = findAgent(pos[0] ?? "");

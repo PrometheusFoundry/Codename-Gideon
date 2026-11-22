@@ -10,7 +10,7 @@ import { claudeDown } from "./router";
 import { classifyTask, routeFor } from "./classify";
 import { isAsking } from "./stall";
 import { budgetLevel, budgetMessage, startOfLocalDay, claudeSpend, isFreeModelId } from "./budget";
-import { missionVerdict, verdictLabel } from "./evidence";
+import { missionVerdict, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, type GitSnap } from "./evidence";
 
 // A mission: one Claude Code session is the orchestrator. It plans, delegates to sub-agents it spawns itself on the
 // cheapest model that can do each job, reviews, and reports. Gideon launches it with a lean team, rules that keep
@@ -146,7 +146,7 @@ interface Mission {
   status: "starting" | "running" | "needs-you" | "done" | "stopped" | "ready"; summary?: string; masterId?: string; subs: SubCard[];
   chat?: boolean /* a standing orchestrator console: tasks are messages to it; it goes back to "ready" after each */;
   base?: { fresh: number; cached?: number; byFamily: Record<string, number> } /* token totals when the current task was sent */;
-  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; wrote?: boolean /* the orchestrator itself used Edit/Write/MultiEdit/NotebookEdit this task */; lastRaw?: string /* the last accepted @@DONE report, unprefixed: to tell a stale one on screen */; acked?: boolean; sends?: number; checkedAt?: number;
+  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; wrote?: boolean /* the orchestrator itself used Edit/Write/MultiEdit/NotebookEdit this task */; lastRaw?: string /* the last accepted @@DONE report, unprefixed: to tell a stale one on screen */; mark?: string /* first words of the last send, to find its echo */; gitBefore?: GitSnap /* repo state when the task was first sent: catches edits made through shell commands */; acked?: boolean; sends?: number; checkedAt?: number;
   clock?: number /* session-clock steps already taken: 1 assess (3h), 2 handoff (3h15), 3 handoff-missed told (3h30), 4 stopped (3h45) */;
   sessionAt?: number /* wall-clock start of this orchestrator session (startedAt moves with each task) */;
   capped?: boolean /* the 4-hour limit was reached: nothing more goes into this console until the user confirms a new session */;
@@ -224,6 +224,13 @@ const fmt = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (
 const family = (model: string) => (isFreeModelId(model) ? "free" : /opus/i.test(model) ? "opus" : /sonnet/i.test(model) ? "sonnet" : /haiku/i.test(model) ? "haiku" : /fable/i.test(model) ? "fable" : "other");
 const MODEL_LABEL: Record<string, string> = { "claude-opus-5-5": "Opus 5.5 (GIDEON, recommended)", sonnet: "Sonnet", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
 
+const git = (cwd: string, args: string[]) => invoke<{ code: number; stdout: string }>("run_cmd", { cwd, program: "git", args, stdin: null });
+async function gitSnap(cwd: string): Promise<GitSnap | undefined> {
+  try {
+    const [h, s, n] = await Promise.all([git(cwd, ["rev-parse", "HEAD"]), git(cwd, ["status", "--porcelain", "-uall"]), git(cwd, ["diff", "HEAD", "--numstat"])]);
+    return h.code || s.code ? undefined : parseGitSnap(h.stdout, s.stdout, n.stdout);
+  } catch { return undefined; }
+}
 const WRITE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const CAPPED_MSG = "Session limit reached: confirm a new session to continue";
 
@@ -349,7 +356,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (c && (c.capped || pastLimit(Date.now(), c.sessionAt ?? c.startedAt))) { if (!c.capped) capSession(c, c.masterId ?? ""); c.summary = CAPPED_MSG; host.save(); render(); return; }
     if (!c?.chat || c.status !== "ready" || !task) return;
     const t = totals(c.tokens ?? []);
-    Object.assign(c, { task, pending: task, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], wrote: false, sends: 0, acked: false,
+    Object.assign(c, { task, pending: task, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], wrote: false, gitBefore: undefined, sends: 0, acked: false,
       base: { fresh: t.fresh, cached: t.cached, byFamily: { ...t.byFamily } } });
     d.task = "";
     host.save(); render(); host.edges();
@@ -425,6 +432,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       if (c.trustedAt && Date.now() - c.trustedAt < 4000) return;
       if (!host.ready(id)) return;
       c.status = "running";
+      if (!c.gitBefore) void gitSnap(host.cwd).then((s) => { if (s && !c.gitBefore) c.gitBefore = s; });
+      c.mark = sendMark(c.pending ?? "");
       c.sentAt = Date.now();
       c.sends = (c.sends ?? 0) + 1;
       c.acked = false;
@@ -583,8 +592,17 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (!root.isConnected) return unTurn();
     const c = m();
     if (c && id === c.masterId && c.status === "running" && !c.acked && c.sentAt) { c.acked = true; c.pending = undefined; }
-    if (id === c?.masterId && active()) setTimeout(() => checkReport(true), 1500);
+    if (id === c?.masterId && active()) setTimeout(() => void noteShellEdits(c).finally(() => checkReport(true)), 1500);
   });
+
+  /** Edits GIDEON makes through shell commands never reach the Edit/Write hook: compare the repo with its state at the send. */
+  async function noteShellEdits(c: Mission) {
+    if (!c.gitBefore || c.wrote) return;
+    const after = await gitSnap(host.cwd);
+    if (!after) return;
+    const committed = after.head !== c.gitBefore.head ? (await git(host.cwd, ["diff", "--name-only", c.gitBefore.head, after.head]).catch(() => undefined))?.stdout.split("\n").filter(Boolean) ?? [] : [];
+    if (gitChangedSource(c.gitBefore, after, committed)) c.wrote = true;
+  }
 
   function checkReport(turnEnded: boolean) {
     const c = m();
@@ -602,7 +620,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       return;
     }
     const summary = reportAfter(lines, at);
-    if (c.chat && summary === c.lastRaw) at = -1; // the previous task's report, still on screen
+    if (c.chat && staleReport(lines, at, summary, c.lastRaw, c.mark)) at = -1; // the previous task's report, still on screen
     if (at < 0) {
       if (turnEnded && c.status === "running" && c.acked && !c.subs.some((s) => s.status === "running")) {
         c.status = "needs-you";

@@ -22,6 +22,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Skipped until DD_API_KEY is set in the repository secrets (it is not, so every run failed).
+    env:
+      DD_API_KEY: ${{ secrets.DD_API_KEY }}
 
     steps:
     - uses: actions/checkout@v4
@@ -29,6 +32,7 @@ jobs:
     # Run Synthetic tests within your GitHub workflow.
     # For additional configuration options visit the action within the marketplace: https://github.com/marketplace/actions/datadog-synthetics-ci
     - name: Run Datadog Synthetic tests
+      if: env.DD_API_KEY != ''
       uses: DataDog/synthetics-ci-github-action@87b505388a22005bb8013481e3f73a367b9a53eb # v1.4.0
       with:
         api_key: ${{secrets.DD_API_KEY}}

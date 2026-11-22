@@ -66,7 +66,7 @@ export async function antigravity(model: string, prompt: string, timeoutSecs = 1
   try {
     // --mode plan: no edits. ponytail: agy has no no-tools flag; plan mode is the read-only setting it offers.
     const cwd = await invoke<string>("app_dir", { sub: "agy-empty" }).catch(() => "."); // an empty folder: plan mode can still read files, so give it none
-    const call = invoke<{ code: number; stdout: string; stderr: string }>("run_cmd", { cwd, program: "agy", args: ["-p", prompt, "--model", model, "--mode", "plan", "--sandbox", "--print-timeout", `${timeoutSecs}s`] });
+    const call = invoke<{ code: number; stdout: string; stderr: string }>("run_cmd", { cwd, program: "agy", args: ["-p", prompt, "--model", model, "--mode", "plan", "--sandbox", "--print-timeout", `${timeoutSecs}s`], timeoutSecs: timeoutSecs + 30 }); // Rust kills agy's process tree then
     let timer: ReturnType<typeof setTimeout> | undefined;
     const r = await Promise.race([call, new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`Antigravity ${model} timed out after ${timeoutSecs + 30}s`)), (timeoutSecs + 30) * 1000); })]).finally(() => clearTimeout(timer));
     const out = r.stdout.trim();

@@ -58,7 +58,7 @@ export interface Settings {
   langflowLinks: string; // Langflow workflows shown in GIDEON, one "Name: url" per line
   chatModel: string; // what answers the typed chat: auto (Opus, local, NVIDIA), or one of light, general, strong, nv:<id>, local:<model>, a Claude model
   langflowAuto: boolean; // start Langflow when a project's Workflows tab opens, and keep one Langflow project per Gideon project
-  vaultPath: string;     // Obsidian vault: run logs are copied to <vault>/Gideon/Runs
+  vaultPath: string;     // Obsidian vault: run logs and patterns are copied to <vault>/Gideon/Projects/<board>/
   shortcuts?: Record<string, string>;
 }
 export const DEFAULT_SETTINGS: Settings = {

@@ -25,7 +25,7 @@ export function checkDispatch(input: unknown, roster: Record<string, { model: st
 const KINDS = ["dispatch", "mission", "review", "approver", "approval"];
 const APPROVAL_VERDICTS = ["approve", "human", "merged", "discarded"]; // kind "approval" only
 const KEYS = ["kind", "mission", "persona", "role", "model", "verdict", "findings", "review_rounds", "gate_exit", "who", "reasons", "tokens", "warnings", "note"];
-const SECRETS = [/nvapi-[A-Za-z0-9_-]{8,}/g, /sk-ant-[A-Za-z0-9_-]{8,}/g, /gh[pousr]_[A-Za-z0-9]{20,}/g, /github_pat_[A-Za-z0-9_]{20,}/g, /sk-[A-Za-z0-9_-]{16,}/g, /Bearer\s+[A-Za-z0-9._~+\/=-]{12,}/gi, /AKIA[0-9A-Z]{16}/g, /NVIDIA_API_KEY\s*[=:]\s*\S*/g];
+export const SECRETS = [/nvapi-[A-Za-z0-9_-]{8,}/g, /sk-ant-[A-Za-z0-9_-]{8,}/g, /gh[pousr]_[A-Za-z0-9]{20,}/g, /github_pat_[A-Za-z0-9_]{20,}/g, /sk-[A-Za-z0-9_-]{16,}/g, /Bearer\s+[A-Za-z0-9._~+\/=-]{12,}/gi, /AKIA[0-9A-Z]{16}/g, /NVIDIA_API_KEY\s*[=:]\s*\S*/g];
 const clean = (s: string, max: number) => {
   s = s.replace(/[\x00-\x1f\x7f]/g, "").replace(/[^\x20-\x7e]/g, "");
   for (const re of SECRETS) s = s.replace(re, "[redacted]");

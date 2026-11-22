@@ -11,12 +11,19 @@ env:
 
 jobs:
   build:
-
-    runs-on: ubuntu-latest
+    # Gideon is a Windows app (ConPTY); the crate lives in src-tauri/ and tauri-build needs the built frontend in dist/.
+    runs-on: windows-latest
 
     steps:
     - uses: actions/checkout@v4
-    - name: Build
-      run: cargo build --verbose
-    - name: Run tests
-      run: cargo test --verbose
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+    - run: npm ci
+    - run: npx tsc --noEmit
+    - run: npm test
+    - run: npx vite build
+    - name: Rust tests
+      working-directory: src-tauri
+      run: cargo test --lib --verbose

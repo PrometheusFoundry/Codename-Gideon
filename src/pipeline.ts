@@ -3,7 +3,9 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { type Node, el, esc } from "./types";
 import { reportAfter } from "./mission";
 import { appendOutcome } from "./outlog";
-import { vaultProjectDir } from "./patterns";
+import { vaultProjectDir, projectFolder } from "./patterns";
+import { fromPipeline } from "./taskrecord";
+import { writeTaskFiles } from "./taskio";
 import { mergeDecision } from "./approval";
 import { overLimit, startOrNow } from "./sessionclock";
 import { isAsking } from "./stall";
@@ -86,6 +88,7 @@ export function mountPipeline(body: HTMLElement, n: Node, host: PipelineHost) {
   const busy = () => !!r() && ["spec", "building", "reviewing", "fixing", "approving"].includes(r()!.stage);
   const log = (text: string) => { r()?.log.unshift({ at: Date.now(), text }); host.save(); render(); writeRunLog(); };
 
+  const recordedStage = new Map<string, string>();
   /** The run as Markdown in <repo>/.paddock/runs, rewritten at every step so an interrupted run leaves a record. */
   function writeRunLog() {
     const run = r();
@@ -100,6 +103,12 @@ export function mountPipeline(body: HTMLElement, n: Node, host: PipelineHost) {
     ].join("\n");
     invoke("write_file", { path: `${run.repo}/.paddock/runs/pipeline-${run.id}.md`, text }).catch(() => {});
     if (host.vault()) invoke("write_file", { path: `${host.vault()}/${vaultProjectDir(host.project())}/Runs/pipeline-${run.id}.md`, text }).catch(() => {});
+    // The task record follows the stage, not every log line.
+    if (recordedStage.get(run.id) !== run.stage) {
+      recordedStage.set(run.id, run.stage);
+      const rec = fromPipeline(d.request.trim(), run, projectFolder(host.project()), new Date().toISOString());
+      void writeTaskFiles(run.repo, host.vault(), { ...rec, links: [...rec.links, `.paddock/runs/pipeline-${run.id}.md`] });
+    }
   }
   loadLocalModels().then(render);
   loadNvidiaModels(host.settings()).then(render);

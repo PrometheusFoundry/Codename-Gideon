@@ -37,6 +37,7 @@ export interface PipelineHost {
   settings(): Settings;
   vault(): string;
   project(): string; // the board's name: the vault folder for this project's run logs
+  memoryPack?(task: string): Promise<string>; // Phase 2 recall: relevant vault memory for this task, wrapped as data ("" = none)
 }
 
 type StageKey = "spec" | "builder" | "security" | "ux" | "ui" | "code" | "approver";
@@ -120,11 +121,12 @@ export function mountPipeline(body: HTMLElement, n: Node, host: PipelineHost) {
     if (add.code) return fail(`Could not create the worktree: ${(add.stderr || add.stdout).slice(0, 300)}`);
     log(`Worktree ${d.run.branch} created from ${d.run.base.slice(0, 8)}.`);
     try {
+      const pack = host.memoryPack ? await host.memoryPack(d.request).catch(() => "") : "";
       const spec = await ask1(d.models.spec, d.run.path, `You are the spec writer. Turn this feature request into a short implementation spec for this repository.
 Read only what you need. Output Markdown, at most 60 lines: Goal; Scope (in / out); Files likely to change; Behaviour; Acceptance criteria (checkable); Risks.
 
 Feature request:
-${d.request.trim()}`);
+${d.request.trim()}${pack ? `\n\n${pack}\nCarry what matters from these notes into the spec's Risks or Constraints.` : ""}`);
       d.run.spec = spec.trim();
       log(`Spec written (${LABEL.spec}, ${d.models.spec}).`);
       await launchBuilder();

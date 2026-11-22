@@ -157,6 +157,7 @@ interface Mission {
 interface MissionData {
   spent?: { day: number; tokens: number }; // fresh Claude tokens of tasks finished today (local day start), for the daily budget
   task: string; model: string; effort: string; lean: boolean; ultracode: boolean; permission: string; allowCreate: boolean;
+  pack?: string;             // memory recalled for the task being handed over; sent with it, then cleared
   sonnetSet?: boolean;       // one-time move of older missions to a Sonnet orchestrator
   opusSet?: boolean;         // one-time move to an Opus 5.5 orchestrator (GIDEON), the user's decision of 2026-10-24
   skills?: boolean;          // Claude may pick from the installed skills itself (Skill tool)
@@ -198,6 +199,7 @@ export interface MissionHost {
   dailyTokens(): number;      // Settings → daily token budget (0 = none)
   spentToday(day: number): number; // fresh Claude tokens finished today across every project's GIDEON (the budget is global)
   report(text: string): void; // what became of a task: tell the project's chat
+  memoryPack?(task: string): Promise<string>; // Phase 2 recall: relevant vault memory for this task, wrapped as data ("" = none)
 }
 export interface MissionControl { view(): ReturnType<typeof missionView>; masterId(): string | undefined; give(task: string): Promise<string>; start(): void; carryOn(): Promise<string>; trust(): void }
 const controls = new Map<string, MissionControl>();
@@ -330,6 +332,9 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       if (level === "warn") host.notify(undefined, "Token budget", `${msg}.`);
     }
     resumes = 0;
+    // Recall never blocks a task: no vault, a read error or no match all mean no pack.
+    const pack = host.memoryPack ? await host.memoryPack(task).catch(() => "") : "";
+    const withPack = pack ? `${task}\n\n${pack}` : task;
     let c = m();
     if (c && (c.capped || pastLimit(Date.now(), c.sessionAt ?? c.startedAt) || c.status === "stopped" || c.status === "done")) { if (!(await newSession())) return "Cancelled: GIDEON was not restarted."; }
     if (!m()) await startOnce();
@@ -338,10 +343,10 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (c.status === "needs-you") return "GIDEON is waiting for you in its console. Answer it there first.";
     if (c.status !== "ready") {
       const id = c.masterId ?? "";
-      if (c.status === "running" && !c.pending && id && host.running(id) && !isAsking(host.read(id, 40).join("\n"))) { await host.send(id, task); return "Sent to GIDEON, which is already working. Its answer to this one shows in its console."; }
+      if (c.status === "running" && !c.pending && id && host.running(id) && !isAsking(host.read(id, 40).join("\n"))) { await host.send(id, withPack); return "Sent to GIDEON, which is already working. Its answer to this one shows in its console."; }
       return "GIDEON is still starting a task. Try again in a moment.";
     }
-    d.task = task; sendTask();
+    d.task = task; d.pack = pack; sendTask();
     return trustWaiting ? "GIDEON has the task, but nothing starts until you press Trust this folder." : "GIDEON has the task.";
   }
 
@@ -357,7 +362,9 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (c && (c.capped || pastLimit(Date.now(), c.sessionAt ?? c.startedAt))) { if (!c.capped) capSession(c, c.masterId ?? ""); c.summary = CAPPED_MSG; host.save(); render(); return; }
     if (!c?.chat || c.status !== "ready" || !task) return;
     const t = totals(c.tokens ?? []);
-    Object.assign(c, { task, pending: task, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], wrote: false, gitBefore: undefined, sends: 0, acked: false,
+    const pending = d.pack ? `${task}\n\n${d.pack}` : task;
+    d.pack = undefined;
+    Object.assign(c, { task, pending, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], wrote: false, gitBefore: undefined, sends: 0, acked: false,
       base: { fresh: t.fresh, cached: t.cached, byFamily: { ...t.byFamily } } });
     d.task = "";
     host.save(); render(); host.edges();
@@ -390,7 +397,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       trustPrompt: !!id && /Yes, I trust this folder/.test(host.read(id, 30).join("\n")) });
     unhookedSince = o.since;
     if (o.stale) {
-      if (c.pending) host.report(`**GIDEON did not get this task:** ${c.pending}\n\nIts console was not running. Use Continue from handoff.`);
+      if (c.pending) host.report(`**GIDEON did not get this task:** ${c.task || c.pending}\n\nIts console was not running. Use Continue from handoff.`);
       Object.assign(c, { status: "stopped", endedAt: Date.now(), pending: undefined, summary: "The orchestrator is not running; use Restart orchestrator." });
       unhookedSince = undefined; host.save(); render(); host.edges(); return;
     }

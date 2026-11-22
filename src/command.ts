@@ -18,6 +18,10 @@ import { mountGit } from "./panels";
 import { mountFileEdit } from "./fileedit";
 import { budgetLevel, startOfLocalDay, parseUsageLog, type UsageRow } from "./budget";
 import { MODELS } from "./models";
+import { memoryIo } from "./memoryio";
+import { memoryAll, memoryUserAction } from "./memorycli";
+import type { Memory } from "./memory";
+import { actionsFor, bestSource, conflictGroups, filterNotes, projects as memProjects, scopeLabel, type MemAction } from "./memorytab.ts";
 import { COST_LABEL, byDay, claudeRows, limitsView, totals, window5h, window7d, type ClaudeRow, type Totals } from "./usage";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
@@ -111,6 +115,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   let lf: "unknown" | "down" | "starting" | "up" | "failed" = "unknown", lfErr = "", lfStartedAt = 0, lfPolled = 0, lfBusy = false, lfTried = false, home = "";
   const thinking = new Set<string>(), mdHtml = new WeakMap<ChatMsg, string>();
   let wPolled = 0, wBusy = false;
+  let mem: { notes: Memory[]; unreadable: number } | undefined, memVault = "", memMsg = "", memBad = false, memBusy = false, memProj = "all", memStatus = "all", memQ = "";
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
   // Usage (wave 4): rows come from the Rust scan of Claude transcripts plus llm-usage.jsonl; everything is derived in usage.ts.
   let uRows: ClaudeRow[] = [], uLlm: UsageRow[] = [], uLimits = "", uAt = 0, uBusy = false, uTried = false;
@@ -343,6 +348,45 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   function knowHead() {
     const vault = String(ctx.settings().vaultPath ?? "").trim();
     return `<div class="gdVault">${svg("folder", 18)}<div><b>Obsidian vault</b><small class="mono" title="${esc(vault)}">${esc(vault || "Not configured")}</small></div><span class="grow"></span>${Array.isArray(notes) && notesFor === vault ? `<span class="gdCount">${notes.length} Gideon note${notes.length === 1 ? "" : "s"}</span>` : ""}<button class="gdBtn" data-act="opensettings">${vault ? "Change vault" : "Set vault"}</button></div>`;
+  }
+  // ----- Memory (Knowledge page) -----
+  const MST = ["all", "proposed", "conflicted", "verified", "inferred", "superseded", "retracted"];
+  const mVault = () => String(ctx.settings().vaultPath ?? "").trim();
+  async function loadMem() {
+    const v = mVault();
+    try { const r = await memoryAll(memoryIo, v); mem = r; memVault = v; } catch (e) { mem = { notes: [], unreadable: 0 }; memVault = v; memMsg = `Could not read memory: ${e instanceof Error ? e.message : String(e)}`; memBad = true; }
+    refresh();
+  }
+  async function memAct(action: MemAction, id: string) {
+    if (memBusy) return;
+    const n = mem?.notes.find((x) => x.id === id);
+    if ((action === "retract" || action === "undo") && !(await ask(`${action === "retract" ? "Retract" : "Undo the replacement by"} "${n?.subject ?? id}"? ${action === "retract" ? "Gideon will stop using it." : "The notes it replaced come back."}`, { title: "Memory", kind: "warning", okLabel: action === "retract" ? "Retract" : "Undo" }))) return;
+    memBusy = true;
+    try { memMsg = await memoryUserAction(memoryIo, mVault(), action, id, "user"); memBad = false; } catch (e) { memMsg = e instanceof Error ? e.message : String(e); memBad = true; }
+    memBusy = false;
+    await loadMem();
+  }
+  const mPill = (st: string) => `<span class="gdPill ${st === "verified" ? "ok" : st === "proposed" || st === "conflicted" ? "wait" : st === "retracted" ? "bad" : "dim"}">${esc(st)}</span>`;
+  const mBtns = (n: Memory) => actionsFor(n, mem?.notes ?? []).map((b) => `<button class="gdBtn${b.action === "approve" || b.action === "keep" ? " primary" : ""}" data-mem="${b.action}" data-id="${esc(n.id)}">${esc(b.label)}</button>`).join("");
+  const mSrc = (n: Memory) => { const s = bestSource(n); return s ? `${s.kind}${s.ref ? `: ${s.ref}` : ""}${s.agent ? ` (${s.agent})` : ""}` : "no source"; };
+  const mRow = (n: Memory) => `<div class="gdMemRow"><div class="gdMemTop">${mPill(n.status)}<span class="gdPill">${esc(n.type)}</span><b>${esc(n.subject)}</b><span class="mut">${esc(scopeLabel(n.scope))}</span><span class="grow"></span><span class="mut" title="${esc(n.updated)}">${esc(ago(Date.parse(n.updated)))}</span></div><p>${esc(n.claim)}</p><small class="mut">${esc(mSrc(n))}</small><div class="gdMemAct">${mBtns(n)}</div></div>`;
+  function memBar() {
+    if (!mVault()) return "";
+    const all = mem?.notes ?? [], inProj = filterNotes(all, { project: memProj, status: "all", q: memQ });
+    const ps = memProjects(all);
+    return `<div class="gdSegs gdSegsBar">${MST.map((st) => `<button class="gdSeg${memStatus === st ? " on" : ""}" data-mst="${st}">${st === "all" ? "All" : st}<i>${st === "all" ? inProj.length : inProj.filter((n) => n.status === st).length}</i></button>`).join("")}</div><label class="gdFilter">Project<select id="gdMemProj"><option value="all">All</option>${ps.map((p) => `<option value="${esc(p)}"${p === memProj ? " selected" : ""}>${esc(scopeLabel(p))}</option>`).join("")}</select></label>`;
+  }
+  function memList() {
+    if (!mVault()) return richEmpty("folder", "No vault set", "Memory is stored in your Obsidian vault. Set the vault in Settings to see it here.", '<button class="gdBtn primary" data-act="opensettings">Set vault</button>');
+    if (!mem || memVault !== mVault()) return empty("Loading memory…");
+    const warn = (mem.unreadable > 0 ? `<p class="gdMemWarn">${mem.unreadable} note${mem.unreadable === 1 ? " was" : "s were"} edited outside Gideon and cannot be read</p>` : "") + (memMsg ? `<p class="${memBad ? "gdMemWarn" : "gdMemOk"}" role="status">${esc(memMsg)}</p>` : "");
+    const f = { project: memProj, status: "all", q: memQ }, scoped = filterNotes(mem.notes, f);
+    const groups = conflictGroups(scoped);
+    const proposed = scoped.filter((n) => n.status === "proposed");
+    const waiting = groups.length || proposed.length ? `<h4 class="gdUH">Waiting for you</h4>${groups.map((g) => `<div class="gdMemGroup">${g.notes.map((n) => mRow(n)).join("")}</div>`).join("")}${proposed.map((n) => mRow(n)).join("")}` : "";
+    const rows = filterNotes(mem.notes, { ...f, status: memStatus });
+    const list = rows.length ? `<h4 class="gdUH">Notes <small class="mut">${rows.length}</small></h4>${rows.map((n) => mRow(n)).join("")}` : empty(mem.notes.length ? "No notes match this filter." : "No memory yet. Gideon proposes facts and lessons as it works; they show up here for your review.");
+    return warn + waiting + list;
   }
   // ----- Activity page -----
   const AKIND: [string, string, string, string][] = [["all", "All", "activity", ""], ["error", "Errors", "fail", "bad"], ["warn", "Warnings", "alert", "wait"], ["alert", "Alerts", "hand", "wait"], ["handoff", "Handoffs", "doc", "info"], ["info", "Info", "pulse", "info"]];
@@ -698,7 +742,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const EMPTY: Record<string, string> = { backlog: "Add a card, or drag one here", progress: "No agents working", needs: "Nothing needs a decision", review: "Nothing in review", done: "Nothing finished yet" };
     return head ? `<i class="gdColDot"></i><h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdColEmpty">${svg(id === "done" ? "check" : id === "needs" ? "hand" : "agile", 18)}<span>${EMPTY[id]}</span></div>`;
   };
-  const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "tasksBar" ? tasksBar() : name === "tasksList" ? tasksList() : name === "budget" ? budgetCard() : name === "providers" ? providerCards() : name === "knowHead" ? knowHead() : name === "activityBar" ? activityBar() : name === "activityList" ? activityList() : name === "insp" ? inspector() : panel2(name);
+  const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "tasksBar" ? tasksBar() : name === "tasksList" ? tasksList() : name === "budget" ? budgetCard() : name === "providers" ? providerCards() : name === "knowHead" ? knowHead() : name === "memBar" ? memBar() : name === "memList" ? memList() : name === "activityBar" ? activityBar() : name === "activityList" ? activityList() : name === "insp" ? inspector() : panel2(name);
   const panel2 = (name: string) => (({ projNav, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: chatLog, queue: () => queue(false), queueFull: () => queue(true), models, usageClaude, usageModels, usageDaily, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
   // ----- projects: the list in the left nav, and each project's own tabbed page -----
@@ -818,7 +862,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (page === "activity") return `${pageHead("Activity & Logs", "A timeline of events, alerts and handoffs, newest first.")}<div class="gdFull"><section class="gdCard"><div class="gdSegs gdSegsBar" data-panel="activityBar"></div><div data-panel="activityList"></div></section></div>`;
     if (page === "workflows") return `<h1 class="gdH1">Workflows</h1><div class="gdFull"><section class="gdCard gdMxSec"><header class="gdHead gdMxBar" data-panel="hiveBar"></header><div data-matrix></div>
       <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("flow")}${P("workflows")}</div>`;
-    if (page === "knowledge") return `${pageHead("Knowledge", "Your vault and the project's code and docs, wired into one map. Click a neuron to read it.")}<div class="gdFull"><section class="gdCard gdVaultCard" data-panel="knowHead"></section><section class="gdCard gdNeuralCard"><header class="gdHead gdNeuralBar" data-panel="neuralBar"></header><div class="gdNeural" data-neural></div></section>${P("knowledge")}</div>`;
+    if (page === "knowledge") return `${pageHead("Knowledge", "Your vault and the project's code and docs, wired into one map. Click a neuron to read it.")}<div class="gdFull"><section class="gdCard gdVaultCard" data-panel="knowHead"></section><section class="gdCard gdNeuralCard"><header class="gdHead gdNeuralBar" data-panel="neuralBar"></header><div class="gdNeural" data-neural></div></section>${P("knowledge")}<section class="gdCard gdMemCard"><header class="gdHead"><h3>Memory</h3><span class="grow"></span><label class="gdSearch">${svg("search", 14)}<input id="gdMemQ" type="search" placeholder="Search memory" value="${esc(memQ)}" autocomplete="off" aria-label="Search memory" /></label><button class="gdBtn" data-mem="refresh">Refresh</button></header><div class="gdTBar" data-panel="memBar"></div><div data-panel="memList"></div></section></div>`;
     const one = ({ agents: P("roster"), workflows: P("workflows") } as Record<string, string>)[page];
     return `<h1 class="gdH1">${NAV.find((n) => n[0] === page)![1]}</h1><div class="gdFull">${one}</div>`;
   }
@@ -833,6 +877,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (nh) { neural = mountNeural(nh, { open: openNeuron }); showGraph(); }
     const t = root.querySelector<HTMLTextAreaElement>("#gdText");
     if (t) { t.value = draft; t.oninput = () => { draft = t.value; t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight, 220)}px`; }; t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(false); } }; }
+    const mq = root.querySelector<HTMLInputElement>("#gdMemQ");
+    if (mq) mq.oninput = () => { memQ = mq.value; refresh(); };
     const tq = root.querySelector<HTMLInputElement>("#gdTQ");
     if (tq) tq.oninput = () => { tQuery = tq.value; refresh(); };
     mountProjectTab();
@@ -1004,6 +1050,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     await ctx.submit(planFirst ? `Plan only, don't implement: ${text}` : text);
   }
   root.addEventListener("change", (e) => {
+    const mp = (e.target as HTMLElement).closest<HTMLSelectElement>("#gdMemProj");
+    if (mp) { memProj = mp.value; return refresh(); }
     const np = (e.target as HTMLElement).closest<HTMLSelectElement>("[data-nproj]");
     if (np) { ui().neuralProject = np.value; ctx.save(); showGraph(); return refresh(); }
     const s = (e.target as HTMLElement).closest<HTMLSelectElement>("[data-filter]");
@@ -1055,6 +1103,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (hv !== undefined) hiveProj = hv;
     const tf = q("[data-tf]")?.dataset.tf;
     if (tf) { tFilter = tf; return refresh(); }
+    const mact = q("[data-mem]");
+    if (mact) { const a = mact.dataset.mem!; if (a === "refresh") { memMsg = ""; return void loadMem(); } return void memAct(a as MemAction, mact.dataset.id!); }
+    const mst = q("[data-mst]")?.dataset.mst;
+    if (mst) { memStatus = mst; return refresh(); }
     const af = q("[data-af]")?.dataset.af;
     if (af) { aFilter = af; return refresh(); }
     const insp = q("[data-inspect]")?.dataset.inspect;
@@ -1137,6 +1189,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (!root.firstElementChild || was !== p) shell(); else refresh();
     if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - uAt > 60000 && !uBusy) void usageScan(); if (Date.now() - wPolled > 5000 && !wBusy && ["overview", "agile", "tasks", "workflows", "project"].includes(page)) { wPolled = Date.now(); wBusy = true; void loadOutcomes().then(refresh).finally(() => { wBusy = false; }); } /* the work ledger and outcomes change outside Gideon: re-read them every 5 s */ if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > pollEveryMs(true)) void lfTick().then(refresh); }, 1000);
     poll();
+    if (p === "knowledge" && was !== p) { memMsg = ""; void loadMem(); }
     if (p === "usage" || !uTried) void usageScan();
   }
   function hide() {

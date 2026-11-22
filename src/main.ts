@@ -2918,6 +2918,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     report: (text) => gideon?.report(b.cwd, text),
     resume: (id, fresh) => { const n = nodeOf(id); if (n) startConsole(b, n, !fresh); },
     vault: () => String(settings().vaultPath ?? "").trim(),
+    project: () => b.name,
     freeReason,
     failover,
     setFree: async (on) => { state.settings = { ...state.settings, freeOnly: on }; save(); if (on) await syncFree(); else await backToClaude(); },
@@ -2954,6 +2955,7 @@ function pipelineHost(b: Board, o: Node): PipelineHost {
     showText: (t, x) => showText(t, x),
     settings,
     vault: () => String(settings().vaultPath ?? "").trim(),
+    project: () => b.name,
   };
 }
 

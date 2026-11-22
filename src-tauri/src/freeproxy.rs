@@ -38,10 +38,19 @@ pub fn env_for(command: &str) -> Vec<(&'static str, String)> {
     env_with(ACTIVE.load(Ordering::Relaxed), HYBRID.load(Ordering::Relaxed), &light, &BASE.lock_ok(), command)
 }
 
+/// Is this command line Claude Code? `claude`, a full or quoted path to claude(.exe/.cmd), or npx @anthropic-ai/claude-code.
+fn is_claude(command: &str) -> bool {
+    let t = command.trim_start();
+    let first = match t.strip_prefix('"') { Some(r) => r.split('"').next().unwrap_or(""), None => t.split_whitespace().next().unwrap_or("") };
+    let name = first.rsplit(['\\', '/']).next().unwrap_or("").to_ascii_lowercase();
+    let stem = [".exe", ".cmd", ".ps1", ".bat"].iter().find_map(|e| name.strip_suffix(e)).unwrap_or(&name);
+    stem == "claude" || t.contains("@anthropic-ai/claude-code")
+}
+
 /// Free mode: the CLI is pointed at the translator with a fake token. Hybrid (free mode off, light route is nv:): only the base URL
 /// changes, so the CLI keeps sending its own login and the proxy forwards whatever is not a Haiku call to Anthropic.
 fn env_with(active: bool, hybrid: bool, light: &str, base: &str, command: &str) -> Vec<(&'static str, String)> {
-    if !command.trim_start().starts_with("claude") { return vec![]; }
+    if !is_claude(command) { return vec![]; }
     if active {
         return vec![("ANTHROPIC_BASE_URL", base.into()), ("ANTHROPIC_AUTH_TOKEN", "gideon-free".into()), ("ANTHROPIC_API_KEY", String::new()),
             ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".into()), ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1".into())];
@@ -587,6 +596,10 @@ mod tests {
         assert_eq!(k(env_with(false, true, "nv:l", "http://b", "claude -p")), ["ANTHROPIC_BASE_URL"]);
         assert!(k(env_with(false, true, "local:q", "http://b", "claude -p")).is_empty(), "no nv light route, no proxy");
         assert!(k(env_with(false, true, "nv:l", "http://b", "npm test")).is_empty());
+        for c in [r"C:\Users\me\.local\bin\claude.exe -p", r#""C:\Program Files\x\claude.cmd" -p"#, "/usr/bin/claude", "npx -y @anthropic-ai/claude-code -p"] {
+            assert_eq!(k(env_with(false, true, "nv:l", "http://b", c)), ["ANTHROPIC_BASE_URL"], "{c}");
+        }
+        assert!(k(env_with(false, true, "nv:l", "http://b", "claudette run")).is_empty());
         let free = k(env_with(true, true, "nv:l", "http://b", "claude"));
         assert!(free.contains(&"ANTHROPIC_AUTH_TOKEN") && free.contains(&"ANTHROPIC_BASE_URL"));
     }

@@ -47,4 +47,31 @@ export function missionVerdict(subs: SubRecord[], wrote: boolean | undefined): V
   return wrote ? "unverified" : "verified";
 }
 
-export const verdictLabel = (v: Verdict) => v === "verified" ? "done" : v === "unverified" ? "done (unverified)" : "failed";
+/** Git state per changed path: "XY" status plus numstat, keyed by path, and HEAD. Built from `git status --porcelain -uall` and `git diff HEAD --numstat`. */
+export type GitSnap = { head: string; files: Record<string, string> };
+export function parseGitSnap(head: string, status: string, numstat: string): GitSnap {
+  const files: Record<string, string> = {};
+  for (const l of status.split("\n")) if (l.length > 3) { const p = l.slice(3).split(" -> ").at(-1)!.trim(); files[p] = l.slice(0, 2); }
+  for (const l of numstat.split("\n")) { const [a, d, p] = l.split("\t"); if (p) files[p.trim()] = (files[p.trim()] ?? "") + ` ${a}/${d}`; }
+  return { head: head.trim(), files };
+}
+/** Did a source file change between two snapshots? `committed` = names changed by commits made in between (git diff --name-only old new).
+ *  ponytail: an already-dirty file edited again with the same +/- line counts is missed; per-file hashes if that matters. */
+export function gitChangedSource(before: GitSnap, after: GitSnap, committed: string[] = []): boolean {
+  const paths = new Set([...Object.keys(before.files), ...Object.keys(after.files)].filter((p) => before.files[p] !== after.files[p]));
+  committed.forEach((p) => paths.add(p));
+  return [...paths].some((p) => SOURCE.test(p));
+}
+
+/** Is the @@DONE at `at` the previous task's report still on screen? Only when its text equals the last accepted one
+ *  and the sent task's echo (`mark`, its first words) is not on screen before it. */
+export function staleReport(lines: string[], at: number, summary: string, lastRaw: string | undefined, mark: string | undefined): boolean {
+  if (summary !== lastRaw) return false;
+  if (!mark) return true;
+  const norm = (s: string) => s.replace(/\s+/g, " ");
+  const echo = lines.findLastIndex((l, i) => norm(l).includes(mark) && !(i > at && summary.includes(norm(l).trim()))); // a report line quoting the task is not its echo
+  return !(echo >= 0 && echo < at);
+}
+export const sendMark = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 30);
+
+export const verdictLabel =(v: Verdict) => v === "verified" ? "done" : v === "unverified" ? "done (unverified)" : "failed";

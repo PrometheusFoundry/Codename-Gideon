@@ -45,6 +45,7 @@ Earlier, on 2026-10-25, in the repository working copy (with uncommitted changes
 - `tests/sessionclock.test.ts`: the 3h, 3h15, 3h30 and 3h45 steps; wall-clock timing; no step repeats.
 - `tests/taskstate.test.ts`: legal and illegal transitions; mappings from the older state enums; dependency cycle detection.
 - `tests/orchestrator-graph.test.ts` (added 2026-11-16, source only): the dependency gate (a failed dependency blocks), the escalation rule that never downgrades, duplicate worker id suffixes, cycle breaking, diff clipping, and when a text-only reviewer needs a human.
+- `tests/patterns.test.ts` (added 2026-11-22, Phase 0 of the second-brain plan): pattern entries mirrored to the vault drop copied brief fields, over-long entries and secrets; board names become one safe vault folder; `mission.ts` writes run logs and patterns under `Gideon/Projects/<board>/`.
 - `tests/ui-pendingsave.test.ts` (added 2026-11-16, source only): Markdown note autosave in `src/pendingsave.ts`: a failed save is kept and retried, a switch of note keeps each note's own path, and an edit made during a write is not cleared by the older write.
 
 ## What is not covered

@@ -1940,3 +1940,15 @@ button.gdExec:hover { background: var(--panel-3); }
 @media (max-width: 760px) { .gdUBar, .gdULim { grid-template-columns: 70px minmax(0, 1fr) auto; } .gdULim small { display: none; } }
 
 .gdUsePill b { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Memory section (Knowledge page) */
+.gdMemCard .gdHead .gdSearch { max-width: 240px; }
+.gdMemRow { padding: 10px 4px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.gdMemTop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gdMemRow p { margin: 0; overflow-wrap: anywhere; }
+.gdMemAct { display: flex; gap: 6px; flex-wrap: wrap; }
+.gdMemAct:empty { display: none; }
+.gdMemGroup { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin: 6px 0; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--needs) 45%, transparent); border-radius: 10px; }
+.gdMemGroup .gdMemRow { border-top: 0; }
+.gdMemWarn { color: var(--needs); margin: 6px 4px; }
+.gdMemOk { color: var(--ok); margin: 6px 4px; }

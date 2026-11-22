@@ -48,6 +48,7 @@ export interface OrchHost {
   notify(id: string | undefined, title: string, body: string): void;
   focus(id: string): void;
   edges(): void;
+  memoryPack?(task: string): Promise<string>; // Phase 2 recall: relevant vault memory for this task, wrapped as data ("" = none)
   showText(title: string, text: string, onSend?: { label: string; send(text: string): void }): void;
   runCli(cli: string, prompt: string): Promise<string>;
   appDir(sub: string): Promise<string>;
@@ -71,7 +72,7 @@ async function installedClis(cwd: string) {
   return names.filter((n) => new RegExp(`[\\\\/]${n}(\\.exe|\\.cmd)?\\s*$`, "im").test(r.stdout));
 }
 
-function planPrompt(task: string, cwd: string, clis: string[], inv: Inventory) {
+function planPrompt(task: string, cwd: string, clis: string[], inv: Inventory, pack = "") {
   const agents = [
     clis.includes("claude") && `- agent "claude" (Claude Code). Models: "haiku" (fast, cheap: docs, small mechanical edits, lookups), "sonnet" (default coding: features, bug fixes, tests), "opus" (hardest work: architecture, tricky debugging, risky refactors).`,
     clis.includes("codex") && `- agent "codex" (OpenAI Codex CLI), model "default".`,
@@ -85,7 +86,7 @@ Plan how a team of worker agents should carry out the user's task. Inspect the r
 
 User's task:
 ${task}
-
+${pack ? `\n${pack}\nPass the memory lines that matter to the workers who need them, in their prompts.\n` : ""}
 Worker agents you can use:
 ${agents}
 
@@ -161,7 +162,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
       inv = await inventory(host.cwd);
       const clis = await installedClis(host.cwd);
       if (!clis.includes("claude")) throw new Error("Claude Code (claude) is not on PATH; the orchestrator plans with it.");
-      const out = await host.runCli(`claude -p --model ${d.masterModel} --allowedTools Read Grep Glob`, planPrompt(d.task, host.cwd, clis, inv));
+      const out = await host.runCli(`claude -p --model ${d.masterModel} --allowedTools Read Grep Glob`, planPrompt(d.task, host.cwd, clis, inv, host.memoryPack ? await host.memoryPack(d.task).catch(() => "") : ""));
       d.plan = parsePlan(out);
       d.phase = "planned";
       log(`Planned ${d.plan.workers.length} worker(s) with ${d.masterModel}.`);

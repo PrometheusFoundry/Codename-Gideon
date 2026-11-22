@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { esc, uid, type AgileCard, type ChatMsg, type Saved, type Settings } from "./types";
-import { md } from "./studios";
+import { esc, uid, type AgileCard, type ChatMsg, type Ctx, type Node, type Saved, type Settings } from "./types";
+import { md, mountVault } from "./studios";
 import { PORT as LF_PORT, startProgress, pollEveryMs, flowUrl, isUp as lfIsUp, projectUrl, start as lfStart, stop as lfStop, dataDir as lfDataDir, freeGb, NEEDS_GB, syncProject, type Run } from "./langflow";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, moveCard, parseOutcomes, parseWork, fmtAge, shortModel, toolSummary, type Card, type Col, type ExecState, type Input, type OutcomeIn, type WorkIn } from "./agile";
@@ -60,8 +60,8 @@ export interface CommandCtx {
 }
 export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean; openProject(cwd: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void }
 export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "usage" | "project";
-type PTab = "overview" | "chat" | "code" | "git" | "threads" | "tasks" | "files" | "instructions" | "memory" | "workflows" | "settings";
-const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["code", "Code"], ["git", "Git"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["workflows", "Workflows"], ["settings", "Settings"]];
+type PTab = "overview" | "chat" | "code" | "git" | "threads" | "tasks" | "files" | "instructions" | "memory" | "vault" | "workflows" | "settings";
+const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["code", "Code"], ["git", "Git"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["vault", "Vault"], ["workflows", "Workflows"], ["settings", "Settings"]];
 
 const HOUR = 3600000, SESSION = 4 * HOUR, LOW = 3 * HOUR, HANDOFF = 3.75 * HOUR;
 const I: Record<string, string> = {
@@ -792,10 +792,12 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       files: () => pOpen.startsWith(`${projCwd}/`) ? '<section class="gdCard gdFull gdPEdit" data-fedit></section>' : `<div class="gdFull"><label class="gdFilter gdPField">Find a file<input id="gdPFilter" value="${esc(pFilter)}" autocomplete="off" /></label><section class="gdCard" data-panel="pFilesPanel"></section></div>`,
       instructions: () => `<section class="gdCard gdFull gdPEdit"><header class="gdHead"><h3>Instructions</h3><span class="gdCount">CLAUDE.md</span><span class="grow"></span><small class="mut" data-instrnote></small><button class="gdBtn primary" data-act="instrsave">Save</button></header><small class="mut">Claude Code reads this file in every session started in this project.</small><textarea id="gdInstr" spellcheck="false"></textarea></section>`,
       memory: () => `<section class="gdCard gdFull gdPEdit"><header class="gdHead"><h3>Project memory</h3><span class="grow"></span><small class="mut">Saved as you type</small></header><small class="mut">The same notes as this project's Memory panel on the board.</small><textarea id="gdPMem" spellcheck="false"></textarea></section>`,
+      vault: () => String(ctx.settings().vaultPath ?? "").trim() ? '<section class="gdCard gdFull gdVaultHost" data-vault></section>'
+        : `<section class="gdCard gdFull">${empty("No Obsidian vault set. Add its folder in Settings to browse its notes here.", '<button class="gdBtn primary" data-act="opensettings">Open settings</button>')}</section>`,
       workflows: () => `<div class="gdFull"><section class="gdCard" data-panel="pLangflow"></section>${P("flow")}${P("workflows")}</div>`,
       settings: () => `<div class="gdFull" data-panel="pSettings"></div>`,
     };
-    const DESC: Partial<Record<PTab, string>> = { threads: "Every agent console in this project.", tasks: "This project's cards by stage. Drag to move; moving never starts an agent.", instructions: "Rules Claude follows in every session here.", memory: "Notes GIDEON carries between sessions.", workflows: "Agents, the flow built from live state, and Langflow.", settings: "Name, folder, archive and removal." };
+    const DESC: Partial<Record<PTab, string>> = { threads: "Every agent console in this project.", tasks: "This project's cards by stage. Drag to move; moving never starts an agent.", instructions: "Rules Claude follows in every session here.", memory: "Notes GIDEON carries between sessions.", vault: "Your Obsidian vault's Gideon folder: run logs, patterns and project notes. Edits save to the vault as you type.", workflows: "Agents, the flow built from live state, and Langflow.", settings: "Name, folder, archive and removal." };
     return `<header class="gdPH" data-panel="pHead"></header><nav class="gdPTabs">${tabs}</nav>${DESC[projTab] ? `<p class="gdPDesc">${DESC[projTab]}</p>` : ""}${body[projTab]()}`;
   }
 
@@ -823,7 +825,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   function shell() {
     root.innerHTML = `<header class="gdTop" data-panel="topbar"></header>
       <nav class="gdNav">${NAV.slice(0, -2).map((n) => navBtn(n, page)).join("")}<div class="gdProjNav" data-panel="projNav"></div>${NAV.slice(-2).map((n) => navBtn(n, page)).join("")}</nav>
-      <main class="gdPage"><div class="gdBody${page === "project" && (projTab === "chat" || projTab === "code" || projTab === "instructions" || projTab === "memory") || (page === "overview" && ui().chatFull) ? " chatFull" : ""}">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer><aside class="gdInsp" data-panel="insp" hidden></aside>`;
+      <main class="gdPage"><div class="gdBody${page === "project" && (projTab === "chat" || projTab === "code" || projTab === "vault" || projTab === "instructions" || projTab === "memory") || (page === "overview" && ui().chatFull) ? " chatFull" : ""}">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer><aside class="gdInsp" data-panel="insp" hidden></aside>`;
     neural?.destroy(); neural = null; matrix?.destroy(); matrix = null;
     const mh = root.querySelector<HTMLElement>("[data-matrix]");
     if (mh) matrix = mountMatrix(mh, { open: (id) => { inspId = id; refresh(); } });
@@ -866,6 +868,11 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       const t = root.querySelector<HTMLTextAreaElement>("#gdPMem")!, b = projBoards()[0];
       t.value = b?.memory ?? "";
       t.oninput = () => { if (b) { b.memory = t.value; ctx.save(); } };
+    }
+    if (projTab === "vault") {
+      const h = root.querySelector<HTMLElement>("[data-vault]"), dir = `${String(ctx.settings().vaultPath ?? "").trim().replace(/[\\/]+$/, "")}/Gideon`;
+      // ponytail: mountVault only reads cwd and save from its Ctx, so a two-field stand-in is enough.
+      if (h) mountVault(h, { data: (ui().vault ??= { view: "preview" }) } as unknown as Node, { cwd: dir, save: () => ctx.save() } as unknown as Ctx);
     }
     if (projTab === "tasks") { fProj = projLabel(projCwd); renderForm(); }
     if (projTab === "workflows") hiveProj = projLabel(projCwd);

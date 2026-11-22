@@ -7,6 +7,9 @@ import { reportAfter } from "./mission";
 import { overLimit } from "./sessionclock";
 import { noReportVerdict } from "./stall";
 import { fixGraph, depGate, nextRung } from "./taskstate";
+import { fromTeamRun } from "./taskrecord";
+import { writeTaskFiles } from "./taskio";
+import { projectFolder } from "./patterns";
 
 // ---------- types ----------
 interface CmdOut { code: number; stdout: string; stderr: string }
@@ -48,7 +51,9 @@ export interface OrchHost {
   notify(id: string | undefined, title: string, body: string): void;
   focus(id: string): void;
   edges(): void;
-  memoryPack?(task: string): Promise<string>; // Phase 2 recall: relevant vault memory for this task, wrapped as data ("" = none)
+  memoryPack?(task: string): Promise<string>;
+  vault?(): string;   // Obsidian vault for the task note ("" = none)
+  project?(): string; // the board's name // Phase 2 recall: relevant vault memory for this task, wrapped as data ("" = none)
   showText(title: string, text: string, onSend?: { label: string; send(text: string): void }): void;
   runCli(cli: string, prompt: string): Promise<string>;
   appDir(sub: string): Promise<string>;
@@ -241,6 +246,10 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
     if (Object.values(run.workers).every((w) => FINAL.includes(w.state))) {
       d.phase = "review";
       const ok = Object.values(run.workers).filter((w) => w.state === "verified").length;
+      // Phase 3: the run's task record and vault task note (worker labels come from the plan).
+      const label = (id: string) => d.plan?.workers.find((p) => p.id === id);
+      const rec = fromTeamRun(d.task, { id: `team-${run.id}`, workers: Object.fromEntries(Object.entries(run.workers).map(([k, w]) => [k, { label: label(k)?.title ?? k, role: label(k)?.kind, model: w.model, state: w.state, summary: w.summary ?? w.note }])) }, projectFolder(host.project?.() ?? ""), new Date().toISOString());
+      void writeTaskFiles(run.repo, host.vault?.() ?? "", rec);
       log(`All workers finished: ${ok} verified. Review and merge below.`);
       host.notify(undefined, "Orchestrator", `Run finished: ${ok}/${Object.keys(run.workers).length} verified, ready for review.`);
     }

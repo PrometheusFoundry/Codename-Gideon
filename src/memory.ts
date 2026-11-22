@@ -33,6 +33,8 @@ const MORE_SECRETS = [/\b(password|passwd|pwd)\s*[=:]\s*\S+/i, /\b(secret|token|
 // Bearer token must hold a digit ("Bearer authentication" is prose). Control characters are stripped first so they cannot split a match.
 const EDGE = SECRETS.filter((re) => !/^Bearer/.test(re.source)).map((re) => new RegExp(`(?<![A-Za-z0-9_])(?:${re.source})`, re.flags.replace("g", "")));
 const BEARER = /\bBearer\s+(?=[A-Za-z0-9._~+\/=-]*\d)[A-Za-z0-9._~+\/=-]{12,}/i;
+/** Redacts the MORE_SECRETS shapes (SECRETS are redacted by the caller). */
+export const redactMore = (s: string) => MORE_SECRETS.reduce((t, re) => t.replace(new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g"), "[redacted]"), s);
 export const hasSecret = (s: string) => { const t = String(s).replace(/[\x00-\x1f\x7f]/g, ""); return [...EDGE, BEARER, ...MORE_SECRETS].some((re) => re.test(t)); };
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);

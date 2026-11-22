@@ -2974,6 +2974,8 @@ function pipelineHost(b: Board, o: Node): PipelineHost {
 function orchHost(b: Board, o: Node): OrchHost {
   return {
     memoryPack: (task: string) => memoryPackFor(String(settings().vaultPath ?? "").trim(), projectFolder(b.name), task),
+    vault: () => String(settings().vaultPath ?? "").trim(),
+    project: () => b.name,
     get cwd() { return b.cwd; },
     save,
     spawnWorker: (w) => {

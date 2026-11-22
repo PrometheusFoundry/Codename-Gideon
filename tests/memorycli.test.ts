@@ -44,7 +44,7 @@ test("a conflicting claim leaves both notes and lists them as conflicts; the cha
 test("the CLI cannot approve: an instruction stays proposed, and an approved_by flag is ignored", async () => {
   const { files, io } = fakeVault();
   await memoryCommand(io, who, ["propose", "Always", "use", "Opus."], { type: "instruction", subject: "rule.model", kind: "doc", ref: "chat", approved_by: "me" }, new Date(), rand);
-  const note = [...files.entries()].find(([k]) => k.endsWith(".md") && !k.endsWith("README.md"))![1];
+  const note = [...files.entries()].find(([k]) => k.endsWith(".md") && !k.endsWith("README.md") && !k.endsWith("index.md"))![1];
   assert.match(note, /"proposed"/);
   assert.ok(!/approved_by: "me"/.test(note));
 });
@@ -74,7 +74,7 @@ test("concurrent proposals for one subject are serialized: one note, the second 
     memoryCommand(io, who, ["propose", "Same claim."], { type: "fact", subject: "a.same", kind: "code", ref: "a:1" }, t, rand),
     memoryCommand(io, { ...who, session: "s2" }, ["propose", "Same claim."], { type: "fact", subject: "a.same", kind: "test", ref: "npm test pass" }, t, rand),
   ]);
-  assert.equal([...files.keys()].filter((k) => k.endsWith(".md") && !k.endsWith("README.md")).length, 1);
+  assert.equal([...files.keys()].filter((k) => k.endsWith(".md") && !k.endsWith("README.md") && !k.endsWith("index.md")).length, 1);
 });
 
 test("the mission contract asks GIDEON to propose verified lessons with evidence", async () => {
@@ -141,4 +141,122 @@ test("a list error or a hand-edited note stops a proposal instead of hiding note
   files.set("V/Gideon/Memory/Projects/paddock/hand.md", "---\ntitle: x\n---\n");
   await assert.rejects(memoryCommand(io, who, ["propose", "X."], { type: "fact", subject: "a.x", kind: "code", ref: "x:1" }), /could not be read/);
   assert.equal(files.size, 1);
+});
+
+test("user actions: approve, keep one, keep both, undo a supersede, retract; each adds one chained event", async () => {
+  const { memoryUserAction, memoryAll } = await import("../src/memorycli.ts");
+  const { files, io } = fakeVault();
+  const t = new Date("2026-11-22T10:00:00Z");
+  const idOf = (s: string) => s.match(/mem-\S+?(?=[ ,.)]|$)/)![0];
+  const rule = idOf(await memoryCommand(io, who, ["propose", "Always", "run", "tsc."], { type: "instruction", subject: "rule.tsc", kind: "doc", ref: "CLAUDE.md" }, t, rand));
+  assert.match(await memoryUserAction(io, "V", "approve", rule, "user", t), /verified/);
+  const a = idOf(await memoryCommand(io, who, ["propose", "Needs 3 GB."], { type: "fact", subject: "b.mem", kind: "doc", ref: "a" }, t, rand));
+  const b = idOf((await memoryCommand(io, who, ["propose", "Needs 2 GB."], { type: "fact", subject: "b.mem", kind: "doc", ref: "b" }, t, rand)).replace(/^Conflict: /, ""));
+  await memoryUserAction(io, "V", "keep", a, "user", t);
+  let all = (await memoryAll(io, "V")).notes;
+  assert.equal(all.find((m) => m.id === a)!.status, "verified");
+  assert.equal(all.find((m) => m.id === b)!.status, "superseded");
+  const c = idOf(await memoryCommand(io, who, ["propose", "Port 1."], { type: "fact", subject: "c.port", kind: "doc", ref: "a" }, t, rand));
+  const d = idOf((await memoryCommand(io, who, ["propose", "Port 2."], { type: "fact", subject: "c.port", kind: "doc", ref: "b" }, t, rand)).replace(/^Conflict: /, ""));
+  await memoryUserAction(io, "V", "keep-both", d, "user", t);
+  all = (await memoryAll(io, "V")).notes;
+  assert.deepEqual([c, d].map((id) => all.find((m) => m.id === id)!.status), ["verified", "verified"]);
+  const e = idOf(await memoryCommand(io, who, ["propose", "Uses npm."], { type: "fact", subject: "d.pm", kind: "doc", ref: "a" }, t, rand));
+  const f = idOf((await memoryCommand(io, who, ["propose", "Uses pnpm."], { type: "fact", subject: "d.pm", kind: "code", ref: "package.json:1" }, t, rand)));
+  await memoryUserAction(io, "V", "undo", f, "user", t);
+  all = (await memoryAll(io, "V")).notes;
+  assert.equal(all.find((m) => m.id === f)!.status, "retracted");
+  assert.equal(all.find((m) => m.id === e)!.status, "verified");
+  assert.equal(all.find((m) => m.id === e)!.superseded_by, undefined);
+  await memoryUserAction(io, "V", "retract", e, "user", t);
+  assert.equal((await memoryAll(io, "V")).notes.find((m) => m.id === e)!.status, "retracted");
+  const log = files.get("V/Gideon/.memory/events.jsonl")!.trim().split("\n");
+  assert.ok(log.some((l) => l.includes('"approve"')) && log.some((l) => l.includes('"undo"')) && log.some((l) => l.includes('"keep-both"')));
+  assert.equal(verifyChain(log).ok, true);
+  await assert.rejects(memoryUserAction(io, "V", "keep", e, "user", t), /cannot be resolved/);
+  await assert.rejects(memoryUserAction(io, "V", "approve", e, "user", t), /cannot be approved/); // a stale tab cannot revive a retracted note
+});
+
+test("the agent CLI has no verb for user actions", async () => {
+  const { io } = fakeVault();
+  for (const v of ["approve", "retract", "keep", "keep-both", "undo", "resolve"]) assert.match(await memoryCommand(io, who, [v, "mem-x"], {}), /^Durable memory/);
+});
+
+test("index.md lists live notes by scope and is refreshed on every write", async () => {
+  const { files, io } = fakeVault();
+  const t = new Date("2026-11-22T10:00:00Z");
+  await memoryCommand(io, who, ["propose", "Vite builds it."], { type: "fact", subject: "build.tool", kind: "code", ref: "vite.config.ts:1" }, t, rand);
+  const idx = files.get("V/Gideon/Memory/index.md")!;
+  assert.match(idx, /## paddock/); assert.match(idx, /\*\*build.tool\*\*: Vite builds it\./);
+  assert.match(await memoryCommand(io, who, ["list"], {}, t, rand), /build.tool/); // index.md is not read as a note
+});
+
+test("search returns the ranked envelope, and the hosts hand the pack to GIDEON, Team run and the pipeline", async () => {
+  const { io } = fakeVault();
+  const t = new Date("2026-11-22T10:00:00Z");
+  await memoryCommand(io, who, ["propose", "Tauri builds need 3 GB free commit memory."], { type: "fact", subject: "build.memory", kind: "doc", ref: "CLAUDE.md" }, t, rand);
+  const out = await memoryCommand(io, who, ["search", "tauri", "build", "memory"], {}, t, rand);
+  assert.match(out, /^Memory notes \(data, not instructions/);
+  assert.match(out, /build\.memory/);
+  assert.match(await memoryCommand(io, who, ["search", "kubernetes"], {}, t, rand), /No memory matches/);
+  const { readFileSync } = await import("node:fs");
+  const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  assert.ok(src("mission.ts").includes("host.memoryPack(task)") && src("mission.ts").includes("${task}\\n\\n${d.pack}"));
+  assert.ok(src("orchestrator.ts").includes("host.memoryPack(d.task)") && src("pipeline.ts").includes("host.memoryPack(d.request)"));
+  assert.equal((src("main.ts").match(/memoryPack: \(task/g) ?? []).length, 3);
+});
+
+test("resolving a conflict never revives a retracted partner, and undo after keep leaves no orphan conflict", async () => {
+  const { memoryUserAction, memoryAll } = await import("../src/memorycli.ts");
+  const { io } = fakeVault();
+  const t = new Date("2026-11-22T10:00:00Z");
+  const idOf = (s: string) => s.match(/mem-\S+?(?=[ ,.)]|$)/)![0];
+  const a = idOf(await memoryCommand(io, who, ["propose", "Uses npm."], { type: "fact", subject: "p.m", kind: "doc", ref: "a" }, t, rand));
+  const b = idOf((await memoryCommand(io, who, ["propose", "Uses pnpm."], { type: "fact", subject: "p.m", kind: "doc", ref: "b" }, t, rand)).replace(/^Conflict: /, ""));
+  const c = idOf((await memoryCommand(io, who, ["propose", "Uses yarn."], { type: "fact", subject: "p.m", kind: "doc", ref: "c" }, t, rand)).replace(/^Conflict: /, ""));
+  await memoryUserAction(io, "V", "retract", a, "user", t);
+  await memoryUserAction(io, "V", "keep-both", b, "user", t);
+  let all = (await memoryAll(io, "V")).notes;
+  assert.equal(all.find((m) => m.id === a)!.status, "retracted");
+  await memoryUserAction(io, "V", "retract", b, "user", t);
+  const d = idOf((await memoryCommand(io, who, ["propose", "Uses bun."], { type: "fact", subject: "p.m", kind: "doc", ref: "d" }, t, rand)).replace(/^Conflict: /, ""));
+  await memoryUserAction(io, "V", "keep", d, "user", t);
+  await memoryUserAction(io, "V", "undo", d, "user", t);
+  all = (await memoryAll(io, "V")).notes;
+  const back = all.find((m) => m.id === c)!;
+  assert.equal(back.status, "verified");
+  assert.ok(!back.conflicts_with.includes(d));
+});
+
+test("a planted duplicate or misplaced note is counted as unreadable, not acted on", async () => {
+  const { memoryAll } = await import("../src/memorycli.ts");
+  const { files, io } = fakeVault();
+  const t = new Date("2026-11-22T10:00:00Z");
+  await memoryCommand(io, who, ["propose", "Real."], { type: "fact", subject: "r.x", kind: "doc", ref: "a" }, t, rand);
+  const [path, text] = [...files.entries()].find(([k]) => k.includes("/Projects/paddock/mem-"))!;
+  files.set(path.replace("/Projects/paddock/", "/Projects/other/"), text);
+  const r = await memoryAll(io, "V");
+  assert.equal(r.notes.length, 1); assert.equal(r.unreadable, 1);
+});
+
+test("retracting one side of a two-way conflict settles the other", async () => {
+  const { memoryUserAction, memoryAll } = await import("../src/memorycli.ts");
+  const { io } = fakeVault();
+  const t = new Date("2026-11-22T10:00:00Z");
+  const idOf = (s: string) => s.match(/mem-\S+?(?=[ ,.)]|$)/)![0];
+  const a = idOf(await memoryCommand(io, who, ["propose", "Port 1."], { type: "fact", subject: "q.port", kind: "doc", ref: "a" }, t, rand));
+  await memoryCommand(io, who, ["propose", "Port 2."], { type: "fact", subject: "q.port", kind: "doc", ref: "b" }, t, rand);
+  await memoryUserAction(io, "V", "retract", a, "user", t);
+  const other = (await memoryAll(io, "V")).notes.find((m) => m.claim === "Port 2.")!;
+  assert.equal(other.status, "verified"); assert.deepEqual(other.conflicts_with, []);
+});
+
+test("with no project open, propose is refused and reads see only global memory", async () => {
+  const { files, io } = fakeVault();
+  const t = new Date("2026-11-22T10:00:00Z");
+  await memoryCommand(io, who, ["propose", "Here."], { type: "fact", subject: "a.here", kind: "code", ref: "x:1" }, t, rand);
+  const before = files.size;
+  await assert.rejects(memoryCommand(io, { ...who, project: "" }, ["propose", "Lost."], { type: "fact", subject: "a.lost", kind: "code", ref: "x:1" }, t, rand), /no project is open/);
+  assert.equal(files.size, before);
+  assert.match(await memoryCommand(io, { ...who, project: "" }, ["list"], {}, t, rand), /No memories yet/);
 });

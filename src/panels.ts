@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { openInBrowser } from "./nodes";
 import { esc } from "./types";
 import { ic, paint } from "./icons";
+import { GH_KINDS, ghArgs, ghRows, type GhKind } from "./github";
 
 interface CmdOut { code: number; stdout: string; stderr: string }
 const h = (html: string) => Object.assign(document.createElement("div"), { className: "panel", innerHTML: html });
@@ -17,7 +18,8 @@ export function mountGit(body: HTMLElement, cwd: string) {
     <section class="gtCard"><div class="gtCardHead"><b>Changes</b><small class="mut gtCount"></small></div><div class="gtFiles"></div>
       <div class="gtCommit"><textarea class="msg" rows="2" placeholder="Commit message" aria-label="Commit message" spellcheck="false"></textarea>
         <div class="gtBtns"><button data-a="commit" disabled>Commit all</button><button class="primary" data-a="commitpush" disabled>Commit &amp; push</button></div></div></section>
-    <section class="gtCard"><div class="gtCardHead"><b>Recent commits</b></div><div class="gtLog"></div></section>`);
+    <section class="gtCard"><div class="gtCardHead"><b>Recent commits</b></div><div class="gtLog"></div></section>
+    <section class="gtCard"><div class="gtCardHead"><b>GitHub</b><span class="gtGhTabs">${GH_KINDS.map(([k, l]) => `<button class="chip${k === "prs" ? " on" : ""}" data-gh="${k}">${l}</button>`).join("")}</span><span class="grow"></span><a class="gtGhOpen mut" href="#" hidden>Open on GitHub ↗</a></div><div class="gtGh"><div class="gtEmpty mut">Loading…</div></div></section>`);
   body.append(p);
   paint(p);
   const git = (...args: string[]) => invoke<CmdOut>("run_cmd", { cwd, program: "git", args });
@@ -79,6 +81,25 @@ export function mountGit(body: HTMLElement, cwd: string) {
     a.innerHTML = `<i class="gtDot"></i>PR #${j.number} · ${esc(state)}${checks.length ? ` · checks ${ok}/${checks.length}` : ""}`;
     a.title = `${j.title}${checks.length ? ` (${bad ? `${bad} failing` : ok < checks.length ? "checks running" : "checks passed"})` : ""}`; a.href = j.url;
   }
+  /** Pull requests, issues, branches or commits on GitHub through the user's gh. Network: on open, tab click and Refresh only. */
+  let ghKind: GhKind = "prs", repoUrl = "";
+  async function gh() {
+    const kind = ghKind, box = q<HTMLElement>(p, ".gtGh"), run = (args: string[]) => invoke<CmdOut>("run_cmd", { cwd, program: "gh", args }).catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
+    p.querySelectorAll<HTMLElement>("[data-gh]").forEach((b) => b.classList.toggle("on", b.dataset.gh === kind));
+    if (!repoUrl) {
+      const r = await run(["repo", "view", "--json", "url", "-q", ".url"]);
+      repoUrl = r.code ? "" : r.stdout.trim();
+      const o = q<HTMLAnchorElement>(p, ".gtGhOpen"); o.hidden = !repoUrl; o.href = repoUrl;
+      if (!repoUrl) { box.innerHTML = `<div class="gtEmpty"><b>No GitHub repository</b><small class="mut">${esc((r.stderr.trim().split("\n")[0] || "This folder has no GitHub remote, or gh is not signed in.").slice(0, 200))}</small></div>`; return; }
+    }
+    box.innerHTML = '<div class="gtEmpty mut">Loading…</div>';
+    const r = await run(ghArgs(kind));
+    if (kind !== ghKind) return; // another tab was picked while this one loaded
+    const rows = r.code ? [] : ghRows(kind, r.stdout, repoUrl);
+    box.innerHTML = r.code ? `<div class="gtEmpty"><b>Could not load from GitHub</b><small class="mut">${esc(r.stderr.trim().slice(0, 300))}</small></div>`
+      : rows.map((x) => `<a class="gtGhRow" href="${esc(x.url)}" title="Open on GitHub"><code>${esc(x.id)}</code><span>${esc(x.title)}</span>${x.tag ? `<i class="gdChip gt-${esc(x.tag)}">${esc(x.tag)}</i>` : "<i></i>"}<small class="mut">${esc([x.who, x.at ? new Date(x.at).toLocaleDateString() : ""].filter(Boolean).join(" · "))}</small></a>`).join("")
+        || `<div class="gtEmpty mut">No ${esc(GH_KINDS.find(([k]) => k === kind)![1].toLowerCase())} yet.</div>`;
+  }
   async function act(args: string[][]) {
     say("Working…"); setBusy(true);
     for (const a of args) {
@@ -94,11 +115,13 @@ export function mountGit(body: HTMLElement, cwd: string) {
   };
   p.onclick = (e) => {
     const t = e.target as HTMLElement, a = t.closest<HTMLElement>("[data-a]")?.dataset.a;
-    const link = t.closest<HTMLAnchorElement>("a.pr");
-    if (link) { e.preventDefault(); void openInBrowser(link.href).catch((x) => say(String(x))); return; }
+    const link = t.closest<HTMLAnchorElement>("a.pr, a.gtGhRow, a.gtGhOpen");
+    if (link) { e.preventDefault(); if (/^https:\/\//.test(link.href)) void openInBrowser(link.href).catch((x) => say(String(x))); return; }
+    const g = t.closest<HTMLElement>("[data-gh]")?.dataset.gh as GhKind | undefined;
+    if (g) { ghKind = g; void gh(); return; }
     const f = t.closest<HTMLElement>("[data-file]")?.dataset.file;
     if (f) { if (open.has(f)) { open.delete(f); renderFiles(); } else { open.add(f); renderFiles(); void loadDiff(f); } return; }
-    if (a === "refresh") { void refresh(); void pr(); }
+    if (a === "refresh") { void refresh(); void pr(); void gh(); }
     if (a === "pull") void act([["pull", "--ff-only"]]);
     if (a === "push") void act([["push", "-u", "origin", "HEAD"]]).then(pr);
     if (a === "commit") void commit(false);
@@ -107,6 +130,7 @@ export function mountGit(body: HTMLElement, cwd: string) {
   msg.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void commit(false); } };
   void refresh();
   void pr();
+  void gh();
   const t = setInterval(() => (p.isConnected ? p.offsetParent && !busy && refresh() : clearInterval(t)), 5000);
 }
 

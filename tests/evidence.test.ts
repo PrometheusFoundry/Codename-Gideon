@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gatherEvidence, completionVerdict, verdictLabel, type Evidence } from "../src/evidence.ts";
+import { gatherEvidence, completionVerdict, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, type Evidence } from "../src/evidence.ts";
 
 const sub = (type: string, result?: string, status = "done") => ({ type, status, result });
 const E = (tests: Evidence["tests"], review: Evidence["review"], codeChanged: boolean): Evidence => ({ tests, review, codeChanged });
@@ -82,4 +82,24 @@ test("missionVerdict: no sub-agents is verified unless the orchestrator wrote fi
   assert.equal(missionVerdict([sub("tester", "fail")], false), "failed");
   assert.equal(missionVerdict([sub("tester", "pass")], true), "unverified"); // the orchestrator edited files itself: tests alone are not enough
   assert.equal(missionVerdict([sub("tester", "pass"), sub("reviewer", "SPEC: pass\nQUALITY: pass")], true), "verified");
+});
+
+test("gitChangedSource: shell edits to source files count, notes and untouched files do not", () => {
+  const before = parseGitSnap("abc\n", " M README.md\n?? notes.txt\n", "1\t0\tREADME.md\n");
+  assert.equal(gitChangedSource(before, parseGitSnap("abc", " M README.md\n?? notes.txt\n", "1\t0\tREADME.md\n")), false);
+  assert.equal(gitChangedSource(before, parseGitSnap("abc", " M README.md\n M src/a.ts\n?? notes.txt\n", "1\t0\tREADME.md\n2\t1\tsrc/a.ts\n")), true);
+  assert.equal(gitChangedSource(before, parseGitSnap("abc", " M README.md\n?? notes.txt\n?? check.txt\n", "1\t0\tREADME.md\n")), false);
+  assert.equal(gitChangedSource(before, parseGitSnap("def", " M README.md\n?? notes.txt\n", "1\t0\tREADME.md\n"), ["src/lib.rs"]), true);
+  assert.equal(gitChangedSource(parseGitSnap("a", " M src/a.ts\n", "1\t0\tsrc/a.ts\n"), parseGitSnap("a", " M src/a.ts\n", "3\t0\tsrc/a.ts\n")), true);
+  assert.equal(gitChangedSource(parseGitSnap("a", "R  old.ts -> new.ts\n", ""), parseGitSnap("a", "", "")), true);
+});
+
+test("staleReport: an identical report counts once the new task's echo sits above it", () => {
+  const old = ["fix the build", "@@DONE all good"], mark = sendMark("fix   the build");
+  assert.equal(staleReport(old, 1, "all good", "all good", mark), false); // echo above the marker: a fresh report
+  assert.equal(staleReport([...old, "fix the build"], 1, "all good", "all good", mark), true); // sent again, no new marker yet
+  assert.equal(staleReport(["@@DONE all good"], 0, "all good", "all good", mark), true); // echo scrolled off: old rule
+  assert.equal(staleReport(["@@DONE other"], 0, "other", "all good", mark), false);
+  assert.equal(staleReport([...old, "fix the build: done"], 1, "all good fix the build: done", "all good fix the build: done", mark), false); // the report quotes the task
+  assert.equal(staleReport(["@@DONE all good"], 0, "all good", "all good", undefined), true);
 });

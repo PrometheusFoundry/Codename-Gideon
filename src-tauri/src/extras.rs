@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -269,6 +269,16 @@ fn head_line(r: &mut impl BufRead, used: &mut usize) -> Option<String> {
 /// The body is read only when the path carries `token`; otherwise it stays empty and `serve` answers 404.
 fn read_request(s: TcpStream, token: &str) -> Option<Request> {
     s.set_read_timeout(Some(std::time::Duration::from_secs(2))).ok()?;
+    // The 2 s read timeout is per read: a peer trickling a byte at a time could hold this thread for the whole head.
+    // Close the socket if the head (all pre-auth) is not in after 10 s.
+    let head_done = Arc::new(AtomicBool::new(false));
+    if let Ok(w) = s.try_clone() {
+        let hd = head_done.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(10));
+            if !hd.load(Ordering::SeqCst) { let _ = w.shutdown(std::net::Shutdown::Both); }
+        });
+    }
     let mut r = BufReader::new(s.try_clone().ok()?);
     let mut used = 0usize;
     let line = head_line(&mut r, &mut used)?;
@@ -288,6 +298,7 @@ fn read_request(s: TcpStream, token: &str) -> Option<Request> {
             headers.push((k.trim().to_string(), v.trim().to_string()));
         }
     }
+    head_done.store(true, Ordering::SeqCst);
     if !path_has_token(&path, token) { len = 0; }
     if len > 32 * 1024 * 1024 { return None; } // over the cap: refuse rather than forward a cut body (AEGIS)
     let mut body = vec![0u8; len]; // Claude Code's API calls in free mode carry the whole conversation
@@ -618,8 +629,9 @@ pub struct CmdOut {
 }
 
 /// Runs a program to completion. `stdin` lets callers pass long prompts without shell quoting.
+/// `timeout_secs`: kill the process tree after that long (the agy call; a JS-side timeout alone leaves the process running).
 #[tauri::command]
-pub async fn run_cmd(cwd: String, program: String, args: Vec<String>, stdin: Option<String>) -> Result<CmdOut, String> {
+pub async fn run_cmd(cwd: String, program: String, args: Vec<String>, stdin: Option<String>, timeout_secs: Option<u64>) -> Result<CmdOut, String> {
     use std::process::Stdio;
     let cli_text = args.last().filter(|_| program == "cmd.exe" || program == "sh").unwrap_or(&program).clone();
     let mut c = std::process::Command::new(program);
@@ -637,7 +649,17 @@ pub async fn run_cmd(cwd: String, program: String, args: Vec<String>, stdin: Opt
     let feeder = std::thread::spawn(move || {
         let _ = pipe.write_all(input.as_bytes());
     });
-    let o = child.wait_with_output().map_err(|e| e.to_string())?;
+    let done = Arc::new(AtomicBool::new(false));
+    if let Some(secs) = timeout_secs {
+        let (pid, done) = (child.id(), done.clone());
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(secs));
+            if !done.load(Ordering::SeqCst) { let _ = kill_tree(pid); }
+        });
+    }
+    let o = child.wait_with_output();
+    done.store(true, Ordering::SeqCst);
+    let o = o.map_err(|e| e.to_string())?;
     let _ = feeder.join();
     Ok(CmdOut {
         code: o.status.code().unwrap_or(-1),
@@ -1140,7 +1162,10 @@ static STREAM_PIDS: std::sync::LazyLock<Mutex<HashMap<String, u32>>> = std::sync
 /// Stops a stream's process and everything it started (claude runs under cmd.exe, hence /T).
 #[tauri::command]
 pub fn stream_kill(id: String) -> Result<(), String> {
-    let pid = *STREAM_PIDS.lock_ok().get(&id).ok_or("Not running")?;
+    kill_tree(*STREAM_PIDS.lock_ok().get(&id).ok_or("Not running")?)
+}
+
+fn kill_tree(pid: u32) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

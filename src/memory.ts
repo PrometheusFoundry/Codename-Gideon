@@ -13,7 +13,7 @@ export type Memory = {
   conflicts_with: string[]; approved_by?: string;
 };
 export type Proposal = { type: MemType; scope: string; subject: string; claim: string; source: Omit<Source, "at">; confidence?: Confidence; approved_by?: string };
-export type MemOp = "create" | "merge" | "supersede" | "conflict" | "retract" | "resolve" | "reject";
+export type MemOp = "create" | "merge" | "supersede" | "conflict" | "retract" | "resolve" | "reject" | "approve" | "undo" | "keep-both";
 export type MemEvent = { at: string; op: MemOp; id: string; subject: string; by: string; task?: string; note?: string; prev: string; hash: string };
 
 const TYPES: MemType[] = ["fact", "decision", "preference", "instruction", "lesson", "pattern"];
@@ -22,6 +22,9 @@ const KINDS: SourceKind[] = ["user", "test", "code", "doc", "web", "agent"];
 const CONFS: Confidence[] = ["high", "medium", "low"];
 const SCOPE_RE = /^(global|project:[^\/\\:*?"<>|]{1,60})$/;
 const SUBJECT_RE = /^[a-z0-9][a-z0-9._-]{1,79}$/;
+export const ID_RE = /^mem-[a-z0-9-]{1,40}$/;
+/** Markdown that Obsidian would act on (links, embeds, HTML, code) is shown as text in a note body or the index. */
+export const mdSafe = (s: string) => s.replace(/[\\[\]<>`!$]/g, (c) => `\\${c}`);
 
 /** Shapes that are refused outright in a claim or ref (on top of SECRETS): a memory is never the place for a credential. */
 const MORE_SECRETS = [/\b(password|passwd|pwd)\s*[=:]\s*\S+/i, /\b(secret|token|api[_-]?key)\s*[=:]\s*(?=\S*\d)\S{4,}/i, /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/, /\bxox[abposr]-[A-Za-z0-9-]{10,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/];
@@ -226,6 +229,41 @@ export function resolveConflict(winner: Memory, losers: Memory[], by: string, no
   return { writes: [w, ...ls], event: mkEvent("resolve", winner, by, now, prevHash, undefined, `kept over ${losers.map((l) => l.id).join(", ")}`) };
 }
 
+// --- user-only actions (Memory tab; never reachable from the agent CLI) -----------------------------------------------
+/** Status a note earns from its own best source when nothing is pending on it. */
+function earned(m: Memory): MemStatus {
+  if (m.approved_by) return "verified";
+  const top = m.sources.reduce<Source | undefined>((b, s) => (!b || strength(s.kind) > strength(b.kind) ? s : b), undefined);
+  return statusFor(m.type, undefined, top?.kind ?? "agent", top?.ref ?? "", m.scope === "global");
+}
+
+/** The user approves a proposed rule, preference or global memory: it becomes verified and is served as the user's word. */
+export function approve(m: Memory, by: string, now: string, prevHash: string): { writes: Memory[]; event: MemEvent } {
+  const next: Memory = { ...m, approved_by: by, status: m.status === "conflicted" ? "conflicted" : "verified", last_verified: now, updated: now };
+  return { writes: [next], event: mkEvent("approve", m, by, now, prevHash) };
+}
+
+/** Both claims in a conflict are valid (for example, different contexts): clear the conflict on each and let each keep the status it earned. */
+export function keepBoth(group: Memory[], by: string, now: string, prevHash: string, alive: (id: string) => boolean = () => true): { writes: Memory[]; event: MemEvent } {
+  const ids = new Set(group.map((g) => g.id));
+  const writes = group.map((g): Memory => {
+    const rest = g.conflicts_with.filter((x) => !ids.has(x) && alive(x)); // a retracted or superseded partner no longer conflicts
+    return { ...g, conflicts_with: rest, status: rest.length ? "conflicted" : earned(g), updated: now };
+  });
+  return { writes, event: mkEvent("keep-both", group[0], by, now, prevHash, undefined, `kept ${[...ids].join(", ")}`) };
+}
+
+/** Undo a supersede: the newer note is retracted and the notes it replaced get back the status they earned. */
+export function undoSupersede(newer: Memory, olds: Memory[], by: string, now: string, prevHash: string, alive: (id: string) => boolean = () => true): { writes: Memory[]; event: MemEvent } {
+  const n: Memory = { ...newer, status: "retracted", updated: now };
+  const back = olds.filter((o) => o.superseded_by === newer.id && o.status === "superseded").map((o): Memory => {
+    const { superseded_by: _gone, ...rest } = o;
+    const conflicts_with = o.conflicts_with.filter((x) => x !== newer.id && alive(x));
+    return { ...rest, conflicts_with, status: conflicts_with.length ? "conflicted" : earned(o as Memory), updated: now };
+  });
+  return { writes: [n, ...back], event: mkEvent("undo", newer, by, now, prevHash, undefined, `restored ${back.map((b) => b.id).join(", ")}`) };
+}
+
 // --- notes ---------------------------------------------------------------------------------------------------------
 const FIELDS = ["id", "type", "scope", "subject", "claim", "status", "confidence", "sources", "created", "updated", "last_verified", "supersedes", "superseded_by", "conflicts_with", "approved_by"] as const;
 const link = (id: string) => `[[${id}]]`;
@@ -240,10 +278,10 @@ export function serialize(m: Memory): string {
   if (m.status === "conflicted") {
     out.push("> [!WARNING] Conflict", `> Disagrees with ${m.conflicts_with.length ? m.conflicts_with.map(link).join(", ") : "another note"}.`, "");
   }
-  out.push(m.claim, "", "## Sources");
+  out.push(mdSafe(m.claim), "", "## Sources");
   for (const s of m.sources) {
     const meta = [s.agent, s.model, s.task, s.at].filter((x) => x).join(", ");
-    out.push(`- ${s.kind}: ${s.ref.replace(/\s+/g, " ")} (${meta})`);
+    out.push(`- ${s.kind}: ${mdSafe(s.ref.replace(/\s+/g, " "))} (${mdSafe(meta)})`);
   }
   const links: string[] = [];
   if (m.supersedes.length) links.push(`- Supersedes: ${m.supersedes.map(link).join(", ")}`);
@@ -282,6 +320,10 @@ export function parse(text: string): Memory | null {
     if (!(FIELDS as readonly string[]).includes(key) || key in raw) return null;
     try { raw[key] = JSON.parse(line.slice(i + 2)); } catch { return null; }
   }
+  // Every string in a note is one line, and every id has the shape Gideon writes: a planted file cannot forge text in a prompt.
+  if (JSON.stringify(raw).match(/\\[nr]|\\u00[01][0-9a-f]/i)) return null;
+  const ids = [raw.id, raw.superseded_by, ...(Array.isArray(raw.supersedes) ? raw.supersedes : []), ...(Array.isArray(raw.conflicts_with) ? raw.conflicts_with : [])].filter((x) => x !== undefined);
+  if (!ids.every((x) => typeof x === "string" && ID_RE.test(x))) return null;
   const { id, type, scope, subject, claim, status, confidence, created, updated } = raw;
   if (!str(id) || !id || !oneOf(TYPES, type) || !str(scope) || !SCOPE_RE.test(scope) || !str(subject) || !str(claim)
     || !oneOf(STATUSES, status) || !oneOf(CONFS, confidence) || !str(created) || !str(updated)) return null;

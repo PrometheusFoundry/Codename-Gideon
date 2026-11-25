@@ -797,9 +797,12 @@ body.withActivity #dock { bottom: 222px; } body.withActivity #zoomCtl, body.with
   grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: "top top" "nav page" "nav banner"; }
 #gideon[hidden] { display: none; }
-body.ongideon #sidebar, body.ongideon .rail, body.ongideon #dock, body.ongideon #zoomCtl, body.ongideon #branch, body.ongideon #teamPanel,
+body.ongideon .rail, body.ongideon #dock, body.ongideon #zoomCtl, body.ongideon #branch, body.ongideon #teamPanel,
 body.ongideon #map, body.ongideon #activity, body.ongideon #inspector { display: none !important; }
 body.ongideon #bar { display: none !important; }
+/* The workspaces sidebar stays on every page: on the command center it sits beside it, full height. */
+body.ongideon #sidebar { top: 0; z-index: 15; }
+body.ongideon.withSidebar #gideon { left: 250px; }
 #gideonBtn { font-weight: 600; letter-spacing: 0.06em; }
 body.ongideon #gideonBtn { border-color: var(--work); color: var(--work); }
 #gideon .gi { flex: none; display: block; }

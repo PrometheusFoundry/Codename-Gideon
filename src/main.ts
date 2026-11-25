@@ -2370,15 +2370,13 @@ getCurrentWindow().onCloseRequested(async (e) => {
 }).catch(() => {});
 
 // ---------- workspace sidebar (projects → workspaces, with branch, ports, unread, last notification) ----------
-function toggleSidebar(show: boolean = $("#sidebar").hidden === true) {
-  $("#sidebar").hidden = !show;
-  document.body.classList.toggle("withSidebar", show);
-  $("#sidebarBtn").classList.toggle("on", show);
-  (state.ui ??= {}).sidebar = show;
+// The workspaces sidebar is always on (Mubeen, 2026-11-25): every call shows it, on every page.
+function toggleSidebar(_?: boolean) {
+  $("#sidebar").hidden = false;
+  document.body.classList.add("withSidebar");
   renderSidebar();
-  save();
 }
-$("#sidebarBtn").onclick = () => toggleSidebar();
+$("#sidebarBtn").hidden = true; // nothing to toggle any more
 function renderSidebar() {
   const sb = $("#sidebar");
   if (sb.hidden) return;
@@ -2438,7 +2436,7 @@ function renderSidebar() {
         row.append(pr);
       }
       if (last) row.append(mk("div", "sbNote" + (last.read ? "" : " unread"), `${last.title}: ${last.body}`));
-      row.onclick = () => switchTo(b.id);
+      row.onclick = () => { gideon?.hide(); switchTo(b.id); }; // from the command center too
       return row;
     });
     const add = mk("button", "sbAdd", "+ workspace");
@@ -2458,7 +2456,7 @@ const SHORTCUTS: Record<string, [string, string]> = {
   nextNeeds: ["Next console that needs you", "Ctrl+Shift+J"],
   splitRight: ["Split the focused console right", "Ctrl+Shift+E"],
   splitDown: ["Split the focused console down", "Ctrl+Shift+O"],
-  sidebar: ["Show or hide the sidebar", "Ctrl+Shift+B"],
+  sidebar: ["Show the workspaces sidebar", "Ctrl+Shift+B"],
   notifications: ["Notifications", "Ctrl+Shift+I"],
   home: ["Projects home", "Ctrl+Shift+H"],
   fit: ["Fit everything in view", "Ctrl+Shift+F"],
@@ -3826,7 +3824,7 @@ document.addEventListener("keydown", (e) => {
   renderAgentMenu();
   // Gideon always opens on Home, with every project as a card; the last project is one click away.
   goHome();
-  if (state.ui?.sidebar !== false) toggleSidebar(true); // the project list is visible unless you closed it
+  toggleSidebar(true);
   updatePorts();
   gideon = mountCommand({
     state: () => state, settings, live: () => live, events: () => events, notifs: () => notifs, moveToClaude, kill: killConsole,

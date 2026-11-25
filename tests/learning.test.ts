@@ -117,3 +117,9 @@ test("detectCorrection: commands are not rules; zero-width characters are stripp
   const { clean } = await import("../src/learning.ts");
   assert.equal(clean("ne​ver ‮say⁦ hi"), "never say hi");
 });
+
+test("small wording changes around the same rule group as one key (found in the 0.9.55 tryout)", () => {
+  const keys = ["never use the any type in TypeScript please", "Never use the any type in TypeScript, I said this before", "never use the any type in TypeScript!", "No, never use the any type in TypeScript again.", "please never use the any type in TypeScript, thanks"].map((t) => detectCorrection(t)?.rule);
+  assert.deepEqual(new Set(keys), new Set(["never use the any type in typescript"]));
+  assert.equal(detectCorrection("always run the tests, then commit")?.rule, "always run the tests, then commit");
+});

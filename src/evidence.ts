@@ -41,10 +41,57 @@ export function completionVerdict(e: Evidence): Verdict {
   return e.tests === "pass" && (e.review === "pass" || !e.codeChanged) ? "verified" : "unverified";
 }
 
+// ----- Phase 4: numbered acceptance criteria and EVIDENCE rows -----
+/** Acceptance criteria named in a brief: lines like "AC-1: the export works offline" (also "- AC-2 - ..."). Keyed by "AC-n". */
+export const MAX_ACS = 10;
+const acId = (n: string) => `AC-${Number(n)}`; // "AC-01" and "AC-1" are the same criterion
+export function parseAcs(brief: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of String(brief ?? "").matchAll(/^[ \t>*-]*\**AC-(\d{1,2})\**[ \t]*[:.)\u2013-][ \t]*(\S.*)$/gim)) {
+    if (Object.keys(out).length >= MAX_ACS) break;
+    out[acId(m[1])] ??= m[2].trim().slice(0, 200);
+  }
+  return out;
+}
+export type EvidenceRow = { ac: string; result: "PASS" | "FAIL"; observation: string; artifact: string; by: string };
+/** Agents whose rows count: only verifiers, never the agent that wrote the change. */
+const VERIFIERS = new Set(["tester", "reviewer"]);
+/** `EVIDENCE AC-n | PASS|FAIL | observation | artifact` rows from verifier agents' final reports.
+ *  Only plain lines (or one "- " bullet) count, so a quoted "> EVIDENCE ..." line from a file or the coder is not credited.
+ *  A row whose result column is not PASS but which says FAIL counts as FAIL (a malformed failure is never dropped).
+ *  Per criterion: each verifier type's latest row stands, and any FAIL among those wins, so a reviewer's PASS cannot erase the tester's FAIL;
+ *  only the same verifier reporting again later (a rerun after a fix) can turn its own FAIL into PASS. */
+export function evidenceRows(subs: SubRecord[]): EvidenceRow[] {
+  const latest = new Map<string, EvidenceRow>(); // key: AC + verifier type
+  for (const s of subs) {
+    if (!VERIFIERS.has(s.type) || s.status !== "done" || !s.result) continue;
+    for (const m of s.result.matchAll(/^(?:- )?EVIDENCE[ \t]+AC-(\d{1,2})\b[ \t]*(.*)$/gm)) {
+      const cols = m[2].replace(/^\|/, "").split("|").map((x) => x.trim());
+      const result = /^PASS$/i.test(cols[0] ?? "") ? "PASS" : /\bFAIL\b/i.test(m[2]) ? "FAIL" : undefined;
+      if (!result) continue;
+      const ac = acId(m[1]);
+      latest.set(`${ac}|${s.type}`, { ac, result, observation: (cols[1] ?? "").slice(0, 200), artifact: cols.slice(2).join(" | ").slice(0, 200), by: s.type });
+    }
+  }
+  const byAc = new Map<string, EvidenceRow>();
+  for (const r of latest.values()) { const cur = byAc.get(r.ac); if (!cur || (r.result === "FAIL" && cur.result === "PASS")) byAc.set(r.ac, r); }
+  return [...byAc.values()];
+}
+/** Criteria with no PASS row from a verifier (a FAIL row counts as not passed too). */
+export function missingAcs(subs: SubRecord[], acs: string[]): string[] {
+  const rows = evidenceRows(subs);
+  return acs.filter((a) => !rows.some((r) => r.ac === a && r.result === "PASS"));
+}
+
 /** Verdict for a finished task. With sub-agents: the evidence verdict. Without: a chat answer, verified unless the orchestrator itself wrote files (observed tool use, not task wording). */
-export function missionVerdict(subs: SubRecord[], wrote: boolean | undefined): Verdict {
-  if (subs.length) { const e = gatherEvidence({ subs }); return completionVerdict({ ...e, codeChanged: e.codeChanged || !!wrote }); }
-  return wrote ? "unverified" : "verified";
+export function missionVerdict(subs: SubRecord[], wrote: boolean | undefined, acs: string[] = []): Verdict {
+  if (!subs.length) return wrote || acs.length ? "unverified" : "verified";
+  const e = gatherEvidence({ subs });
+  const legacy = completionVerdict({ ...e, codeChanged: e.codeChanged || !!wrote });
+  if (!acs.length) return legacy; // briefs without numbered criteria: the tester/reviewer rule alone, as before
+  // Closure rule: any FAIL row fails; "done (verified)" needs a verifier's PASS row for every criterion, on top of the legacy rule.
+  if (legacy === "failed" || evidenceRows(subs).some((r) => acs.includes(r.ac) && r.result === "FAIL")) return "failed";
+  return missingAcs(subs, acs).length ? "unverified" : legacy;
 }
 
 /** Git state per changed path: "XY" status plus numstat, keyed by path, and HEAD. Built from `git status --porcelain -uall` and `git diff HEAD --numstat`. */

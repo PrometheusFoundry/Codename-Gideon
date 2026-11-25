@@ -15,7 +15,7 @@ import { projectFolder } from "./patterns";
 interface CmdOut { code: number; stdout: string; stderr: string }
 export interface PlanWorker {
   id: string; title: string; kind: string; agent: string; model: string; subagent?: string | null;
-  tools: string[]; mcp: string[]; depends_on: string[]; task: string; why: string; verify?: string;
+  tools: string[]; mcp: string[]; depends_on: string[]; task: string; why: string; verify?: string; acceptance?: string[];
 }
 export interface Plan { summary: string; workers: PlanWorker[] }
 type WState = "waiting" | "starting" | "working" | "needs-you" | "blocked" | "verifying" | "verified" | "failed" | "merged" | "discarded" | "paused";
@@ -108,13 +108,14 @@ Rules:
 - Use the fewest workers that make sense; prefer parallel workers on independent parts. Each worker gets its own git worktree, so a worker cannot see another's changes unless it lists that worker in "depends_on" (it then starts from their branches).
 - Pick the cheapest model that will do each job well, and say why in "why".
 - "tools": Claude Code tools the worker may use without asking, kept minimal, e.g. ["Read","Grep","Glob","Edit","Write","Bash(npm test:*)"].
+- "acceptance": 2-5 short, checkable acceptance criteria for this worker's change (what someone else can observe to call it done).
 - "verify": a real shell command that proves the worker's change works in its worktree (tests, build, lint), based on what this repo actually uses; "" if nothing applies.
 - "task": complete, self-contained instructions for that worker.
 - "kind": one of bugfix, feature, refactor, test, docs, research, review.
 - ids are short slugs like "w1".
 
 Answer with JSON only, no prose:
-{"summary": "one paragraph plan", "workers": [{"id": "w1", "title": "short title", "kind": "feature", "agent": "claude", "model": "sonnet", "subagent": null, "tools": ["Read","Edit"], "mcp": [], "depends_on": [], "task": "…", "why": "…", "verify": "…"}]}`;
+{"summary": "one paragraph plan", "workers": [{"id": "w1", "title": "short title", "kind": "feature", "agent": "claude", "model": "sonnet", "subagent": null, "tools": ["Read","Edit"], "mcp": [], "depends_on": [], "task": "…", "why": "…", "acceptance": ["…"], "verify": "…"}]}`;
 }
 
 function parsePlan(text: string): Plan {
@@ -125,7 +126,8 @@ function parsePlan(text: string): Plan {
     const id = slug(String(w.id || `w${i + 1}`));
     return { id, title: String(w.title || id), kind: String(w.kind || "feature"), agent: String(w.agent || "claude"),
       model: String(w.model || "sonnet"), subagent: w.subagent || null, tools: (w.tools ?? []).map(String), mcp: (w.mcp ?? []).map(String),
-      depends_on: (w.depends_on ?? []).map((x) => slug(String(x))), task: String(w.task || w.title), why: String(w.why || ""), verify: String(w.verify ?? "") };
+      depends_on: (w.depends_on ?? []).map((x) => slug(String(x))), task: String(w.task || w.title), why: String(w.why || ""), verify: String(w.verify ?? ""),
+      acceptance: (Array.isArray(w.acceptance) ? w.acceptance : []).map((a) => String(a).replace(/\s+/g, " ").trim().slice(0, 200)).filter(Boolean).slice(0, 6) };
   });
   const dropped = fixGraph(p.workers); // unique ids, no unknown/self deps, cycles broken (a cyclic edge is dropped, so the run cannot hang)
   if (dropped.length) p.summary = `${p.summary ?? ""}\n${dropped.map((e) => `Dependency ${e.replace("->", "→")} dropped (cycle).`).join("\n")}`.trim();
@@ -325,6 +327,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
     const upstream = w.depends_on.map((dep) => rw(dep)?.summary && `- ${worker(dep).title}: ${rw(dep).summary}`).filter(Boolean).join("\n");
     r.pending = [
       `# Task: ${w.title}`, w.task,
+      w.acceptance?.length && `\nAcceptance criteria (someone else checks each one):\n${w.acceptance.map((a, i) => `AC-${i + 1}: ${a}`).join("\n")}`,
       upstream && `\nWork already done by other workers (merged into your starting point):\n${upstream}`,
       context && `\n${context}`,
       w.agent !== "claude" && `\nWhen done, end your final message with a line that is exactly @@DONE and a short summary (or @@BLOCKED and the reason).`,

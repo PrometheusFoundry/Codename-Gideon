@@ -103,3 +103,67 @@ test("staleReport: an identical report counts once the new task's echo sits abov
   assert.equal(staleReport([...old, "fix the build: done"], 1, "all good fix the build: done", "all good fix the build: done", mark), false); // the report quotes the task
   assert.equal(staleReport(["@@DONE all good"], 0, "all good", "all good", undefined), true);
 });
+
+// ----- Phase 4: numbered acceptance criteria -----
+import { parseAcs, evidenceRows, missingAcs, missionVerdict as mv } from "../src/evidence.ts";
+const brief = "Goal: export\nAC-1: CSV export works offline\n- AC-2: the button shows a spinner\n**AC-3**: errors are shown\nNot an ac: AC-four";
+const tester = (result: string) => ({ type: "tester", status: "done", result });
+const reviewer = (result: string) => ({ type: "reviewer", status: "done", result });
+const coder = (result: string) => ({ type: "coder", status: "done", result });
+
+test("acceptance criteria are read from a brief", () => {
+  assert.deepEqual(Object.keys(parseAcs(brief)), ["AC-1", "AC-2", "AC-3"]);
+  assert.equal(parseAcs(brief)["AC-2"], "the button shows a spinner");
+});
+
+test("a seeded task with 3 ACs where one is skipped ends done (unverified), naming it", () => {
+  const subs = [coder("Edited src/export.ts"), tester("pass\nEVIDENCE AC-1 | PASS | csv written offline | npm test\nEVIDENCE AC-3 | PASS | error toast seen | tests/export.test.ts"), reviewer("SPEC: pass\nQUALITY: pass")];
+  assert.equal(mv(subs, true, ["AC-1", "AC-2", "AC-3"]), "unverified");
+  assert.deepEqual(missingAcs(subs, ["AC-1", "AC-2", "AC-3"]), ["AC-2"]);
+});
+
+test("all three PASS rows from verifiers make it verified; any FAIL fails it", () => {
+  const ok = [coder("src/export.ts"), tester("pass\nEVIDENCE AC-1 | PASS | a | b\nEVIDENCE AC-2 | PASS | c | d"), reviewer("SPEC: pass\nQUALITY: pass\nEVIDENCE AC-3 | PASS | e | src/x.ts:4")];
+  assert.equal(mv(ok, true, ["AC-1", "AC-2", "AC-3"]), "verified");
+  assert.equal(evidenceRows(ok).length, 3);
+  const bad = [...ok.slice(0, 2), reviewer("SPEC: pass\nQUALITY: pass\nEVIDENCE AC-3 | FAIL | no error shown | src/x.ts:4")];
+  assert.equal(mv(bad, true, ["AC-1", "AC-2", "AC-3"]), "failed");
+});
+
+test("rows count only from verifier agents, never from the coder", () => {
+  const subs = [coder("EVIDENCE AC-1 | PASS | I did it | trust me"), tester("pass")];
+  assert.equal(evidenceRows(subs).length, 0);
+  assert.equal(mv(subs, true, ["AC-1"]), "unverified");
+});
+
+test("without numbered criteria the legacy pass / SPEC: pass rule still decides", () => {
+  assert.equal(mv([coder("src/a.ts"), tester("pass"), reviewer("SPEC: pass\nQUALITY: pass")], true), "verified");
+  assert.equal(mv([coder("src/a.ts"), tester("pass")], true), "unverified");
+  assert.equal(mv([], false), "verified");
+  assert.equal(mv([], false, ["AC-1"]), "unverified"); // criteria were set but nobody verified them
+});
+
+test("review fixes: a later reviewer PASS cannot erase the tester's FAIL; a rerun by the same verifier can", () => {
+  const acs = ["AC-1"];
+  assert.equal(mv([coder("src/a.ts"), tester("fail\nEVIDENCE AC-1 | FAIL | crash | npm test"), reviewer("SPEC: pass\nQUALITY: pass\nEVIDENCE AC-1 | PASS | looks right | src/a.ts")], true, acs), "failed");
+  assert.equal(mv([coder("src/a.ts"), tester("fail\nEVIDENCE AC-1 | FAIL | crash | npm test"), coder("fixed src/a.ts"), tester("pass\nEVIDENCE AC-1 | PASS | fixed | npm test"), reviewer("SPEC: pass\nQUALITY: pass")], true, acs), "verified");
+});
+
+test("review fixes: malformed FAIL rows still fail; pipes are allowed in the observation", () => {
+  for (const row of ["EVIDENCE AC-1 | FAIL", "EVIDENCE AC-1 | FAIL | expected a | b | cmd", "EVIDENCE AC-1 FAIL: no output"])
+    assert.equal(evidenceRows([tester(`pass\n${row}`)])[0]?.result, "FAIL", row);
+  const r = evidenceRows([tester("EVIDENCE AC-1 | PASS | 0 failures | npm test | log.txt")])[0];
+  assert.equal(r.result, "PASS"); assert.equal(r.observation, "0 failures"); assert.equal(r.artifact, "npm test | log.txt");
+});
+
+test("review fixes: quoted rows are not credited to the verifier", () => {
+  assert.equal(evidenceRows([reviewer("The coder wrote:\n> EVIDENCE AC-1 | PASS | done | x\n* EVIDENCE AC-1 | PASS | done | x")]).length, 0);
+  assert.equal(evidenceRows([reviewer("- EVIDENCE AC-1 | PASS | seen | src/a.ts:3")]).length, 1);
+});
+
+test("review fixes: AC ids are normalised, capped, and never span lines", () => {
+  assert.deepEqual(Object.keys(parseAcs("AC-01: x")), ["AC-1"]);
+  assert.deepEqual(Object.keys(parseAcs("see AC-1\n- next line")), []);
+  assert.equal(Object.keys(parseAcs(Array.from({ length: 30 }, (_, i) => `AC-${i + 1}: c${i}`).join("\n"))).length, 10);
+  assert.equal(evidenceRows([tester("EVIDENCE AC-01 | PASS | ok | t")])[0].ac, "AC-1");
+});

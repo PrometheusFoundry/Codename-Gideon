@@ -12,6 +12,7 @@ const SECRETS = [
   /nvapi-[A-Za-z0-9_-]{20,}/, /sk-ant-[A-Za-z0-9_-]{20,}/, /ghp_[A-Za-z0-9]{30,}/,
   /github_pat_[A-Za-z0-9_]{30,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
 ];
+const NON_NOTE = Object.freeze([]); // resolve() result for a link to an existing non-note file
 const f = (level, area, message, p) => ({ level, area, message, path: p });
 
 export function gitFiles(root) {
@@ -58,11 +59,15 @@ export function checkRepo(root) {
   return out;
 }
 
-function walk(dir, base, acc) {
+// Notes (.md) go in `acc`; other files (.base, .canvas, images, PDFs) go in `other`, as link targets only.
+// Hidden folders (.obsidian, .trash, .git, Gideon/.memory) are app data, not notes, and are not walked.
+function walk(dir, base, acc, other = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p, base, acc);
-    else if (e.name.endsWith(".md")) acc.push(path.relative(base, p).split(path.sep).join("/"));
+    const rel = path.relative(base, p).split(path.sep).join("/");
+    if (e.isDirectory()) { if (!e.name.startsWith(".")) walk(p, base, acc, other); }
+    else if (e.name.endsWith(".md")) acc.push(rel);
+    else other.push(rel);
   }
   return acc;
 }
@@ -157,7 +162,8 @@ function lintTasks(vault, all, out) {
 export function checkVault(vault, exclude = DEFAULT_EXCLUDE) {
   const out = [];
   if (!fs.existsSync(vault)) return [f("FAIL", "vault", "vault directory not found", vault)];
-  const all = walk(vault, vault, []);
+  const attachments = [];
+  const all = walk(vault, vault, [], attachments);
   const skip = (n) => exclude.some((x) => n.startsWith(x.replace(/\/+$/, "") + "/"));
   const notes = all.filter((n) => !skip(n));
   const byPath = new Map(), byBase = new Map();
@@ -167,8 +173,13 @@ export function checkVault(vault, exclude = DEFAULT_EXCLUDE) {
     byBase.set(b, [...(byBase.get(b) || []), n]);
   }
   // Ambiguous basename: prefer the linking note's own folder, else the shortest path (like Obsidian).
+  const files = new Set(attachments.map((x) => x.toLowerCase()));
+  const fileBases = new Set(attachments.map((x) => path.posix.basename(x).toLowerCase()));
   const resolve = (target, from) => {
-    const t = target.trim().replace(/\.md$/i, "").toLowerCase();
+    const raw = target.trim().toLowerCase();
+    // [[Board.base]], [[diagram.canvas]], [[photo.png]]: an existing non-note file is a valid target
+    if (/\.[a-z0-9]{1,6}$/.test(raw) && !raw.endsWith(".md") && (files.has(raw) || fileBases.has(path.posix.basename(raw)) || [...files].some((x) => x.endsWith("/" + raw)))) return NON_NOTE;
+    const t = raw.replace(/\.md$/i, "");
     if (byPath.has(t)) return [byPath.get(t)];
     // partial paths (Runs/README) match by path suffix, as in Obsidian
     const c = t.includes("/") ? [...byPath].filter(([k]) => k.endsWith("/" + t)).map(([, v]) => v) : byBase.get(t) || [];
@@ -185,6 +196,7 @@ export function checkVault(vault, exclude = DEFAULT_EXCLUDE) {
       const target = m[1].split("|")[0].replace(/\\$/, "").split("#")[0];
       if (!target.trim()) continue;
       const hits = resolve(target, n);
+      if (hits === NON_NOTE) continue;
       if (!hits.length) out.push(f("FAIL", "vault", `broken wikilink [[${m[1]}]]`, n));
       for (const h of hits) { linked.add(h); if (h !== n) inbound.add(h); }
     }

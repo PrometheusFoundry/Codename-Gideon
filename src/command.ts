@@ -20,8 +20,10 @@ import { budgetLevel, startOfLocalDay, parseUsageLog, type UsageRow } from "./bu
 import { MODELS } from "./models";
 import { memoryIo } from "./memoryio";
 import { memoryAll, memoryUserAction } from "./memorycli";
+import { openProposals, userApproveProposal, userRejectProposal } from "./learningio";
+import type { LProposal } from "./learning";
 import type { Memory } from "./memory";
-import { actionsFor, bestSource, conflictGroups, filterNotes, projects as memProjects, scopeLabel, type MemAction } from "./memorytab.ts";
+import { proposalView, actionsFor, bestSource, conflictGroups, filterNotes, projects as memProjects, scopeLabel, type MemAction } from "./memorytab.ts";
 import { COST_LABEL, byDay, claudeRows, limitsView, totals, window5h, window7d, type ClaudeRow, type Totals } from "./usage";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
@@ -116,6 +118,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const thinking = new Set<string>(), mdHtml = new WeakMap<ChatMsg, string>();
   let wPolled = 0, wBusy = false;
   let mem: { notes: Memory[]; unreadable: number } | undefined, memVault = "", memMsg = "", memBad = false, memBusy = false, memProj = "all", memStatus = "all", memQ = "";
+  let props: LProposal[] = [], propEdit = "";
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
   // Usage (wave 4): rows come from the Rust scan of Claude transcripts plus llm-usage.jsonl; everything is derived in usage.ts.
   let uRows: ClaudeRow[] = [], uLlm: UsageRow[] = [], uLimits = "", uAt = 0, uBusy = false, uTried = false;
@@ -354,6 +357,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const mVault = () => String(ctx.settings().vaultPath ?? "").trim();
   async function loadMem() {
     const v = mVault();
+    props = v ? await openProposals(memoryIo, v).catch(() => []) : [];
     try { const r = await memoryAll(memoryIo, v); mem = r; memVault = v; } catch (e) { mem = { notes: [], unreadable: 0 }; memVault = v; memMsg = `Could not read memory: ${e instanceof Error ? e.message : String(e)}`; memBad = true; }
     refresh();
   }
@@ -365,6 +369,22 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     try { memMsg = await memoryUserAction(memoryIo, mVault(), action, id, "user"); memBad = false; } catch (e) { memMsg = e instanceof Error ? e.message : String(e); memBad = true; }
     memBusy = false;
     await loadMem();
+  }
+  // Proposals (Phase 5): only these handlers approve a learned rule, and only on a click.
+  async function propAct(act: string, id: string) {
+    if (memBusy) return;
+    if (act === "edit") { propEdit = propEdit === id ? "" : id; return refresh(); }
+    memBusy = true;
+    try {
+      const edited = act === "save" ? (document.querySelector<HTMLTextAreaElement>("#gdPropEdit"))?.value : undefined;
+      memMsg = act === "reject" ? await userRejectProposal(memoryIo, mVault(), id) : await userApproveProposal(memoryIo, mVault(), id, edited); memBad = false; propEdit = "";
+    } catch (e) { memMsg = e instanceof Error ? e.message : String(e); memBad = true; }
+    memBusy = false;
+    await loadMem();
+  }
+  function propList() {
+    if (!props.length) return "";
+    return `<h4 class="gdUH">Proposals <small class="mut">${props.length}</small></h4>${props.map((p) => { const v = proposalView(p, mem?.notes ?? []); return `<div class="gdMemRow"><div class="gdMemTop"><span class="gdPill wait">${v.retire ? "retire" : "new rule"}</span><b>${esc(v.id)}</b><span class="grow"></span><span class="mut">${esc(v.label)}</span></div>${v.retire ? `<p>Retire <code>${esc(v.target)}</code>: ${esc(v.targetClaim)}</p>` : propEdit === p.id ? `<textarea id="gdPropEdit" rows="3" maxlength="2000" aria-label="Rule text">${esc(v.claim)}</textarea>` : `<p>${esc(v.claim)}</p>`}<small class="mut">${v.links.map(esc).join("<br>")}</small><div class="gdMemAct"><button class="gdBtn primary" data-prop="${propEdit === p.id ? "save" : "approve"}" data-id="${esc(p.id)}">${propEdit === p.id ? "Save and approve" : "Approve"}</button>${v.editable ? `<button class="gdBtn" data-prop="edit" data-id="${esc(p.id)}">${propEdit === p.id ? "Cancel" : "Edit"}</button>` : ""}<button class="gdBtn" data-prop="reject" data-id="${esc(p.id)}">Reject</button></div></div>`; }).join("")}`;
   }
   const mPill = (st: string) => `<span class="gdPill ${st === "verified" ? "ok" : st === "proposed" || st === "conflicted" ? "wait" : st === "retracted" ? "bad" : "dim"}">${esc(st)}</span>`;
   const mBtns = (n: Memory) => actionsFor(n, mem?.notes ?? []).map((b) => `<button class="gdBtn${b.action === "approve" || b.action === "keep" ? " primary" : ""}" data-mem="${b.action}" data-id="${esc(n.id)}">${esc(b.label)}</button>`).join("");
@@ -386,7 +406,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const waiting = groups.length || proposed.length ? `<h4 class="gdUH">Waiting for you</h4>${groups.map((g) => `<div class="gdMemGroup">${g.notes.map((n) => mRow(n)).join("")}</div>`).join("")}${proposed.map((n) => mRow(n)).join("")}` : "";
     const rows = filterNotes(mem.notes, { ...f, status: memStatus });
     const list = rows.length ? `<h4 class="gdUH">Notes <small class="mut">${rows.length}</small></h4>${rows.map((n) => mRow(n)).join("")}` : empty(mem.notes.length ? "No notes match this filter." : "No memory yet. Gideon proposes facts and lessons as it works; they show up here for your review.");
-    return warn + waiting + list;
+    return warn + propList() + waiting + list;
   }
   // ----- Activity page -----
   const AKIND: [string, string, string, string][] = [["all", "All", "activity", ""], ["error", "Errors", "fail", "bad"], ["warn", "Warnings", "alert", "wait"], ["alert", "Alerts", "hand", "wait"], ["handoff", "Handoffs", "doc", "info"], ["info", "Info", "pulse", "info"]];
@@ -1001,7 +1021,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       if (!text) return;
       draft = ""; if (t) { t.value = ""; t.style.height = "auto"; }
       say("you", text);
-      say("gideon", (await mc?.give(text)) ?? "GIDEON is not started. Press Start GIDEON first.");
+      say("gideon", (await mc?.give(text, true)) ?? "GIDEON is not started. Press Start GIDEON first.");
     }
     ctx.save(); refresh();
   }
@@ -1103,6 +1123,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (hv !== undefined) hiveProj = hv;
     const tf = q("[data-tf]")?.dataset.tf;
     if (tf) { tFilter = tf; return refresh(); }
+    const pact = q("[data-prop]");
+    if (pact) return void propAct(pact.dataset.prop!, pact.dataset.id!);
     const mact = q("[data-mem]");
     if (mact) { const a = mact.dataset.mem!; if (a === "refresh") { memMsg = ""; return void loadMem(); } return void memAct(a as MemAction, mact.dataset.id!); }
     const mst = q("[data-mst]")?.dataset.mst;

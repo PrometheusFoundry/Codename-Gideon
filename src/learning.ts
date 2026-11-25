@@ -41,8 +41,11 @@ export function detectCorrection(text: string): { rule: string; confidence: "hig
   if (noPrefix && t.length > 3) return { rule: normRule(t), confidence: "ambiguous" };
   return null;
 }
+/** The rule itself, without the chat around it: the first sentence, minus a trailing aside (", I said this before")
+ *  and filler ("please", "thanks", "again"), so small wording changes group as one rule. */
 function normRule(s: string): string {
-  return normalizeClaim(s).replace(/^(don'?t|do not)\b/, "never").replace(/[.!?]+$/, "").slice(0, MAX_TEXT);
+  const core = s.split(/[.!?;]+(?:\s|$)|\s+-\s+|,\s*(?=(?:i|i'm|i've|you|we|please|again|thanks|thank you|ok|okay|remember|like)\b)/i)[0];
+  return normalizeClaim(core).replace(/^(don'?t|do not)\b/, "never").replace(/(?:[\s,]+(?:please|thanks|thank you|again|ok|okay))+[.!?]*$/, "").replace(/[.!?,]+$/, "").slice(0, MAX_TEXT);
 }
 
 type OutcomeRow = Record<string, unknown>;

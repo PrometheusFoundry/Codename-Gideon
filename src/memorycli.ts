@@ -2,7 +2,7 @@
 // approves rules, retracts or resolves conflicts (Phase 2 UI). I/O comes in as arguments, so node tests can run it.
 import { cleanPatterns } from "./patterns.ts";
 import { recall, packText } from "./recall.ts";
-import { mdSafe, decide, notePath, parse, serialize, validateProposal, newMemoryId, approve, keepBoth, undoSupersede, retract, resolveConflict, type Memory, type MemEvent } from "./memory.ts";
+import { mdSafe, decide, type Proposal, notePath, parse, serialize, validateProposal, newMemoryId, approve, keepBoth, undoSupersede, retract, resolveConflict, type Memory, type MemEvent } from "./memory.ts";
 
 export interface MemoryIo {
   list(root: string): Promise<string[]>;      // .md files under root, relative, "/" separated; [] when root is missing, throws on other errors
@@ -210,4 +210,28 @@ export async function memoryAll(io: MemoryIo, vault: string): Promise<{ notes: M
   if (!vault) return { notes: [], unreadable: 0 };
   const { notes, unreadable } = await loadAll(io, vault);
   return { notes, unreadable };
+}
+
+/**
+ * Phase 5: writes a memory the user approved in the Proposals section. Same gate as `propose` (decide, notes, event row, index) but
+ * the proposal carries approved_by, so it lands verified. Deliberately not a `gideon memory` verb: only learningio's user action calls it.
+ */
+export async function memoryApprovedWrite(io: MemoryIo, vault: string, p: Proposal, now = new Date(), rand = Math.random): Promise<string> {
+  if (!vault) throw new Error("No Obsidian vault is set (Settings).");
+  if (!p.approved_by) throw new Error("Refused: an approved write needs approved_by.");
+  const v = validateProposal(p);
+  if (!v.ok) throw new Error(`Refused: ${v.error}`);
+  return serial(async () => {
+    const log = await io.read(`${vault}/${EVENTS}`);
+    const all = await loadAll(io, vault);
+    if (all.truncated || all.unreadable) throw new Error("Refused: memory has unreadable or too many notes; fix them in the Memory tab first.");
+    const taken = new Set(all.notes.map((x) => x.id));
+    const freshId = () => { let id = newMemoryId(now, rand); while (taken.has(id)) id = newMemoryId(now, rand); taken.add(id); return id; };
+    const r = decide(v.value, all.notes, now.toISOString(), freshId, lastHash(log), v.value.approved_by!);
+    if (r.writes.length && !(await io.read(`${vault}/${README}`))) await io.write(`${vault}/${README}`, MEMORY_README);
+    for (const m of r.writes) await io.write(`${vault}/${notePath(m)}`, serialize(m));
+    if (r.writes.length || r.action === "reject") await io.write(`${vault}/${EVENTS}`, log + (log && !log.endsWith("\n") ? "\n" : "") + JSON.stringify(r.event) + "\n");
+    if (r.writes.length) await refreshIndex(io, vault);
+    return r.message;
+  });
 }

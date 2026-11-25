@@ -1,7 +1,7 @@
 import { el } from "./types";
 
 // Quick open (Ctrl+Shift+P): one search box over consoles, commands and the project's files.
-export interface QuickItem { label: string; hint: string; kind: "console" | "command" | "file"; run(): void }
+export interface QuickItem { label: string; hint: string; kind: "console" | "command" | "file"; status?: string; run(): void }
 
 /** Subsequence match with a score: consecutive and word-start hits rank higher. */
 function score(q: string, s: string) {
@@ -32,6 +32,7 @@ export function quickOpen(items: () => QuickItem[], files: () => Promise<QuickIt
     sel = Math.min(sel, Math.max(0, shown.length - 1));
     list.replaceChildren(...shown.map((it, i) => {
       const r = el("button", "qoRow" + (i === sel ? " on" : ""));
+      if (it.status) r.append(el("span", "dot " + it.status));
       r.append(el("span", "qoKind " + it.kind, it.kind), el("b", "grow", it.label), el("small", "hint", it.hint));
       r.onclick = () => { dlg.close(); it.run(); };
       return r;

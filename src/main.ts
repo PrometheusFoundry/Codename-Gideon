@@ -34,6 +34,7 @@ import { paint, ic } from "./icons";
 import { openMap } from "./mapview";
 import { openCompose } from "./compose";
 import { quickOpen } from "./quickopen";
+import { byAttention } from "./attention";
 import { mountCommand, type CommandApi } from "./command";
 import { Recorder, transcribe, speak, warmVoice, plan, chat, brainDump, previewVoice, stopSpeaking, onVoiceState, voiceState, type Plan } from "./voice";
 // Voice indicator: the mic button shows listening / transcribing / thinking / speaking; Esc stops speech.
@@ -49,7 +50,8 @@ import { SearchAddon } from "@xterm/addon-search";
 
 type Status = "stopped" | "idle" | "working" | "needs" | "exited";
 interface Live { ended?: boolean; /* this turn's end already fired */ term: Terminal; fit: FitAddon; ser: SerializeAddon; search: SearchAddon; el: HTMLElement; status: Status; last: number; running: boolean;
-  since: number; hooked: boolean; loopAt: number; decoder: TextDecoder; mark?: IMarker /* where this app session's process output starts */ }
+  since: number; hooked: boolean; loopAt: number; decoder: TextDecoder; mark?: IMarker /* where this app session's process output starts */
+  changed?: number /* Date.now() of the last status change, for the switcher's order and age */ }
 interface Agent { id: string; name: string; command: string; resume?: string; configEnv?: string; autoFlag?: string }
 
 // Each agent is just the CLI the user already has on PATH. `resume` is that CLI's own native resume;
@@ -812,8 +814,13 @@ function openQuick() {
   if (!b) return;
   const cmd = (label: string, hint: string, run: () => void) => ({ label, hint, kind: "command" as const, run });
   quickOpen(() => [
-    ...state.boards.filter((x) => x.cwd === b.cwd).flatMap((x) => consoles(x).map((n) => ({
-      label: n.title, hint: `${live.get(n.id)?.status ?? "stopped"}${n.team ? " · " + n.team : ""} · ${wsName(x)}`, kind: "console" as const, run: () => goTo(n.id) }))),
+    // Empty query: what needs you comes first (attention order), each row with its live dot and how long ago it changed.
+    ...state.boards.filter((x) => x.cwd === b.cwd).flatMap((x) => consoles(x).map((n) => {
+      const L = live.get(n.id), status = L?.status ?? "stopped", changed = L?.changed ?? 0;
+      return { status, unread: unread.get(n.id) ?? 0, changed, item: {
+        label: n.title, status, kind: "console" as const, run: () => goTo(n.id),
+        hint: `${status === "needs" ? "needs you" : status}${changed ? " " + ago(changed) : ""}${n.team ? " · " + n.team : ""} · ${wsName(x)}` } };
+    })).sort(byAttention).map((x) => x.item),
     cmd("Mission map", "M", showMap),
     cmd("Orchestrator", "the Mission node", () => { const o = b.nodes.find((x) => x.kind === "mission"); if (o) centerOn(b, o, Math.max(b.view.z, 0.7)); }),
     cmd("Compose a group", "team of agents", () => $<HTMLButtonElement>('[data-chip="group"]').click()),
@@ -1023,6 +1030,7 @@ function setStatus(id: string, s: Status) {
   if (!L || L.status === s) return;
   const was = L.status;
   L.status = s;
+  L.changed = Date.now();
   if (s === "working") L.ended = false;
   L.el.dataset.status = s;
   renderMission();
@@ -1096,6 +1104,9 @@ listen<{ id: string; event: string; body: string }>("agent-hook", ({ payload: { 
   if (event === "working") { setStatus(id, "working"); L.since = performance.now(); }
   // A mission's orchestrator ending a turn is not "your turn": the mission decides that (finished, or waiting for you) and says so itself.
   if (event === "done" && n.role === "orchestrator") { const was = L.status; setStatus(id, "idle"); if (was !== "working") onTurnDone(id); } // setStatus fires the turn end only from "working"; the hook is the authority
+  // A worker finishing is news for the orchestrator that started it (it hears through the turn end), not for you.
+  // Its questions ("needs") still reach you: a permission prompt only you can answer. (Orca's coordinator-only news.)
+  else if (event === "done" && n.role === "worker") { setStatus(id, "idle"); logEvent(`${n.title}: finished its turn`, id, "info"); }
   else if (event === "needs" || event === "done") {
     setStatus(id, focused === id ? "idle" : "needs");
     let msg = event === "done" ? "Finished its turn" : "Needs your input";
@@ -3446,8 +3457,14 @@ lightMq.addEventListener("change", () => { if (settings().theme === "system") ap
 
 /** Canvas background, theme and terminal font size, from Settings. */
 function applyLook() {
-  const t = settings().theme ?? "system";
-  document.documentElement.dataset.theme = t === "system" ? (lightMq.matches ? "light" : "dark") : t;
+  const t = settings().theme ?? "system", root = document.documentElement;
+  const theme = t === "system" ? (lightMq.matches ? "light" : "dark") : t;
+  if (root.dataset.theme !== theme) { // swap the palette in one frame, without colour transitions smearing across it
+    root.classList.add("themeSwap");
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("themeSwap")));
+  }
+  root.dataset.theme = theme;
+  root.toggleAttribute("data-reduce-effects", settings().reduceEffects === true); // older settings files lack the key
   live.forEach((L) => { L.term.options.theme = termTheme(); });
   board.dataset.bg = settings().background;
   const fs = +settings().fontSize || 13;

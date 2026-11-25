@@ -33,7 +33,7 @@ async function loadAll(io: MemoryIo, vault: string): Promise<{ notes: Memory[]; 
   const notes: Memory[] = [];
   let unreadable = 0;
   for (const f of files.slice(0, MAX_NOTES)) {
-    if (f === "README.md" || f === "index.md") continue;
+    if (f === "README.md" || f === "index.md" || f.startsWith("Inbox/")) continue; // Inbox/ holds learning intake notes (Phase 5), not memories
     const m = parse(await io.read(`${vault}/${MEM_ROOT}/${f}`));
     // A duplicate id, or a note whose file is not where Gideon would write it, was planted or copied: never act on it.
     if (m && !notes.some((x) => x.id === m.id) && notePath(m) === `${MEM_ROOT}/${f}`) notes.push(m); else unreadable++;

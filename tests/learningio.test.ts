@@ -179,3 +179,18 @@ test("source: only the user's chat send passes fromUser", () => {
   assert.match(read("command.ts"), /mc\?\.give\(text, true\)/);
   assert.ok(!/give\([^)]*true\)/.test(read("main.ts")));
 });
+
+test("recorded corrections leave memory writable: Inbox notes are not memory notes (found in the 0.9.55 tryout)", async () => {
+  const f = fakeIo();
+  for (const [t, s] of [["t1", "s1"], ["t2", "s2"], ["t3", "s3"]]) await recordCorrection(f.io, V, "never use the any type in TypeScript", t, s, NOW);
+  assert.ok([...f.files.keys()].some((k) => k.startsWith(`${V}/Gideon/Memory/Inbox/`) && k.endsWith(".md")), "intake note written");
+  const all = await memoryAll(f.io, V);
+  assert.equal(all.unreadable, 0);
+  for (let i = 0; i < 5; i++) await missionFinished(f.io, V, async () => "", NOW);
+  const r = await runPass(f.io, V, [], NOW);
+  const state = JSON.parse(f.files.get(`${V}/${STATE_FILE}`)!);
+  const p = state.proposals.find((x: any) => x.status === "open");
+  assert.ok(p, "proposal raised");
+  assert.match(await userApproveProposal(f.io, V, p.id, undefined, NOW), /./);
+  assert.match(packText(recall((await memoryAll(f.io, V)).notes, { task: "TypeScript any type", project: "gideon", now: NOW.toISOString() })), /any type/i);
+});

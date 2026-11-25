@@ -1970,3 +1970,15 @@ button.gdExec:hover { background: var(--panel-3); }
 .gdMemGroup .gdMemRow { border-top: 0; }
 .gdMemWarn { color: var(--needs); margin: 6px 4px; }
 .gdMemOk { color: var(--ok); margin: 6px 4px; }
+
+/* Orca-style crew strip on an orchestrator header, and the per-project mute bell */
+.node header .crew { display: flex; gap: 4px; }
+.crewChip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font: 600 10px/1 var(--mono); }
+.crewChip .dot { width: 6px; height: 6px; }
+.crewChip.needs { color: var(--needs); border-color: color-mix(in srgb, var(--needs) 40%, transparent); }
+.crewChip.failed { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+.crewChip:hover { color: var(--ink); }
+.sbMute { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; background: transparent; color: var(--dim); opacity: 0; }
+.sbMute svg { width: 13px; height: 13px; }
+.sbProject:hover .sbMute, .sbMute:focus-visible, .sbMute.on { opacity: 1; }
+.sbMute.on { color: var(--muted); }

@@ -13,3 +13,14 @@ test("needs you, then unread, then working, idle, stopped; newest first within a
   ];
   assert.deepEqual([...list].sort(byAttention).map((x) => x.id), ["needs", "doneUnread", "working", "idleNew", "idleOld", "stopped"]);
 });
+
+test("crew groups: failure beats everything, questions are needs-you", async () => {
+  const { crewGroup } = await import("../src/attention.ts");
+  assert.equal(crewGroup("working", "failed"), "failed");
+  assert.equal(crewGroup("exited", "working"), "failed");
+  assert.equal(crewGroup("exited", "done"), "idle");
+  assert.equal(crewGroup("idle", "asked"), "needs");
+  assert.equal(crewGroup("needs", "working"), "needs");
+  assert.equal(crewGroup("working", "working"), "working");
+  assert.equal(crewGroup("stopped"), "idle");
+});

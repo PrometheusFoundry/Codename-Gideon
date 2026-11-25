@@ -194,7 +194,7 @@ const agentLabel = (a: AgentLine): Label => {
   if (bad) return "FAILED";
   return checker(a.role) && DONE_AGENT.has(a.status) && /\bpass/i.test(a.result ?? "") ? "VERIFIED" : "UNVERIFIED";
 };
-const testLabel = (t: string): Label => /\bfail/i.test(t) ? "FAILED" : /\bpass|\bapprove/i.test(t) ? "VERIFIED" : "UNVERIFIED";
+const testLabel = (t: string): Label => /^AC-\d+ PASS /.test(t) ? "VERIFIED" : /^AC-\d+ (FAIL|NOT RUN)/.test(t) ? (t.includes(" FAIL ") ? "FAILED" : "UNVERIFIED") : /\bfail/i.test(t) ? "FAILED" : /\bpass|\bapprove/i.test(t) ? "VERIFIED" : "UNVERIFIED";
 /** Overall outcome label for the Outcome section. */
 export function outcomeLabel(r: TaskRecord): Label {
   if (r.state === "failed") return "FAILED";

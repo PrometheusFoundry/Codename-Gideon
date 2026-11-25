@@ -79,6 +79,80 @@ function stripCode(text) {
   return keep.join("\n");
 }
 
+// FNV-1a 32-bit, hex: must match hashOf in src/memory.ts (tests/check-vault.test.ts compares the two on a fixture).
+export function hashOf(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, "0");
+}
+
+/** Same rules as verifyChain in src/memory.ts. Returns the 0-based index into `lines` of the first bad row, or -1. */
+export function chainBreak(lines) {
+  let prev;
+  for (let i = 0; i < lines.length; i++) {
+    let o; try { o = JSON.parse(lines[i]); } catch { return i; }
+    if (!o || typeof o !== "object" || Array.isArray(o) || typeof o.hash !== "string" || typeof o.prev !== "string") return i;
+    const { hash, ...rest } = o;
+    if (hashOf(JSON.stringify(rest)) !== hash) return i;
+    if (prev !== undefined && o.prev !== prev) return i;
+    prev = hash;
+  }
+  return -1;
+}
+
+// Read-only. Memory notes are `key: JSON` frontmatter lines (see serialize in src/memory.ts).
+function frontmatter(text) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  if (lines[0] !== "---") return null;
+  const end = lines.indexOf("---", 1);
+  if (end < 0) return null;
+  const raw = {};
+  for (const line of lines.slice(1, end)) {
+    const i = line.indexOf(": ");
+    if (i < 1) continue;
+    try { raw[line.slice(0, i)] = JSON.parse(line.slice(i + 2)); } catch { /* not a Gideon-written line */ }
+  }
+  return raw;
+}
+
+function lintMemory(vault, all, out) {
+  const log = path.join(vault, "Gideon/.memory/events.jsonl");
+  if (fs.existsSync(log)) {
+    const rows = fs.readFileSync(log, "utf8").split("\n").map((l, i) => ({ l: l.replace(/\r$/, ""), n: i + 1 })).filter((r) => r.l.trim());
+    const bad = chainBreak(rows.map((r) => r.l));
+    if (bad >= 0) out.push(f("FAIL", "memory", `event hash chain breaks at line ${rows[bad].n}`, `Gideon/.memory/events.jsonl:${rows[bad].n}`));
+  }
+  const mem = new Map();
+  for (const n of all.filter((x) => x.startsWith("Gideon/Memory/"))) {
+    const fm = frontmatter(fs.readFileSync(path.join(vault, n), "utf8"));
+    if (fm && typeof fm.id === "string" && fm.id) mem.set(fm.id, { fm, n });
+  }
+  const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+  for (const [id, { fm, n }] of mem) {
+    for (const t of ids(fm.supersedes)) if (!mem.has(t)) out.push(f("FAIL", "memory", `supersedes ${t}, which has no note`, n));
+    if (fm.status !== "conflicted") continue;
+    const partners = new Set(ids(fm.conflicts_with));
+    for (const [oid, o] of mem) if (oid !== id && ids(o.fm.conflicts_with).includes(id)) partners.add(oid);
+    const live = [...partners].some((p) => p !== id && mem.get(p)?.fm.status === "conflicted");
+    if (!live) out.push(f("WARN", "memory", "conflicted note has no other live member in its conflict group", n));
+  }
+}
+
+function lintTasks(vault, all, out) {
+  for (const n of all) {
+    if (!/^Gideon\/Projects\/[^/]+\/Tasks\/[^/]+\.md$/.test(n)) continue;
+    let inCommits = false;
+    for (const line of fs.readFileSync(path.join(vault, n), "utf8").replace(/\r\n/g, "\n").split("\n")) {
+      const h = line.match(/^#{1,6}\s+(.*?)\s*$/);
+      if (h) { inCommits = h[1].toLowerCase() === "commits"; continue; }
+      const m = inCommits && line.match(/^\s*[-*]\s+(\S+)/);
+      if (!m || /^not$/i.test(m[1])) continue;
+      const sha = m[1].replace(/[.,;:]+$/, "");
+      if (!/^[0-9a-f]{7,40}$/i.test(sha)) out.push(f("WARN", "task", `commit "${sha.slice(0, 40)}" is not 7-40 hex characters`, n));
+    }
+  }
+}
+
 // Excluded folders still resolve as link targets; their notes are just not checked.
 export function checkVault(vault, exclude = DEFAULT_EXCLUDE) {
   const out = [];
@@ -125,6 +199,8 @@ export function checkVault(vault, exclude = DEFAULT_EXCLUDE) {
     if (n.startsWith("Gideon/Projects/") && path.posix.basename(n) === "Overview.md" && !homeLinked.get(n))
       out.push(f("FAIL", "vault", "project overview does not link to Gideon Home", n));
   }
+  lintMemory(vault, all, out);
+  lintTasks(vault, all, out);
   return out;
 }
 

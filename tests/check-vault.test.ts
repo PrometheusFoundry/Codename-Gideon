@@ -80,3 +80,14 @@ test("checkVault writes nothing", () => {
   const snap = () => { const o: string[] = []; const w = (d: string) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); const s = fs.statSync(p); o.push(`${path.relative(v, p)}|${s.mtimeMs}|${s.size}`); if (e.isDirectory()) w(p); } }; w(v); return o.sort(); };
   const before = snap(); checkVault(v); assert.deepEqual(snap(), before);
 });
+
+test("links to existing non-note files (.base, .canvas, images) are not broken; missing ones still are; hidden folders are not walked", () => {
+  const v = tmp();
+  const w = (rel: string, body: string) => { fs.mkdirSync(path.dirname(path.join(v, rel)), { recursive: true }); fs.writeFileSync(path.join(v, rel), body); };
+  w("Brain/TaskNotes/Tasks.base", "views: []");
+  w("Brain/pic.png", "x");
+  w("Brain/Home.md", "[[Tasks.base]] [[TaskNotes/Tasks.base]] [[pic.png]] [[Missing.base]]");
+  w(".obsidian/plugins/p/README.md", "[[nowhere]]");
+  const fails = checkVault(v).filter((x: any) => x.level === "FAIL").map((x: any) => x.message);
+  assert.deepEqual(fails, ["broken wikilink [[Missing.base]]"]);
+});

@@ -1,5 +1,6 @@
 // Pure helpers for the Memory section on the Knowledge page: filtering, conflict groups, and which buttons a note gets. No DOM, no I/O.
 import type { Memory, Source } from "./memory.ts";
+import { clean } from "./learning.ts";
 
 export type MemFilter = { project: string; status: string; q: string };
 export type MemAction = "approve" | "retract" | "keep" | "keep-both" | "undo";
@@ -63,4 +64,11 @@ export function actionsFor(n: Memory, all: Memory[] = []): MemButton[] {
 export function bestSource(n: Memory): Source | undefined {
   const rank = ["user", "test", "code", "doc", "web", "agent"];
   return [...n.sources].sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind))[0];
+}
+
+/** What the Proposals section shows for one open proposal: exactly the cleaned text that would be written, the evidence, and for a retire the target rule's current claim. */
+export function proposalView(p: { id: string; kind: string; rule: string; target?: string; evidence: { task: string; session: string; ref: string }[] }, notes: Memory[] = []) {
+  const retire = p.kind === "retire", target = retire ? notes.find((n) => n.id === p.target) : undefined;
+  return { id: p.id, retire, editable: !retire, claim: clean(p.rule), target: p.target ?? "", targetClaim: retire ? (target ? target.claim : "(rule not found; it may be retracted)") : "", count: p.evidence.length,
+    label: `${p.evidence.length} piece${p.evidence.length === 1 ? "" : "s"} of evidence`, links: p.evidence.map((e) => `${e.ref} (task ${e.task}, session ${e.session})`) };
 }

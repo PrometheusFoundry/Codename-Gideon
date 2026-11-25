@@ -13,7 +13,7 @@ import { NODE_W, NODE_H, crewView, deriveFlow, deriveHives, toLangflow, type Hiv
 import { mountMatrix, type MatrixView } from "./matrix";
 import { PERSONA, PERSONAS, personaModel } from "./personas";
 import { sprite, orbHtml, orbState } from "./sprites";
-import { mountCode } from "./codesession";
+import { mountCode, pickSession } from "./codesession";
 import { mountGit } from "./panels";
 import { mountFileEdit } from "./fileedit";
 import { budgetLevel, startOfLocalDay, parseUsageLog, type UsageRow } from "./budget";
@@ -64,7 +64,7 @@ export interface CommandCtx {
   kill(nodeId: string): void;
   save(): void;
 }
-export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean; openProject(cwd: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void }
+export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean; openProject(cwd: string): void; openCode(cwd: string, sessionId: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void }
 export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "usage" | "project";
 type PTab = "overview" | "chat" | "code" | "git" | "threads" | "tasks" | "files" | "instructions" | "memory" | "vault" | "workflows" | "settings";
 const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["code", "Code"], ["git", "Git"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["vault", "Vault"], ["workflows", "Workflows"], ["settings", "Settings"]];
@@ -1222,5 +1222,5 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const heard = (you: string, reply: string) => { if (root.hidden) return; const m = chatMsgs(); m.push({ from: "you", text: you, at: Date.now() }); if (reply) m.push({ from: "gideon", text: reply, at: Date.now() }); ctx.save(); refresh(); };
   const viaGlobal = new Set<string>(); // projects the global chat acted on: their reports show there too
   const report = (cwd: string, text: string) => { const m = chatMsgs(cwd); m.push({ from: "gideon", text, at: Date.now(), report: true }); if (viaGlobal.delete(cwd)) { const g = chatMsgs(""); g.push({ from: "gideon", text: `**${cwd.split(/[\/]/).pop()}:** ${text}`, at: Date.now(), report: true }); g.splice(0, Math.max(0, g.length - 200)); } m.splice(0, Math.max(0, m.length - 200)); ctx.save(); refresh(); };
-  return { show, hide, visible: () => !root.hidden, openProject: (cwd) => openProject(cwd), heard, report };
+  return { show, hide, visible: () => !root.hidden, openProject: (cwd) => openProject(cwd), openCode: (cwd, id) => { pickSession(cwd, id); openProject(cwd, "code"); }, heard, report };
 }

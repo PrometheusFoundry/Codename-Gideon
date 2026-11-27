@@ -50,5 +50,5 @@ test("mission wiring: raw report kept apart, fail-closed verdict, guarded relaun
   assert.ok(mission.includes("writeRunLog(c, verdictLabel(verdict)") && mission.includes('model: c.model, verdict,'));
 });
 test("review and escalation follow the code-review and model-choice articles", () => {
-  for (const s of ["pre-existing: it never makes SPEC or QUALITY fail", "Name the bug class once", "check only what changed since the last round", "add a self-check it must pass", "then raise its effort one level, then move it up one model", "After three review rounds on one change, stop and ask the user", "re-read the original task and its AC lines"]) assert.ok(mission.includes(s), s);
+  for (const s of ["also on the base commit in code the diff does not touch", "keeps its severity", "Name the bug class once", "check only what changed since the last round", "fail SPEC for any not fixed", "add a self-check it must pass", "then raise its effort one level, then move it up one model", "After three failed fix rounds on one change, stop and ask the user", "re-read the original task and its AC lines"]) assert.ok(mission.includes(s), s);
 });

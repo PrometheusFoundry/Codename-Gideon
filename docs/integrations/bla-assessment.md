@@ -19,5 +19,13 @@ The MCP server itself is lower-risk than bughunter's: it hardens *local* files o
 - `package.json` — `npm run harden` → `npx -y bla-agents@3.7.0 harden .` for the CLI path (also the groundwork for option B below).
 - `docs/third-party/NOTICE-bla.md` — MIT attribution.
 
-## Not done / follow-up (option B, PROPOSED)
-Hardening Gideon's *own* `tauri build` output before release. Gideon is Tauri (Rust `.exe` with frontend assets embedded in the binary), so bla's ASAR/WASM/SQLite passes mostly don't apply — only its native-binary pass would, and it must be verified not to break the signed/installable build (`npm run harden -- --dry-run` first, then `--apply` on a throwaway build, then the install-safety steps in CLAUDE.md). Owner: RELEASE. Not started.
+## Option B — hardening Gideon's own build output (assessed 2026-11-30, dry-run evidence)
+
+Ran `bla_harden { dry_run: true }` against the existing build output (frontend `dist/` + `src-tauri/target/{debug,release}`). Verdict: **bla does not cleanly harden a vanilla Tauri build out of the box** (`overallSuccess: false`, 919 artifacts refused). Two concrete blockers:
+
+1. **Scope.** An unscoped `harden .` crawls the whole Cargo `src-tauri/target/` tree (855 build intermediates, incl. `.pdb` debug databases), which trips bla's release-hygiene refusal (`allow_release_hygiene_leak`) and blocks the *entire* run. The Tauri `gideon.exe` / NSIS installer are classified `unknown`, not hardened — bla's native-binary pass does not engage them here. → A real run must point bla at `dist/` only, never the target tree.
+2. **Lane-independent JS gate.** The 64 `dist/` frontend chunks are recognised as `javascript` but refused: *"skipped: run blocked by lane-independent JS gate"* (bla issue #40.1). bla wants its source-level Agent-weave stage (`bla_weave_plan` → edit source → `bla_verify_weave`) first, or an explicit `allow_lane_independent: true` override — which bla documents as a known weakness, i.e. it lowers protection.
+
+So the only applicable surface is the **embedded frontend bundle** (Tauri bakes `dist/` into the binary), and even that needs either weave work or a protection-lowering override — a decision for Mubeen. Nothing applied.
+
+Recipe when pursued (owner: RELEASE): `npm run build` → `bla_harden { directory: "./dist", dry_run: true }` to confirm scope → decide weave-vs-override → `apply` on a *throwaway* build → `npm test` / smoke the promoted build → then the install-safety steps in CLAUDE.md. Status: **PROPOSED, blocked on the JS-gate decision; not started.** (Also note: builds here are gated by available commit memory.)

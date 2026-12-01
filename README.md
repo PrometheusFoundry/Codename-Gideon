@@ -459,7 +459,7 @@ The 17 named agents, plus STANDBY, are defined in [`src/personas.ts`](src/person
 | 17 | ⚡ **VECTOR** | Performance | `tester` (Haiku) measures, `coder` (Sonnet) fixes | Premature optimisation → measures before and after |
 | 18 | 👻 **STANDBY** | Unassigned | Any agent name that matches no persona lands here | Spooky, but tidy. |
 
-**Not on the roster:** **BugHunter** (`bughunter`) is a read-only vulnerability-class reference sub-agent that AEGIS and SHERLOCK can consult through GIDEON. It is not a roster member and is not in `ROSTER`. Its agent file lives in your `~/.claude/agents/` folder, outside this repo. The integration is by reference, with a third-party notice ([`docs/integrations/claude-bughunter-assessment.md`](docs/integrations/claude-bughunter-assessment.md), [`docs/third-party/NOTICE-claude-bughunter.md`](docs/third-party/NOTICE-claude-bughunter.md)).
+**Not on the roster:** **BugHunter** (`bughunter`) is a read-only vulnerability-class reference sub-agent that AEGIS, SHERLOCK and SENTINEL can consult through GIDEON (SENTINEL uses it for security test cases). It is not a roster member and is not in `ROSTER`. Its agent file lives in your `~/.claude/agents/` folder, outside this repo. The integration is by reference, with a third-party notice ([`docs/integrations/claude-bughunter-assessment.md`](docs/integrations/claude-bughunter-assessment.md), [`docs/third-party/NOTICE-claude-bughunter.md`](docs/third-party/NOTICE-claude-bughunter.md)).
 
 The full rulebook (report format, boundaries, invocation mechanisms, third-party rules) lives in [`AGENTS.md`](AGENTS.md). Ground rules for everyone: reports go to GIDEON, nobody marks their own work verified, and **only you approve new skills**.
 

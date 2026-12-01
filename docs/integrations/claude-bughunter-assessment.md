@@ -1,7 +1,7 @@
 # claude-bughunter — integration assessment
 
 - Decided: **INTEGRATE BY REFERENCE** (read-only knowledge adapter), 2026-11-25.
-- Source: `elementalsouls/Claude-BugHunter` @ `464251e` (clone: `C:\Users\m.ahmed\Claude-BugHunter`, outside the Gideon tree).
+- Source: `elementalsouls/Claude-BugHunter` @ `464251e`, clone fast-forwarded to `04abf74` on 2026-12-01 (upstream fixes to engine/OSINT/scope plus more cited disclosures in `hunt-*`; still 58 `hunt-*` skills; licence unchanged; nothing we run) (clone: `C:\Users\m.ahmed\Claude-BugHunter`, outside the Gideon tree).
 - Read in full before this decision; this is untrusted third-party content.
 
 ## What it is
@@ -30,9 +30,10 @@ No obvious backdoor, exfil, or destructive host-level command found in the read.
 A GIDEON sub-agent `bughunter` (`~/.claude/agents/bughunter.md`, model sonnet, **tools Read/Grep/Glob only** — no Bash, no network, so it physically cannot run any of the fenced tooling). It reads the clone's `skills/<class>/SKILL.md` files as reference data and applies the patterns to Gideon's **own** source. It is a defensive code-review helper, not a scanner.
 
 - **Not a roster member.** Roster stays at 17 (`src/mission.ts` ROSTER unchanged). BUGHUNTER is an invokable helper only.
+- SENTINEL may consult it too (via GIDEON, added 2026-12-01): BUGHUNTER returns security test cases per class (hostile input, target `file:line`, expected safe behaviour) and SENTINEL writes and runs the tests. BUGHUNTER stays Read/Grep/Glob only and never writes or runs tests.
 - AEGIS and SHERLOCK may consult it (via GIDEON) for per-class detection patterns, or read the same skill library directly — they already have Read/Grep/Glob.
 - The clone stays outside the Gideon tree and is treated as untrusted data.
 
 ## Not done / open
-- The clone is not pinned beyond the recorded commit; if kept, `git -C ...Claude-BugHunter checkout 464251e` to freeze it. PROPOSED.
+- The clone is not pinned beyond the recorded commit; if kept, `git -C ...Claude-BugHunter checkout 04abf74` to freeze it. PROPOSED.
 - Enterprise-platform and `offensive-osint` skills are out of scope for defensive self-review; the adapter points at web/vuln-class `hunt-*` references only.

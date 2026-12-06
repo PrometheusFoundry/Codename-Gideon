@@ -1,5 +1,7 @@
 <div align="center">
 
+[![English](https://img.shields.io/badge/English-selected-2bbcb3?style=for-the-badge)](README.md) [![Français](https://img.shields.io/badge/Fran%C3%A7ais-lire%20en%20fran%C3%A7ais-0055A4?style=for-the-badge)](README.fr.md)
+
 <img src="src-tauri/icons/128x128@2x.png" width="128" alt="Gideon app icon"/>
 
 # 🛰️ Codename: Gideon

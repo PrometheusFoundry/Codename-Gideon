@@ -24,3 +24,15 @@ test("crew groups: failure beats everything, questions are needs-you", async () 
   assert.equal(crewGroup("working", "working"), "working");
   assert.equal(crewGroup("stopped"), "idle");
 });
+
+test("inbox: needs-you first, newest first, deduped, dismissed stays hidden until the source changes", async () => {
+  const { buildInbox, inboxKind } = await import("../src/attention.ts");
+  const mk = (id: string, kind: any, at: number) => ({ id, kind, source: { id, label: id }, title: id, detail: "", at });
+  const items = [mk("f", "failed", 9), mk("b", "budget", 10), mk("a1", "approval", 1), mk("a2", "approval", 5), mk("q", "question", 2), mk("a1", "approval", 3)];
+  assert.deepEqual(buildInbox(items).map((x) => x.id + x.at), ["a25", "a13", "q2", "f9", "b10"]);
+  assert.deepEqual(buildInbox(items, { a2: 5, q: 1 }).map((x) => x.id), ["a1", "q", "f", "b"]); // a2 hidden; q changed after its dismissal
+  assert.equal(inboxKind("failed"), "failed");
+  assert.equal(inboxKind("needs", "asked"), "question");
+  assert.equal(inboxKind("needs"), "approval");
+  assert.equal(inboxKind("working"), undefined);
+});

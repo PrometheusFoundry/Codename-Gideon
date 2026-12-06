@@ -8,7 +8,7 @@ const ENUMS: Record<string, readonly string[]> = {
 };
 const URLS = ["plannerUrl"];
 // Sane ranges (inclusive). maxWorkers/maxRetries may be stored as numeric strings; fontSize is a px string.
-const RANGES: Record<string, [number, number]> = { maxWorkers: [1, 32], maxRetries: [0, 20], fontSize: [6, 48], dailyTokens: [0, 1e11] };
+const RANGES: Record<string, [number, number]> = { maxWorkers: [1, 32], maxRetries: [0, 20], fontSize: [6, 48], dailyTokens: [0, 1e11], taskTokens: [0, 1e11] };
 
 const okUrl = (v: string) => { try { return /^https?:$/.test(new URL(v).protocol); } catch { return false; } };
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { memoryCommand, type MemoryIo } from "../src/memorycli.ts";
+import { memoryCommand, steAdvice, MEMORY_HELP, type MemoryIo } from "../src/memorycli.ts";
 import { verifyChain } from "../src/memory.ts";
 
 /** An in-memory vault: list() mimics the Rust list_files (relative, "/" separated, hidden folders skipped). */
@@ -21,7 +21,7 @@ test("propose writes a verified note under the project and one chained event", a
   const { files, io } = fakeVault();
   const out = await memoryCommand(io, who, ["propose", "Vite", "builds", "the", "frontend."], { type: "fact", subject: "build.tool", kind: "code", ref: "vite.config.ts:1" }, new Date("2026-11-22T10:00:00Z"), rand);
   assert.match(out, /mem-20261122-/);
-  const notes = [...files.keys()].filter((k) => k.startsWith("V/Gideon/Memory/Projects/paddock/"));
+  const notes = [...files.keys()].filter((k) => k.startsWith("V/Gideon/Memory/Projects/paddock/") && k.endsWith(".md"));
   assert.equal(notes.length, 1);
   assert.match(files.get(notes[0])!, /"verified"/);
   const log = files.get("V/Gideon/.memory/events.jsonl")!.trim().split("\n");
@@ -131,7 +131,7 @@ test("patterns migrate to one pattern memory per clean entry, and a rerun merges
   assert.ok(!ps[0].claim.includes("Goal:"));
   const { files, io } = fakeVault();
   for (let i = 0; i < 2; i++) await memoryCommand(io, { ...who, by: "migrate-patterns" }, ["propose", ps[0].claim], { type: "pattern", subject: ps[0].subject }, new Date(), rand);
-  assert.equal([...files.keys()].filter((k) => k.includes("/Projects/paddock/")).length, 1);
+  assert.equal([...files.keys()].filter((k) => k.includes("/Projects/paddock/") && k.endsWith(".md")).length, 1);
 });
 
 test("a list error or a hand-edited note stops a proposal instead of hiding notes from the gate", async () => {
@@ -259,4 +259,60 @@ test("with no project open, propose is refused and reads see only global memory"
   await assert.rejects(memoryCommand(io, { ...who, project: "" }, ["propose", "Lost."], { type: "fact", subject: "a.lost", kind: "code", ref: "x:1" }, t, rand), /no project is open/);
   assert.equal(files.size, before);
   assert.match(await memoryCommand(io, { ...who, project: "" }, ["list"], {}, t, rand), /No memories yet/);
+});
+
+test("compact: live memory as YAML, one JSON flow mapping per entry; history and proposals only counted; files written per scope", async () => {
+  const { files, io } = fakeVault();
+  const t = new Date("2026-11-22T10:00:00Z");
+  await memoryCommand(io, who, ["propose", "Vite builds the frontend."], { type: "fact", subject: "build.tool", kind: "code", ref: "vite.config.ts:1" }, t, rand);
+  await memoryCommand(io, who, ["propose", "Rollup builds it."], { type: "fact", subject: "build.tool", kind: "agent" }, t, rand); // weaker: conflict
+  await memoryCommand(io, who, ["propose", "Say \"done\" when done: really."], { type: "lesson", subject: "report.style", kind: "doc", ref: "x.md" }, t, rand);
+  await memoryCommand(io, who, ["propose", "Always use tabs."], { type: "preference", subject: "style.tabs" }, t, rand); // proposed rule
+  const y = await memoryCommand(io, who, ["compact"], {}, new Date("2027-08-01T00:00:00Z"), rand);
+  assert.match(y, /^# Gideon memory, compacted/);
+  assert.match(y, /\n  "global":\n    counts: \{"rules":0,"notes":0,"awaiting_approval":0,"history":0\}\n/);
+  assert.match(y, /\n  "project:paddock":\n    counts: \{"rules":0,"notes":3,"awaiting_approval":1,"history":0\}\n/);
+  assert.ok(!y.includes("Always use tabs"), "an unapproved rule is never served");
+  assert.ok(!y.includes(" "), "no raw line separator");
+  const entries = y.split("\n").filter((l) => l.startsWith("      - ")).map((l) => JSON.parse(l.slice(8)));
+  assert.equal(entries.length, 3);
+  const vite = entries.find((e) => e.claim === "Vite builds the frontend.");
+  assert.deepEqual([vite.status, vite.source, vite.verified, vite.stale, vite.conflicts_with.length], ["conflicted", "code: vite.config.ts:1", "2026-11-22", true, 1]);
+  assert.equal(entries.find((e) => e.subject === "report.style").claim, "Say \"done\" when done: really.".replace(" ", " "));
+  // The same document (project scope only) is on disk next to the notes, and the Global file exists too.
+  assert.match(files.get("V/Gideon/Memory/Projects/paddock/memory.yaml")!, /"project:paddock"/);
+  assert.ok(files.has("V/Gideon/Memory/Global/memory.yaml"));
+  // memory.yaml is never read back as a note.
+  assert.doesNotMatch(await memoryCommand(io, who, ["list"], {}, t, rand), /could not be read/);
+});
+
+test("steAdvice flags each structural rule", () => {
+  assert.ok(steAdvice("It builds; it tests.").some((a) => /semicolon/i.test(a)));
+  assert.ok(steAdvice(Array(26).fill("word").join(" ") + ".").some((a) => /25/.test(a)));
+  assert.deepEqual(steAdvice(Array(25).fill("word").join(" ") + "."), []);
+  for (const t of ["We spin up a server.", "They spun up a node.", "Reach out to the user.", "Dive into the logs.", "We dove into it.", "Kick off the build.", "Kicking off now.", "Circle back later.", "Touch base with them."])
+    assert.ok(steAdvice(t).some((a) => /phrasal/i.test(a)), t);
+  for (const t of ["A seamless flow.", "A robust design.", "Cutting-edge code.", "It works effortlessly.", "Blazing-fast speed.", "A world-class tool.", "State-of-the-art design.", "A game-changing fix."])
+    assert.ok(steAdvice(t).some((a) => /marketing/i.test(a)), t);
+  for (const t of ["We perform the migration.", "They conducted an analysis.", "It carries out the installation.", "She performs a validation."])
+    assert.ok(steAdvice(t).some((a) => /nominal/i.test(a)), t);
+});
+
+test("steAdvice stays quiet on clean, hedged and backticked text", () => {
+  assert.deepEqual(steAdvice("Vite builds the frontend."), []);
+  assert.deepEqual(steAdvice("The build may have failed."), []);
+  assert.deepEqual(steAdvice("It might break. It could fail."), []);
+  assert.deepEqual(steAdvice("Run `perform the migration` first. Do not use `seamless; robust`."), []);
+});
+
+test("propose with a semicolon adds an advisory line and still writes the note; help mentions STE", async () => {
+  const { files, io } = fakeVault();
+  const out = await memoryCommand(io, who, ["propose", "Vite builds; Tauri packs."], { type: "fact", subject: "build.tool", kind: "code", ref: "vite.config.ts:1" }, new Date("2026-11-22T10:00:00Z"), rand);
+  assert.match(out, /STE \(advisory/);
+  assert.ok(!out.slice(out.indexOf("STE (advisory")).includes(";"));
+  assert.equal([...files.keys()].filter((k) => k.endsWith(".md") && k.includes("/Projects/paddock/")).length, 1);
+  assert.ok([...files.values()].some((v) => v.includes("Vite builds; Tauri packs.")));
+  const clean = await memoryCommand(io, who, ["propose", "Rust packs the app."], { type: "fact", subject: "pack.tool", kind: "code", ref: "a.rs:1" }, new Date("2026-11-22T10:00:00Z"), rand);
+  assert.ok(!clean.includes("STE (advisory"));
+  assert.match(MEMORY_HELP, /Simplified Technical English/);
 });

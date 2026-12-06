@@ -34,6 +34,7 @@ import { paint, ic } from "./icons";
 import { openMap } from "./mapview";
 import { openCompose } from "./compose";
 import { quickOpen } from "./quickopen";
+import { byAttention, crewGroup, type CrewGroup } from "./attention";
 import { mountCommand, type CommandApi } from "./command";
 import { Recorder, transcribe, speak, warmVoice, plan, chat, brainDump, previewVoice, stopSpeaking, onVoiceState, voiceState, type Plan } from "./voice";
 // Voice indicator: the mic button shows listening / transcribing / thinking / speaking; Esc stops speech.
@@ -49,7 +50,8 @@ import { SearchAddon } from "@xterm/addon-search";
 
 type Status = "stopped" | "idle" | "working" | "needs" | "exited";
 interface Live { ended?: boolean; /* this turn's end already fired */ term: Terminal; fit: FitAddon; ser: SerializeAddon; search: SearchAddon; el: HTMLElement; status: Status; last: number; running: boolean;
-  since: number; hooked: boolean; loopAt: number; decoder: TextDecoder; mark?: IMarker /* where this app session's process output starts */ }
+  since: number; hooked: boolean; loopAt: number; decoder: TextDecoder; mark?: IMarker /* where this app session's process output starts */
+  changed?: number /* Date.now() of the last status change, for the switcher's order and age */ }
 interface Agent { id: string; name: string; command: string; resume?: string; configEnv?: string; autoFlag?: string }
 
 // Each agent is just the CLI the user already has on PATH. `resume` is that CLI's own native resume;
@@ -478,6 +480,29 @@ function renameProject(cwd: string, name: string) {
   renderSidebar();
 }
 
+// ---------- one Claude session, as chat or as terminal (Orca's chat ↔ terminal) ----------
+/** Console → Code tab: the same session id opens as chat. Only between turns, so two front ends never drive one session at once. */
+function openAsChat(b: Board, n: Node) {
+  if (!n.sessionId) return void (cmdOut.textContent = "This console has no Claude session yet: send it a message first.");
+  if (n.cwd && n.cwd !== b.cwd) return void (cmdOut.textContent = "This console runs in its own worktree; its session is not in the project's Code tab.");
+  if (live.get(n.id)?.status === "working") return void (cmdOut.textContent = "Wait until the console finishes its turn, then open it as chat.");
+  gideon?.openCode(b.cwd, n.sessionId);
+}
+/** Code tab → console: continue the session live on the board, or jump to the console that already has it. */
+window.addEventListener("gideon:resume-in-console", (e) => {
+  const { cwd, sessionId, title } = (e as CustomEvent<{ cwd: string; sessionId: string; title: string }>).detail;
+  if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return;
+  const b = state.boards.find((x) => x.id === state.active && x.cwd === cwd) ?? state.boards.find((x) => x.cwd === cwd);
+  if (!b) return;
+  gideon?.hide();
+  if (b.id !== state.active) switchTo(b.id);
+  const have = b.nodes.find((x) => x.kind === "console" && x.sessionId === sessionId);
+  if (have) return goTo(have.id);
+  const cmd = `claude --resume ${sessionId}`;
+  const n = addNode({ kind: "console", agent: "claude", title: title.slice(0, 60) || "Claude", command: cmd, resume: cmd, sessionId });
+  if (n) goTo(n.id);
+});
+
 function goHome() {
   gideon?.hide();
   (state.ui ??= {}).home = true;
@@ -657,9 +682,9 @@ function mountNode(b: Board, n: Node, start: boolean) {
   el.dataset.status = "stopped";
   el.style.cssText = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px;z-index:${++zTop}`;
   const tools = n.kind === "console"
-    ? `<span class="ports" hidden></span><span class="pill" hidden></span><span class="loopBadge" hidden></span>
+    ? `<span class="crew" hidden></span><span class="ports" hidden></span><span class="pill" hidden></span><span class="loopBadge" hidden></span>
        <button data-a="splitR" title="Split right">${ic("columns-2")}</button><button data-a="splitD" title="Split down">${ic("rows-2")}</button>
-       <button data-a="team" title="Team and role">${ic("hash")}</button>
+       <button data-a="team" title="Team and role">${ic("hash")}</button>${n.agent === "claude" ? `<button data-a="chat" title="Open this Claude session as chat in the Code tab">${ic("message-square")}</button>` : ""}
        <button data-a="loop" title="Loop">${ic("repeat")}</button><button data-a="handoff" title="Hand off to another console">${ic("arrow-right-left")}</button>`
     : "";
   el.innerHTML = `<header>${n.kind === "console" ? `<span class="agIcon">${ic(n.command ? "bot" : "terminal")}</span>` : ""}<span class="dot"></span><span class="title"></span>${n.kind === "console" ? `<span class="badge"></span>` : ""}<span class="team" hidden></span>
@@ -704,6 +729,7 @@ function mountNode(b: Board, n: Node, start: boolean) {
   header.addEventListener("click", (e) => {
     const a = (e.target as HTMLElement).closest("button")?.dataset.a;
     if (a === "team") teamForm(b, n);
+    if (a === "chat") openAsChat(b, n);
     if (a === "splitR") split(b, n, "right");
     if (a === "splitD") split(b, n, "down");
     if (a === "loop") loopForm(n);
@@ -812,8 +838,13 @@ function openQuick() {
   if (!b) return;
   const cmd = (label: string, hint: string, run: () => void) => ({ label, hint, kind: "command" as const, run });
   quickOpen(() => [
-    ...state.boards.filter((x) => x.cwd === b.cwd).flatMap((x) => consoles(x).map((n) => ({
-      label: n.title, hint: `${live.get(n.id)?.status ?? "stopped"}${n.team ? " · " + n.team : ""} · ${wsName(x)}`, kind: "console" as const, run: () => goTo(n.id) }))),
+    // Empty query: what needs you comes first (attention order), each row with its live dot and how long ago it changed.
+    ...state.boards.filter((x) => x.cwd === b.cwd).flatMap((x) => consoles(x).map((n) => {
+      const L = live.get(n.id), status = L?.status ?? "stopped", changed = L?.changed ?? 0;
+      return { status, unread: unread.get(n.id) ?? 0, changed, item: {
+        label: n.title, status, kind: "console" as const, run: () => goTo(n.id),
+        hint: `${status === "needs" ? "needs you" : status}${changed ? " " + ago(changed) : ""}${n.team ? " · " + n.team : ""} · ${wsName(x)}` } };
+    })).sort(byAttention).map((x) => x.item),
     cmd("Mission map", "M", showMap),
     cmd("Orchestrator", "the Mission node", () => { const o = b.nodes.find((x) => x.kind === "mission"); if (o) centerOn(b, o, Math.max(b.view.z, 0.7)); }),
     cmd("Compose a group", "team of agents", () => $<HTMLButtonElement>('[data-chip="group"]').click()),
@@ -1023,6 +1054,7 @@ function setStatus(id: string, s: Status) {
   if (!L || L.status === s) return;
   const was = L.status;
   L.status = s;
+  L.changed = Date.now();
   if (s === "working") L.ended = false;
   L.el.dataset.status = s;
   renderMission();
@@ -1096,6 +1128,9 @@ listen<{ id: string; event: string; body: string }>("agent-hook", ({ payload: { 
   if (event === "working") { setStatus(id, "working"); L.since = performance.now(); }
   // A mission's orchestrator ending a turn is not "your turn": the mission decides that (finished, or waiting for you) and says so itself.
   if (event === "done" && n.role === "orchestrator") { const was = L.status; setStatus(id, "idle"); if (was !== "working") onTurnDone(id); } // setStatus fires the turn end only from "working"; the hook is the authority
+  // A worker finishing is news for the orchestrator that started it (it hears through the turn end), not for you.
+  // Its questions ("needs") still reach you: a permission prompt only you can answer. (Orca's coordinator-only news.)
+  else if (event === "done" && n.role === "worker") { setStatus(id, "idle"); logEvent(`${n.title}: finished its turn`, id, "info"); }
   else if (event === "needs" || event === "done") {
     setStatus(id, focused === id ? "idle" : "needs");
     let msg = event === "done" ? "Finished its turn" : "Needs your input";
@@ -1335,6 +1370,28 @@ function renderMission() {
   queueMap();
   renderTeamPanel();
   renderSidebar();
+  renderCrews(b);
+}
+/** Each orchestrator's header carries its workers grouped needs you / working / idle / failed; a chip jumps to them. */
+function renderCrews(b: Board | undefined) {
+  if (!b) return;
+  const labels: [CrewGroup, string][] = [["needs", "need you"], ["working", "working"], ["idle", "idle"], ["failed", "failed"]];
+  for (const o of b.nodes) {
+    const slot = els.get(o.id)?.querySelector<HTMLElement>(".crew");
+    if (!slot) continue;
+    const crew = b.nodes.filter((n) => n.data?.worker?.by === o.id);
+    const groups = new Map<CrewGroup, Node[]>();
+    crew.forEach((n) => { const g = crewGroup(live.get(n.id)?.status ?? "stopped", n.data.worker.state); groups.set(g, [...(groups.get(g) ?? []), n]); });
+    slot.hidden = !crew.length;
+    slot.replaceChildren(...labels.filter(([g]) => groups.has(g)).map(([g, label]) => {
+      const c = document.createElement("button");
+      c.className = "crewChip " + g;
+      c.innerHTML = `<span class="dot ${g === "failed" ? "exited" : g}"></span>${groups.get(g)!.length} ${label}`;
+      c.title = groups.get(g)!.map((n) => n.title).join(", ");
+      c.onclick = (e) => { e.stopPropagation(); jumpTo(groups.get(g)!); };
+      return c;
+    }));
+  }
 }
 function jumpTo(list: Node[]) {
   const b = active();
@@ -2137,8 +2194,10 @@ function notify(nodeId: string | undefined, title: string, body: string, alert =
   const n = nodeId ? nodeOf(nodeId) : undefined;
   const text = body.replace(/\s+/g, " ").trim().slice(0, 300) || "Needs attention";
   const looking = !!n && focused === n.id && document.hasFocus();
-  notifs.unshift({ id: uid(), node: n?.id, title, body: text, at: Date.now(), read: looking });
+  const muted = !!n && isMuted(boardOf(n.id).cwd); // a muted project: listed and logged, but no ring, count, voice or desktop alert
+  notifs.unshift({ id: uid(), node: n?.id, title, body: text, at: Date.now(), read: looking || muted });
   logEvent(`${title}: ${text}`, n?.id, /fail|error/i.test(title + text) ? "error" : "info");
+  if (muted) { notifs.splice(100); renderBell(); return; }
   if (settings().announce && settings().voice && /done|fail|waiting|needs|question/i.test(title + " " + text)) {
     const c = chirpFor(title + " " + text);
     if (c) chirp(c);
@@ -2153,6 +2212,15 @@ function notify(nodeId: string | undefined, title: string, body: string, alert =
   renderBell();
   renderSidebar();
   if (alert || !document.hasFocus()) desktopNotify(title, text);
+}
+
+const isMuted = (cwd: string) => !!(state.ui as any)?.muted?.[cwd];
+function toggleMute(cwd: string) {
+  const ui = (state.ui ??= {}) as any;
+  ui.muted = { ...ui.muted, [cwd]: !isMuted(cwd) };
+  if (!ui.muted[cwd]) delete ui.muted[cwd];
+  save();
+  renderSidebar();
 }
 
 function clearUnread(id: string) {
@@ -2302,15 +2370,13 @@ getCurrentWindow().onCloseRequested(async (e) => {
 }).catch(() => {});
 
 // ---------- workspace sidebar (projects → workspaces, with branch, ports, unread, last notification) ----------
-function toggleSidebar(show: boolean = $("#sidebar").hidden === true) {
-  $("#sidebar").hidden = !show;
-  document.body.classList.toggle("withSidebar", show);
-  $("#sidebarBtn").classList.toggle("on", show);
-  (state.ui ??= {}).sidebar = show;
+// The workspaces sidebar is always on (Mubeen, 2026-11-25): every call shows it, on every page.
+function toggleSidebar(_?: boolean) {
+  $("#sidebar").hidden = false;
+  document.body.classList.add("withSidebar");
   renderSidebar();
-  save();
 }
-$("#sidebarBtn").onclick = () => toggleSidebar();
+$("#sidebarBtn").hidden = true; // nothing to toggle any more
 function renderSidebar() {
   const sb = $("#sidebar");
   if (sb.hidden) return;
@@ -2333,6 +2399,13 @@ function renderSidebar() {
     if (pc("needs")) nm.append(mk("span", "sbBadge", `${pc("needs")} needs you`));
     else if (pun) nm.append(mk("span", "sbBadge", String(pun)));
     paint(nm);
+    const bell = mk("button", "sbMute" + (isMuted(cwd) ? " on" : ""));
+    bell.innerHTML = ic(isMuted(cwd) ? "bell-off" : "bell");
+    bell.title = isMuted(cwd) ? "Muted: no rings, counts or alerts. Click to unmute" : "Mute this project's alerts";
+    bell.setAttribute("aria-pressed", String(isMuted(cwd)));
+    bell.onclick = (e) => { e.stopPropagation(); toggleMute(cwd); };
+    nm.append(bell);
+    paint(bell);
     head.append(nm, mk("small", "", branches.get(cwd) ? "⑂ " + branches.get(cwd) : ""));
     head.title = (closed ? "Expand " : "Collapse ") + cwd;
     const toggle = () => { ((state.ui ??= {}) as any).sbClosed = { ...ui.sbClosed, [cwd]: !closed }; save(); renderSidebar(); };
@@ -2363,7 +2436,7 @@ function renderSidebar() {
         row.append(pr);
       }
       if (last) row.append(mk("div", "sbNote" + (last.read ? "" : " unread"), `${last.title}: ${last.body}`));
-      row.onclick = () => switchTo(b.id);
+      row.onclick = () => { gideon?.hide(); switchTo(b.id); }; // from the command center too
       return row;
     });
     const add = mk("button", "sbAdd", "+ workspace");
@@ -2383,7 +2456,7 @@ const SHORTCUTS: Record<string, [string, string]> = {
   nextNeeds: ["Next console that needs you", "Ctrl+Shift+J"],
   splitRight: ["Split the focused console right", "Ctrl+Shift+E"],
   splitDown: ["Split the focused console down", "Ctrl+Shift+O"],
-  sidebar: ["Show or hide the sidebar", "Ctrl+Shift+B"],
+  sidebar: ["Show the workspaces sidebar", "Ctrl+Shift+B"],
   notifications: ["Notifications", "Ctrl+Shift+I"],
   home: ["Projects home", "Ctrl+Shift+H"],
   fit: ["Fit everything in view", "Ctrl+Shift+F"],
@@ -3446,8 +3519,14 @@ lightMq.addEventListener("change", () => { if (settings().theme === "system") ap
 
 /** Canvas background, theme and terminal font size, from Settings. */
 function applyLook() {
-  const t = settings().theme ?? "system";
-  document.documentElement.dataset.theme = t === "system" ? (lightMq.matches ? "light" : "dark") : t;
+  const t = settings().theme ?? "system", root = document.documentElement;
+  const theme = t === "system" ? (lightMq.matches ? "light" : "dark") : t;
+  if (root.dataset.theme !== theme) { // swap the palette in one frame, without colour transitions smearing across it
+    root.classList.add("themeSwap");
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("themeSwap")));
+  }
+  root.dataset.theme = theme;
+  root.toggleAttribute("data-reduce-effects", settings().reduceEffects === true); // older settings files lack the key
   live.forEach((L) => { L.term.options.theme = termTheme(); });
   board.dataset.bg = settings().background;
   const fs = +settings().fontSize || 13;
@@ -3745,7 +3824,7 @@ document.addEventListener("keydown", (e) => {
   renderAgentMenu();
   // Gideon always opens on Home, with every project as a card; the last project is one click away.
   goHome();
-  if (state.ui?.sidebar !== false) toggleSidebar(true); // the project list is visible unless you closed it
+  toggleSidebar(true);
   updatePorts();
   gideon = mountCommand({
     state: () => state, settings, live: () => live, events: () => events, notifs: () => notifs, moveToClaude, kill: killConsole,

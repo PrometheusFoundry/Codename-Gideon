@@ -4,7 +4,7 @@ Gideon references the `claude-bughunter` skill library by reference (no code ven
 
 - Project: claude-bughunter
 - Author: Sachin Sharma (https://github.com/elementalsouls)
-- Source: https://github.com/elementalsouls/Claude-BugHunter @ commit `464251e`
+- Source: https://github.com/elementalsouls/Claude-BugHunter @ commit `04abf74` (first integrated at `464251e`)
 - Code licence: MIT — Copyright (c) 2026 Sachin Sharma
 - Content/docs licence: CC-BY 4.0
 

@@ -443,7 +443,7 @@ The 17 named agents, plus STANDBY, are defined in [`src/personas.ts`](src/person
 | 1 | 🛰️ **GIDEON** | Chief Orchestrator | Mission node on `claude-opus-5-5` | Doing the work itself → one line `→ agent/model: why` before each call |
 | 2 | 📋 **SAFO** | Task Registrar and Workflow Steward | Deterministic task records; summaries via the free light model | Complete record ≠ correct work → "completed" needs SENTINEL evidence |
 | 3 | 🔀 **DISPATCH** | Agent and model router | Deterministic rules in `router.ts` and `classify.ts`; free light model when rules miss (documented) | Over-routing to big models → rules first |
-| 4 | 🏛️ **ATLAS** | Systems Architect | `architect` (Opus), advice only | Over-engineering → must name the simplest alternative |
+| 4 | 🏛️ **ATLAS** | Systems Architect | `architect` (Sonnet), advice only | Over-engineering → must name the simplest alternative |
 | 5 | 🔨 **FORGE** | Implementer | `coder` (Sonnet); mechanical edits to `quick-edit` (Haiku) | Scope creep → edits only files in the brief |
 | 6 | 🛡️ **SENTINEL** | QA Engineer | `tester` (Haiku) runs gates; `reviewer` (Sonnet) reviews the diff | Green from partial runs → quotes the command and exit code |
 | 7 | 🗡️ **CRITIC** | Independent reviewer | Free strong model, or Opus when the author was not Claude (documented) | Agreeing with the author → different model family |

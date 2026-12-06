@@ -120,13 +120,51 @@ function frontmatter(text) {
   return raw;
 }
 
-function lintMemory(vault, all, out) {
+/** Validates the strict YAML subset that memoryYaml (src/memorycli.ts) emits. No YAML parser: every value is JSON. Returns "line N: ..." strings. */
+export function validateMemoryYaml(text) {
+  const errs = [], lines = text.split("\n");
+  while (lines.length && lines.at(-1).replace(/\r$/, "") === "") lines.pop(); // trailing blank lines are fine
+  let generated = false, scopes = false, scope = false, group = false;
+  const json = (s) => { try { return [JSON.parse(s)]; } catch { return []; } };
+  lines.forEach((raw, i) => {
+    const l = raw.replace(/\r$/, ""), bad = (m) => errs.push(`line ${i + 1}: ${m}`);
+    if (l.includes("\t")) return bad("tab character");
+    if (/[\u0085\u2028\u2029]/.test(l)) return bad("raw U+0085/U+2028/U+2029 (must be escaped)");
+    let m;
+    if (l.startsWith("# ")) return;
+    if ((m = l.match(/^generated: (.*)$/))) { generated = true; if (typeof json(m[1])[0] !== "string") bad("generated must be a JSON string"); }
+    else if (l === "scopes:") scopes = true;
+    else if ((m = l.match(/^  ("(?:[^"\\]|\\.)*"):$/))) { if (!scopes) bad("scope before scopes:"); scope = true; group = false; if (typeof json(m[1])[0] !== "string") bad("scope key must be a JSON string"); }
+    else if ((m = l.match(/^    counts: (.*)$/))) {
+      if (!scope) return bad("counts before any scope");
+      const o = json(m[1])[0];
+      if (!o || typeof o !== "object" || Array.isArray(o)) return bad("counts must be a JSON object");
+      for (const k of ["rules", "notes", "awaiting_approval", "history"]) if (!Number.isInteger(o[k]) || o[k] < 0) bad(`counts.${k} must be a non-negative integer`);
+    }
+    else if (/^    (rules|decision|fact|lesson|pattern):$/.test(l)) { if (!scope) bad("group before any scope"); group = true; }
+    else if ((m = l.match(/^      - (.*)$/))) {
+      if (!group) return bad("entry before any group");
+      const o = json(m[1])[0];
+      if (!o || typeof o !== "object" || Array.isArray(o)) return bad("entry must be a JSON object");
+      for (const k of ["id", "subject", "claim", "status", "confidence"]) if (typeof o[k] !== "string") bad(`entry.${k} must be a string`);
+    }
+    else bad(`unexpected line: ${l.slice(0, 60)}`);
+  });
+  if (!generated) errs.push("line 1: missing generated:");
+  if (!scopes) errs.push("line 1: missing scopes:");
+  return errs;
+}
+
+function lintMemory(vault, all, out, other = []) {
   const log = path.join(vault, "Gideon/.memory/events.jsonl");
   if (fs.existsSync(log)) {
     const rows = fs.readFileSync(log, "utf8").split("\n").map((l, i) => ({ l: l.replace(/\r$/, ""), n: i + 1 })).filter((r) => r.l.trim());
     const bad = chainBreak(rows.map((r) => r.l));
     if (bad >= 0) out.push(f("FAIL", "memory", `event hash chain breaks at line ${rows[bad].n}`, `Gideon/.memory/events.jsonl:${rows[bad].n}`));
   }
+  // walk() lists .yaml among the attachments (`other`), not the notes.
+  for (const n of other.filter((x) => x.startsWith("Gideon/Memory/") && path.posix.basename(x) === "memory.yaml"))
+    for (const e of validateMemoryYaml(fs.readFileSync(path.join(vault, n), "utf8"))) out.push(f("FAIL", "memory", `memory.yaml: ${e}`, n));
   const mem = new Map();
   for (const n of all.filter((x) => x.startsWith("Gideon/Memory/"))) {
     const fm = frontmatter(fs.readFileSync(path.join(vault, n), "utf8"));
@@ -211,7 +249,7 @@ export function checkVault(vault, exclude = DEFAULT_EXCLUDE) {
     if (n.startsWith("Gideon/Projects/") && path.posix.basename(n) === "Overview.md" && !homeLinked.get(n))
       out.push(f("FAIL", "vault", "project overview does not link to Gideon Home", n));
   }
-  lintMemory(vault, all, out);
+  lintMemory(vault, all, out, attachments);
   lintTasks(vault, all, out);
   return out;
 }

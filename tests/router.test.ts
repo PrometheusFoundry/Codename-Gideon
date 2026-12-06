@@ -1,6 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyError, askTier, askChat, claudeDown } from "../src/router.ts";
+import { test, beforeEach } from "node:test";
+import { classifyError, askTier, askChat, claudeDown, circuits } from "../src/router.ts";
+beforeEach(() => circuits.reset()); // the default circuit is shared module state
 
 const S = (o: Record<string, string> = {}) => ({ routeLight: "nv:a/b", routeGeneral: "claude-sonnet", routeStrong: "claude-opus", routeFallback: "local:qwen", nvidiaModels: "a/b", ...o }) as never;
 const claudeSpy = () => { const calls: string[] = []; return { calls, fn: async (m: string) => { calls.push(m); return "claude-ok"; } }; };
@@ -85,4 +86,34 @@ test("askChat: a model that never answers is cut off at the cap and the next one
   // a Claude model is never cut off by the cap
   const c = await askChat(S(), "hi", () => new Promise<string>((ok) => setTimeout(() => ok("slow-claude"), 80)), { capMs: 20, external: async () => "ext" });
   assert.equal(c.text, "slow-claude");
+});
+
+test("circuit: opens after K failures, half-open lets one probe, success closes, failure reopens longer", async () => {
+  const { makeCircuits } = await import("../src/router.ts");
+  let t = 0; const c = makeCircuits(() => t, 2, 1000, 3000);
+  c.record("m", false); assert.equal(c.state("m"), "closed");
+  c.record("m", false); assert.equal(c.state("m"), "open"); assert.equal(c.allow("m"), false);
+  t = 1000; assert.equal(c.state("m"), "half-open"); assert.equal(c.allow("m"), true); assert.equal(c.allow("m"), false, "exactly one probe");
+  c.record("m", false); t += 1999; assert.equal(c.allow("m"), false, "second cooldown is 2000");
+  t += 1; assert.equal(c.allow("m"), true); c.record("m", true); assert.equal(c.state("m"), "closed"); assert.equal(c.allow("m"), true);
+  c.record("m", false); c.record("m", false); c.record("m", false); c.record("m", false); c.record("m", false); t += 3000; assert.equal(c.allow("m"), true, "cooldown capped at 3000");
+  t += 2999; assert.equal(c.allow("m"), false, "probe still in flight"); t += 1; assert.equal(c.allow("m"), true, "a probe that never settles expires after cap");
+});
+
+test("router skips an open model for the free fallback; config errors do not trip it; Claude is never the fallback", async () => {
+  const { makeCircuits } = await import("../src/router.ts");
+  const circuits = makeCircuits(() => 0, 1, 1000);
+  const calls: string[] = [];
+  const external = async (_s: unknown, m: string) => { calls.push(m); if (m.startsWith("nv:")) throw new Error("ECONNREFUSED"); return "fb"; };
+  await askTier(S(), "light", "hi", claudeSpy().fn, { external, circuits });
+  calls.length = 0;
+  const r = await askTier(S(), "light", "hi", claudeSpy().fn, { external, circuits });
+  assert.deepEqual(calls, ["local:qwen"]); assert.equal(r.model, "local:qwen");
+  const c2 = makeCircuits(() => 0, 1, 1000);
+  await assert.rejects(askTier(S(), "light", "hi", claudeSpy().fn, { external: async () => { throw new Error("HTTP 401 Unauthorized"); }, circuits: c2 }));
+  assert.equal(c2.state("nv:a/b"), "closed");
+  const c3 = makeCircuits(() => 0, 1, 1000); c3.record("nv:a/b", false);
+  const cl = claudeSpy();
+  await assert.rejects(askTier(S({ routeFallback: "claude-opus" }), "light", "hi", cl.fn, { external: async () => "x", circuits: c3 }), /refused/);
+  assert.equal(cl.calls.length, 0);
 });

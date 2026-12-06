@@ -67,3 +67,11 @@ test("claudeSpend: everything but the free family counts; an empty map counts th
   for (const id of ["nv:minimaxai/minimax-m3.1-flash", "local:qwen3.5:0.8b", "nvidia/nemotron-3.5-bolt-e4b", "qwen3.5:0.8b"]) assert.equal(isFreeModelId(id), true, id);
   for (const id of ["claude-opus-5-5", "claude-fable-5-2", "claude-newthing-9", "agy:claude-sonnet-4-6", ""]) assert.equal(isFreeModelId(id), false, id);
 });
+
+test("taskBudgetVerdict: off at 0, warn from 80%, stop at the cap", async () => {
+  const { taskBudgetVerdict } = await import("../src/budget.ts");
+  assert.equal(taskBudgetVerdict(1e6, 0), "off");
+  assert.equal(taskBudgetVerdict(79, 100), "ok");
+  assert.equal(taskBudgetVerdict(80, 100), "warn");
+  assert.equal(taskBudgetVerdict(100, 100), "stop");
+});

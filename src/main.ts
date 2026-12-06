@@ -34,7 +34,10 @@ import { paint, ic } from "./icons";
 import { openMap } from "./mapview";
 import { openCompose } from "./compose";
 import { quickOpen } from "./quickopen";
-import { byAttention, crewGroup, type CrewGroup } from "./attention";
+import { buildCards, budgetStrip } from "./home";
+import { startOfLocalDay } from "./budget";
+import { buildInbox, byAttention, crewGroup, inboxKind, type CrewGroup, type InboxItem } from "./attention";
+import { verifyChain } from "./outcomes";
 import { mountCommand, type CommandApi } from "./command";
 import { Recorder, transcribe, speak, warmVoice, plan, chat, brainDump, previewVoice, stopSpeaking, onVoiceState, voiceState, type Plan } from "./voice";
 // Voice indicator: the mic button shows listening / transcribing / thinking / speaking; Esc stops speech.
@@ -109,6 +112,7 @@ const board = $("#board");
 const worlds = new Map<string, HTMLElement>();
 const inks = new Map<string, Ink>();
 const live = new Map<string, Live>();
+const inboxDismissed: Record<string, number> = {}; // inbox item id -> source change time it was dismissed at
 const els = new Map<string, HTMLElement>();
 let state: Saved = { version: 1, active: "", boards: [], profiles: [], presets: [] };
 let focused = "";
@@ -845,6 +849,14 @@ function openQuick() {
         label: n.title, status, kind: "console" as const, run: () => goTo(n.id),
         hint: `${status === "needs" ? "needs you" : status}${changed ? " " + ago(changed) : ""}${n.team ? " · " + n.team : ""} · ${wsName(x)}` } };
     })).sort(byAttention).map((x) => x.item),
+    cmd("Open inbox", "what needs you", () => toggleInbox(true)),
+    cmd("Home", "control center: every project at a glance", () => toggleControl(true)),
+    cmd("Verify run log", "tamper check of gideon-outcomes.jsonl", async () => {
+      const txt = await invoke<string>("read_text", { path: `${b.cwd}/.paddock/gideon-outcomes.jsonl` }).catch(() => "");
+      if (!txt.trim()) return message("No run log in this project yet.", { kind: "info" });
+      const r = await verifyChain(txt);
+      message(r.ok ? "Run log chain is intact." : `Run log chain breaks at line ${r.firstBadLine}: a line was edited, removed or reordered.`, { kind: r.ok ? "info" : "error" });
+    }),
     cmd("Mission map", "M", showMap),
     cmd("Orchestrator", "the Mission node", () => { const o = b.nodes.find((x) => x.kind === "mission"); if (o) centerOn(b, o, Math.max(b.view.z, 0.7)); }),
     cmd("Compose a group", "team of agents", () => $<HTMLButtonElement>('[data-chip="group"]').click()),
@@ -1348,6 +1360,7 @@ function checkHandoff(fromId: string, h: { to: string; note: string; ends: numbe
 
 // ---------- mission bar + mission map ----------
 function renderMission() {
+  renderInbox();
   const b = active();
   const nodes = consoles(b);
   const by = (s: Status) => nodes.filter((n) => live.get(n.id)?.status === s);
@@ -2237,6 +2250,7 @@ const ago = (t: number) => {
   return s < 60 ? "now" : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`;
 };
 function renderBell() {
+  renderInbox();
   const count = notifs.filter((x) => !x.read).length;
   const badge = $("#bellCount");
   badge.textContent = String(count);
@@ -2268,6 +2282,136 @@ function toggleBell(show: boolean = $("#notifPop").hidden === true) {
 }
 $("#bellBtn").onclick = (e) => { e.stopPropagation(); toggleBell(); };
 document.addEventListener("pointerdown", (e) => { if (!(e.target as HTMLElement).closest("#bellWrap")) $("#notifPop").hidden = true; });
+
+// ---------- inbox: everything that waits on you, in one place (never types into a prompt: it only opens the console) ----------
+function inboxItems(): InboxItem[] {
+  const acts = [{ id: "open", label: "Open console" }, { id: "dismiss", label: "Dismiss" }];
+  const out: InboxItem[] = [];
+  for (const b of state.boards) for (const n of consoles(b)) {
+    const L = live.get(n.id), w = n.data?.worker?.state;
+    if (!L || (L.status === "exited" && !n.data?.worker)) continue; // a plain console that exited is not a failure
+    const kind = inboxKind(crewGroup(L.status, w), w);
+    if (!kind) continue;
+    out.push({ id: "node:" + n.id, kind, source: { id: n.id, label: n.title }, at: L.changed ?? 0, actions: acts,
+      title: kind === "failed" ? "Failed" : kind === "question" ? "Asked a question" : "Needs you: permission or answer", detail: `${n.title} · ${wsName(b)}` });
+  }
+  for (const x of notifs) if (!x.read && (x.node ? /stuck/i.test(x.body) : /fail|error|waiting|needs|budget|limit/i.test(x.title + x.body)))
+    out.push({ id: "notif:" + x.id, kind: /stuck/i.test(x.body) ? "stalled" : /budget|limit/i.test(x.title + x.body) ? "budget" : /fail|error/i.test(x.title + x.body) ? "failed" : "blocked",
+      source: x.node ? { id: String(x.node), label: x.title } : { id: "app", label: "Gideon" }, title: x.title, detail: x.body, at: x.at, actions: x.node ? acts : [{ id: "dismiss", label: "Dismiss" }] });
+  return buildInbox(out, inboxDismissed);
+}
+let inboxKey = "";
+function renderInbox() {
+  const items = inboxItems(), badge = $("#inboxCount"), pop = $("#inboxPop");
+  badge.textContent = String(items.length);
+  badge.hidden = !items.length;
+  if (pop.hidden) { inboxKey = ""; return; }
+  const key = items.map((i) => i.id + "@" + i.at).join("|");
+  if (key === inboxKey && pop.childElementCount) return; // unchanged: keep the rows (and keyboard focus)
+  inboxKey = key;
+  const rows = items.map((i) => {
+    const r = document.createElement("div");
+    r.className = "irow " + i.kind;
+    r.innerHTML = `<span class="dot ${i.kind === "failed" ? "exited" : "needs"}"></span><span class="nt"></span><small></small><span class="nb"></span><span class="ia"></span>`;
+    r.querySelector(".nt")!.textContent = i.title;
+    r.querySelector("small")!.textContent = ago(i.at);
+    r.querySelector(".nb")!.textContent = i.detail;
+    for (const a of i.actions ?? []) {
+      const btn = document.createElement("button");
+      btn.textContent = a.label;
+      btn.onclick = () => {
+        if (a.id === "open" && nodeOf(i.source.id)) { toggleInbox(false); goTo(i.source.id); return; }
+        inboxDismissed[i.id] = i.at;
+        renderInbox();
+      };
+      r.querySelector(".ia")!.append(btn);
+    }
+    return r;
+  });
+  pop.replaceChildren(Object.assign(document.createElement("b"), { textContent: "Needs you" }),
+    ...(rows.length ? rows : [Object.assign(document.createElement("p"), { className: "hint", textContent: "Nothing is waiting on you." })]));
+}
+function toggleInbox(show: boolean = $("#inboxPop").hidden === true) {
+  $("#inboxPop").hidden = !show;
+  renderInbox();
+  if (show) $("#inboxPop").querySelector<HTMLButtonElement>("button")?.focus();
+  else if (document.activeElement && $("#inboxPop").contains(document.activeElement)) $("#inboxBtn").focus();
+}
+$("#inboxBtn").onclick = (e) => { e.stopPropagation(); toggleInbox(); };
+document.addEventListener("pointerdown", (e) => { if (!(e.target as HTMLElement).closest("#inboxWrap")) $("#inboxPop").hidden = true; });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#inboxPop").hidden) { e.stopImmediatePropagation(); toggleInbox(false); } }, { capture: true });
+
+// ---------- control center: one card per project (status, latest news, GIDEON, a composer that goes through GIDEON's own give()) ----------
+let ctrlKey = "";
+const ctrlMsg: Record<string, string> = {}; // cwd -> GIDEON's last reply to a task sent from here
+function renderControl() {
+  const root = $("#ctrl");
+  if (root.hidden) { ctrlKey = ""; return; }
+  const el = (tag: string, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+  const cards = buildCards(projects().map((cwd) => {
+    const bs = state.boards.filter((b) => b.cwd === cwd), ids = new Set(bs.flatMap((b) => b.nodes.map((n) => n.id)));
+    const cons = bs.flatMap((b) => consoles(b)).flatMap((n) => { const L = live.get(n.id), w = n.data?.worker?.state; return !L || (L.status === "exited" && !w) ? [] : [{ status: L.status, workerState: w, changed: L.changed ?? 0 }]; });
+    const mv = projectMission(cwd)?.control?.view() ?? { tone: "dim", text: "GIDEON is not started" };
+    return { cwd, name: projectName(cwd), consoles: cons, mission: { tone: mv.tone, text: mv.text }, changed: Math.max(0, ...cons.map((c) => c.changed)),
+      notes: notifs.filter((x) => x.node && ids.has(x.node)).map((x) => ({ title: x.title, body: x.body, at: x.at })) };
+  }));
+  const d0 = startOfLocalDay(Date.now()), used = state.boards.flatMap((b) => b.nodes).reduce((n, x) => n + (x.kind === "mission" && x.data?.spent?.day === d0 ? Number(x.data.spent.tokens) || 0 : 0), 0);
+  const bud = budgetStrip(used, Number(settings().dailyTokens) || 0), inb = inboxItems().length;
+  const key = JSON.stringify([cards, bud, inb, ctrlMsg]);
+  if (key === ctrlKey) return;
+  if (root.contains(document.activeElement) && document.activeElement?.matches("input")) return; // never redraw under a half-typed task
+  ctrlKey = key;
+  const fk = root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.k : undefined; // put focus back after the redraw
+  const head = el("div", "ctrlHead");
+  const meter = el("span", "ctrlBud " + bud.level);
+  meter.append(el("span", "", bud.text), Object.assign(el("i"), { style: `--w:${bud.pct}%` }));
+  const close = el("button", "ctrlClose"); close.textContent = "Close"; close.setAttribute("aria-label", "Close control center"); close.onclick = () => toggleControl(false); close.dataset.k = "close";
+  head.append(el("b", "", "Home"), meter, el("span", "ctrlInbox", `${inb} in inbox`), close);
+  const grid = el("div", "ctrlGrid");
+  for (const c of cards) {
+    const card = el("section", "ctrlCard" + (c.needs ? " needs" : c.failed ? " failed" : ""));
+    const open = el("button", "ctrlOpen"); open.textContent = c.name; open.setAttribute("aria-label", `Open project ${c.name}`); open.dataset.k = "open:" + c.cwd;
+    open.onclick = () => { const id = projectMission(c.cwd)?.board ?? state.boards.find((b) => b.cwd === c.cwd)?.id; if (id) { toggleControl(false, false); switchTo(id); } };
+    const dots = el("span", "ctrlDots");
+    for (const [k, n, label] of [["needs", c.needs, "need you"], ["failed", c.failed, "failed"], ["working", c.working, "working"], ["idle", c.idle, "idle"]] as const) {
+      if (!n && k !== "idle") continue;
+      const chip = el("span", "ctrlChip"); chip.append(el("span", "dot " + (k === "failed" ? "exited" : k)), document.createTextNode(` ${n} ${label}`)); dots.append(chip);
+    }
+    const news = el("ul", "ctrlNews");
+    news.append(...(c.last.length ? c.last : ["No news yet."]).map((t) => el("li", c.last.length ? "" : "mut", t)));
+    const mis = el("p", "ctrlMission " + (c.mission?.tone ?? "dim"), c.mission?.text ?? "");
+    const form = el("form", "ctrlForm") as HTMLFormElement, inp = el("input") as HTMLInputElement, send = el("button") as HTMLButtonElement, out = el("p", "ctrlOut");
+    inp.placeholder = "Give GIDEON a task…"; inp.setAttribute("aria-label", `Task for GIDEON in ${c.name}`);
+    send.type = "submit"; send.dataset.k = "send:" + c.cwd; send.textContent = "Send"; send.setAttribute("aria-label", `Send task to GIDEON in ${c.name}`);
+    out.setAttribute("role", "status"); out.textContent = ctrlMsg[c.cwd] ?? "";
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const t = inp.value.trim(); if (!t) return;
+      send.disabled = true;
+      // Same give() as the Chat box (no fromUser: only the Chat feeds correction learning, see learningio.test): it refuses when GIDEON is waiting at a prompt, and never types into a console itself.
+      const mc = projectMission(c.cwd)?.control, tone = mc?.view().tone;
+      // From here you cannot see GIDEON's console, so a busy or waiting GIDEON gets nothing typed into it.
+      ctrlMsg[c.cwd] = tone === "run" || tone === "wait" ? "GIDEON is busy or waiting for you. Open the project to add to its task."
+        : (await mc?.give(t).catch((x) => String(x))) ?? "GIDEON is not started. Open the project and press Start GIDEON.";
+      out.textContent = ctrlMsg[c.cwd]; inp.value = ""; send.disabled = false;
+    };
+    form.append(inp, send);
+    card.append(open, dots, news, mis, form, out);
+    grid.append(card);
+  }
+  if (!cards.length) grid.append(el("p", "hint", "No projects yet."));
+  root.replaceChildren(head, grid);
+  if (fk) [...root.querySelectorAll<HTMLElement>("[data-k]")].find((x) => x.dataset.k === fk)?.focus();
+}
+function toggleControl(show: boolean = $("#ctrl").hidden === true, refocus = true) {
+  $("#ctrl").hidden = !show;
+  renderControl();
+  if (show) $("#ctrl").querySelector<HTMLButtonElement>(".ctrlOpen, .ctrlClose")?.focus();
+  else if (refocus) $("#ctrlBtn").focus();
+}
+$("#ctrlBtn").onclick = () => toggleControl();
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#ctrl").hidden) { e.stopPropagation(); toggleControl(false); } }, { capture: true });
+setInterval(renderControl, 2000);
 
 /** Brings a console into view wherever it is: its workspace, then the board position. */
 function goTo(id: string) {
@@ -3006,6 +3150,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     failover,
     setFree: async (on) => { state.settings = { ...state.settings, freeOnly: on }; save(); if (on) await syncFree(); else await backToClaude(); },
     dailyTokens: () => Number(settings().dailyTokens) || 0,
+    taskTokens: () => Number(settings().taskTokens) || 0,
     spentToday: (day) => state.boards.flatMap((x) => x.nodes).reduce((a, x) => { const sp = x.kind === "mission" ? (x.data as any)?.spent : undefined; return a + (sp?.day === day ? sp.tokens : 0); }, 0),
     routes: () => { const s = settings(); return `${s.routeFallback} first; if it fails, haiku → ${s.routeLight}, sonnet → ${s.routeGeneral}, opus and fable → ${s.routeStrong}`; },
   };

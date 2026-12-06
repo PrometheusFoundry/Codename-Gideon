@@ -10,7 +10,7 @@
 
 **Une tâche en entrée. Un résultat planifié, délégué, vérifié et contrôlé en budget en sortie. Votre code ne quitte votre machine que par les fournisseurs de modèles que vous choisissez.**
 
-[![Version](https://img.shields.io/badge/version-0.9.58-2bbcb3?style=for-the-badge)](package.json)
+[![Version](https://img.shields.io/badge/version-0.9.59-2bbcb3?style=for-the-badge)](package.json)
 [![Platform](https://img.shields.io/badge/Windows-11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#-installation-compilation-et-tests)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-core-000000?style=for-the-badge&logo=rust&logoColor=white)](src-tauri)
@@ -662,7 +662,7 @@ Dernières exécutions enregistrées, sur l'arbre de travail de ce README : `npx
 
 ## 🗺️ Feuille de route et état honnête
 
-- ✅ **Livré (0.9.58 dans `package.json`)** : le tableau et les onglets de projet (dont Git, Code, Vault, Memory et l'éditeur de fichiers), l'orchestrateur et l'équipage, Ruche et Matrice de commandement, tableau Agile, Tasks, Models, page Usage, budget quotidien, routage des modèles (Claude, NVIDIA, Ollama Qwen, Antigravity), mode gratuit et proxy hybride, pipeline de revue avec porte de fusion, voix, Langflow par projet, Graphify, mémoire « second cerveau » des phases 0 à 6, Floorplan, interface inspirée d'Orca, et la CLI `gideon`.
+- ✅ **Livré (0.9.59 dans `package.json`)** : le tableau et les onglets de projet (dont Git, Code, Vault, Memory et l'éditeur de fichiers), l'orchestrateur et l'équipage, Ruche et Matrice de commandement, tableau Agile, Tasks, Models, page Usage, budget quotidien, routage des modèles (Claude, NVIDIA, Ollama Qwen, Antigravity), mode gratuit et proxy hybride, pipeline de revue avec porte de fusion, voix, Langflow par projet, Graphify, mémoire « second cerveau » des phases 0 à 6, Floorplan, interface inspirée d'Orca, une boîte « Pour vous », un centre de contrôle Home, un garde-fou anti-boucle, une pause des fournisseurs en échec, un journal infalsifiable, un plafond de jetons par tâche, et la CLI `gideon`.
 - 🟡 **PROPOSED** : INTEGRATOR et EVOLVE comme agents nommés complets (les fichiers d'agents existent ; ils ne sont pas dans le `ROSTER` d'exécution). La passe d'apprentissage est implémentée ; la persona EVOLVE n'est pas branchée comme sous-agent.
 - 🟡 **PARTIEL** : le routeur déterministe de DISPATCH et ses avertissements existent ; un classifieur LLM n'est pas branché.
 - 🟡 **Points ouverts** : les lacunes de sécurité de [`SECURITY.md`](SECURITY.md), et le point 8 d'Orca (terminal rapide flottant), reporté.

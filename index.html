@@ -18,6 +18,11 @@
       <button id="cmdField" title="Command palette (Ctrl+Shift+P)"><i data-lucide="search"></i><span>Search anything or type a command…</span><kbd>Ctrl+Shift+P</kbd></button>
       <span class="grow"></span>
       <div id="mission"></div>
+      <button id="ctrlBtn" title="Control center: every project at a glance" aria-label="Control center"><i data-lucide="layout-grid"></i></button>
+      <div class="menu" id="inboxWrap">
+        <button id="inboxBtn" title="Inbox: what needs you"><i data-lucide="inbox"></i><span id="inboxCount" hidden>0</span></button>
+        <div id="inboxPop" class="pop" hidden></div>
+      </div>
       <div class="menu" id="bellWrap">
         <button id="bellBtn" title="Notifications"><i data-lucide="bell"></i><span id="bellCount" hidden>0</span></button>
         <div id="notifPop" class="pop" hidden></div>
@@ -29,6 +34,7 @@
     </nav>
 
     <main id="board"></main>
+    <div id="ctrl" role="dialog" aria-modal="true" aria-label="Control center" hidden></div>
     <aside id="sidebar" hidden></aside>
 
     <!-- Left: tools that act on the board -->
@@ -216,6 +222,7 @@
           <label>Max workers running at once per orchestrator <input name="maxWorkers" type="number" min="1" /></label>
           <label>Max retries per Team worker (fix and escalate) before it needs you <input name="maxRetries" type="number" min="1" /></label>
           <label>Daily Claude token budget for GIDEON (0 = no limit; free models not counted; warns at 80%, stops new tasks at 100%) <input name="dailyTokens" type="number" min="0" step="100000" /></label>
+          <label>Per-task Claude token cap (0 = off; alerts you once at 80% and once at 100%, never stops a running task) <input name="taskTokens" type="number" min="0" step="50000" /></label>
         </fieldset>
         <fieldset>
           <legend>Model router</legend>

@@ -9,7 +9,7 @@ import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, count
 import { claudeDown } from "./router";
 import { classifyTask, routeFor } from "./classify";
 import { isAsking } from "./stall";
-import { budgetLevel, budgetMessage, startOfLocalDay, claudeSpend, isFreeModelId } from "./budget";
+import { budgetLevel, taskBudgetVerdict, budgetMessage, startOfLocalDay, claudeSpend, isFreeModelId } from "./budget";
 import { fromMission, withGit } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
 import { memoryIo } from "./memoryio";
@@ -155,7 +155,7 @@ interface Mission {
   status: "starting" | "running" | "needs-you" | "done" | "stopped" | "ready"; summary?: string; masterId?: string; subs: SubCard[];
   chat?: boolean /* a standing orchestrator console: tasks are messages to it; it goes back to "ready" after each */;
   base?: { fresh: number; cached?: number; byFamily: Record<string, number> } /* token totals when the current task was sent */;
-  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; wrote?: boolean /* the orchestrator itself used Edit/Write/MultiEdit/NotebookEdit this task */; lastRaw?: string /* the last accepted @@DONE report, unprefixed: to tell a stale one on screen */; mark?: string /* first words of the last send, to find its echo */; gitBefore?: GitSnap /* repo state when the task was first sent: catches edits made through shell commands */; acked?: boolean; sends?: number; checkedAt?: number;
+  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; capLevel?: "warn" | "stop" /* per-task token cap: highest level already announced */; wrote?: boolean /* the orchestrator itself used Edit/Write/MultiEdit/NotebookEdit this task */; lastRaw?: string /* the last accepted @@DONE report, unprefixed: to tell a stale one on screen */; mark?: string /* first words of the last send, to find its echo */; gitBefore?: GitSnap /* repo state when the task was first sent: catches edits made through shell commands */; acked?: boolean; sends?: number; checkedAt?: number;
   clock?: number /* session-clock steps already taken: 1 assess (3h), 2 handoff (3h15), 3 handoff-missed told (3h30), 4 stopped (3h45) */;
   sessionAt?: number /* wall-clock start of this orchestrator session (startedAt moves with each task) */;
   capped?: boolean /* the 4-hour limit was reached: nothing more goes into this console until the user confirms a new session */;
@@ -205,6 +205,7 @@ export interface MissionHost {
   failover(why: string): Promise<boolean>; // Claude is unavailable: move to free models, unless the user turned that off
   setFree(on: boolean): Promise<void>;     // the user's switch: free models only, or back to Claude
   routes(): string;           // which free model serves which tier, for the orchestrator
+  taskTokens?(): number;      // Settings → per-task Claude token cap (0 or missing = none)
   dailyTokens(): number;      // Settings → daily token budget (0 = none)
   spentToday(day: number): number; // fresh Claude tokens finished today across every project's GIDEON (the budget is global)
   report(text: string): void; // what became of a task: tell the project's chat
@@ -377,7 +378,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     const t = totals(c.tokens ?? []);
     const pending = d.pack ? `${task}\n\n${d.pack}` : task;
     d.pack = undefined;
-    Object.assign(c, { task, pending, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], wrote: false, acs: undefined, gitBefore: undefined, sends: 0, acked: false,
+    Object.assign(c, { task, pending, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], wrote: false, acs: undefined, gitBefore: undefined, capLevel: undefined, sends: 0, acked: false,
       base: { fresh: t.fresh, cached: t.cached, byFamily: { ...t.byFamily } } });
     d.task = "";
     host.save(); render(); host.edges();
@@ -655,7 +656,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
 
   function checkReport(turnEnded: boolean) {
     const c = m();
-    if (!c?.masterId || !active() || c.status === "ready") return;
+    if (!c?.masterId || !active()) return;
     const lines = host.read(c.masterId, 160).map((l) => l.replace(/^[\s│┃|⎿●>]+/, "").trimEnd());
     let at = lines.map((l) => l.trim()).findLastIndex((l) => /^@@DONE\b/.test(l));
     if (at < 0) {
@@ -688,11 +689,13 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     c.status = c.chat ? "ready" : "done";
     c.endedAt = Date.now();
     if (c.task) host.report(`**GIDEON finished${verdict === "verified" ? "" : ` (${verdictLabel(verdict)})`}:** ${c.task}\n\n${c.summary || answerBefore(lines, at)}`);
+    const base0 = c.base, task0 = c.task; // a new task may start during the await and reset base/capLevel
     updateTokens().then(() => {
-      const t = totals(c.tokens ?? []), base = c.base ?? { fresh: 0, byFamily: {} };
+      if (c.task === task0 && c.base === base0) checkTaskCap(c);
+      const t = totals(c.tokens ?? []), base = base0 ?? { fresh: 0, byFamily: {} };
       const byModel = Object.fromEntries(Object.entries(t.byFamily).map(([k, v]) => [k, v - (base.byFamily[k] ?? 0)]));
       d.history.unshift({ task: c.task, at: c.startedAt, minutes: Math.round((c.endedAt! - c.startedAt) / 600) / 100, fresh: Math.max(0, t.fresh - base.fresh), cached: Math.max(0, t.cached - (base.cached ?? 0)),
-        byModel, subs: c.subs.length, outcome: c.summary ?? "" });
+        byModel, subs: c.subs.length, outcome: `${c.capLevel === "stop" ? "[task token budget exceeded] " : ""}${c.summary ?? ""}` });
       d.history.splice(12);
       const day = startOfLocalDay(Date.now());
       if (d.spent?.day !== day) d.spent = { day, tokens: 0 };
@@ -717,7 +720,19 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       const row = c.tokens.find((r) => card.file && r.file === card.file);
       if (row) { card.tokens = Object.values(row.by_model).reduce((a, t) => a + fresh(t), 0); if (card.nodeId) host.refresh(card.nodeId); }
     }
+    checkTaskCap(c);
     render();
+  }
+
+  /** Per-task cap: announce the 80% and 100% crossings once each. Never stops or types into the console. Spend is read from transcripts every ~10 s, so the alert can lag. */
+  function checkTaskCap(c: Mission) {
+    const limit = Number(host.taskTokens?.()) || 0;
+    if (limit <= 0 || !c.base) return;
+    const t = totals(c.tokens ?? []);
+    const spent = claudeSpend(Object.fromEntries(Object.entries(t.byFamily).map(([k, v]) => [k, v - (c.base!.byFamily[k] ?? 0)])), Math.max(0, t.fresh - c.base.fresh));
+    const lv = taskBudgetVerdict(spent, limit), msg = budgetMessage(spent, limit, "this task");
+    if (lv === "stop" && c.capLevel !== "stop") { c.capLevel = "stop"; host.notify(c.masterId, "Token budget", `${msg}. The task budget is reached; GIDEON keeps running. Stop it yourself if that is too much.`, true); host.save(); }
+    else if (lv === "warn" && !c.capLevel) { c.capLevel = "warn"; host.notify(c.masterId, "Token budget", `${msg}.`); host.save(); }
   }
 
   function totals(rows: TokenRow[]) {

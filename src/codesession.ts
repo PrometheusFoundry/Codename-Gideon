@@ -197,6 +197,12 @@ async function loadAll(projects: { cwd: string; label: string }[], redraw: () =>
   redraw();
 }
 
+/** Open a Claude session in a project's Code tab (from a console: terminal → chat). Not while a turn is running there. */
+export function pickSession(cwd: string, id: string) {
+  const s = sess(cwd);
+  if (!s.running && /^[0-9a-f-]{36}$/i.test(id)) void loadSession(s, id);
+}
+
 export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string, CodeSaved>; save: () => void; projects?: () => { cwd: string; label: string }[]; go?: (cwd: string) => void }) {
   const s = sess(o.cwd);
   s.host = host;
@@ -231,7 +237,7 @@ export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string
       <small><span>${r.id === s.sel && s.running ? '<i class="cdDot run"></i> working' : kb(r.size)}</span><span>${age(r.modified_ms)}</span></small>${s.hits?.get(r.id) ? `<em>${esc(s.hits.get(r.id)!)}</em>` : ""}</button>`).join("") || `<small class="mut">${s.hits ? "No matches." : "No sessions yet."}</small>`;
     const all = items(s), cost = all.reduce((t, i) => t + (i.k === "result" ? i.cost ?? 0 : 0), 0), link = claudeAppLink(s.sel);
     q("[data-head]").innerHTML = `<b class="cdTitle">${esc(title(s))}</b>${s.model ? `<span class="gdChip">${esc(shortModel(s.model))}</span>` : ""}${cost ? `<span class="mut">$${cost.toFixed(3)}</span>` : ""}<span class="grow"></span>
-      <button class="gdMini${s.diff.open ? " on" : ""}" data-act="diff" title="What changed in this project's files">Changes${s.diff.open && s.diff.files.length ? ` (${s.diff.files.length})` : ""}</button><button class="gdMini" data-act="export"${all.length ? "" : " disabled"}>Export</button><button class="gdMini" data-act="app"${link && !s.running ? "" : " disabled"} title="Continue this session in the Claude desktop app">Open in Claude app</button>`;
+      <button class="gdMini${s.diff.open ? " on" : ""}" data-act="diff" title="What changed in this project's files">Changes${s.diff.open && s.diff.files.length ? ` (${s.diff.files.length})` : ""}</button><button class="gdMini" data-act="export"${all.length ? "" : " disabled"}>Export</button><button class="gdMini" data-act="term"${s.sel && !s.running ? "" : " disabled"} title="Continue this session as a live terminal on the board (claude --resume)">Open in terminal</button><button class="gdMini" data-act="app"${link && !s.running ? "" : " disabled"} title="Continue this session in the Claude desktop app">Open in Claude app</button>`;
     log.innerHTML = logHtml(s);
     log.querySelectorAll(".cdBub pre").forEach((p) => p.insertAdjacentHTML("afterbegin", `<button class="cdCopy" data-act="copy" title="Copy" aria-label="Copy code">${COPY}</button>`));
     const dp = q("[data-diff]");
@@ -298,6 +304,7 @@ export function mountCode(host: HTMLElement, o: { cwd: string; ui: Record<string
       const sel = host.querySelector<HTMLSelectElement>("select[data-pick=mode]"); if (sel) sel.value = "acceptEdits";
       void runTurn(s, "The plan is approved. Implement it now.");
     } else if (act === "diff") { s.diff.open = !s.diff.open; s.draw?.(); void loadDiff(s); }
+    else if (act === "term" && s.sel && !s.running) window.dispatchEvent(new CustomEvent("gideon:resume-in-console", { detail: { cwd: s.cwd, sessionId: s.sel, title: title(s) } }));
     else if (act === "diffrefresh") void loadDiff(s);
     else if (t.closest<HTMLElement>("[data-dfile]")) { s.diff.sel = t.closest<HTMLElement>("[data-dfile]")!.dataset.dfile; void loadDiff(s); }
     else if (act === "new") void loadSession(s);

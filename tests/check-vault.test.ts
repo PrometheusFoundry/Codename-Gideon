@@ -5,8 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 // @ts-ignore plain .mjs without types
-import { checkVault, hashOf as jsHash, chainBreak } from "../scripts/check.mjs";
+import { checkVault, hashOf as jsHash, chainBreak, validateMemoryYaml } from "../scripts/check.mjs";
 import { hashOf, eventLine, verifyChain, serialize } from "../src/memory.ts";
+import { memoryYaml } from "../src/memorycli.ts";
 import type { Memory } from "../src/memory.ts";
 
 type F = { level: string; area: string; message: string; path: string };
@@ -90,4 +91,52 @@ test("links to existing non-note files (.base, .canvas, images) are not broken; 
   w(".obsidian/plugins/p/README.md", "[[nowhere]]");
   const fails = checkVault(v).filter((x: any) => x.level === "FAIL").map((x: any) => x.message);
   assert.deepEqual(fails, ["broken wikilink [[Missing.base]]"]);
+});
+
+// memory.yaml validator: the strict YAML subset memoryYaml emits.
+const yamlNotes = [
+  mem("mem-1", { claim: 'He said "stop": see #12 next é中', subject: "a: b" }),
+  mem("mem-2", { type: "decision", scope: "project:paddock", status: "inferred", confidence: "low" }),
+  mem("mem-3", { type: "instruction", scope: "project:paddock", approved_by: "user" } as Partial<Memory>),
+];
+const goodYaml = () => memoryYaml(yamlNotes, ["global", "project:paddock"], "2026-12-05T00:00:00.000Z");
+
+test("validateMemoryYaml accepts memoryYaml output, with CRLF and a trailing blank line", () => {
+  assert.deepEqual(validateMemoryYaml(goodYaml()), []);
+  assert.deepEqual(validateMemoryYaml(goodYaml().replace(/\n/g, "\r\n") + "\r\n"), []);
+  assert.deepEqual(validateMemoryYaml(memoryYaml([], ["global"], "2026-12-05T00:00:00.000Z")), []);
+});
+
+test("validateMemoryYaml names the offending line", () => {
+  const good = goodYaml().split("\n");
+  const at = (pred: (l: string) => boolean) => good.findIndex(pred);
+  const bad = (edit: (l: string[]) => string[]) => validateMemoryYaml(edit([...good]).join("\n"));
+  const entry = at((l) => l.startsWith("      - "));
+  const counts = at((l) => l.startsWith("    counts:"));
+  let e = bad((l) => { l[entry] = "\t" + l[entry]; return l; });
+  assert.ok(e.some((x) => x.startsWith(`line ${entry + 1}: `) && /tab/i.test(x)), e.join("|"));
+  e = bad((l) => { l[entry] = '      - {"id":"x","subject":"s"}'; return l; });
+  assert.ok(e.some((x) => x.startsWith(`line ${entry + 1}: `)), e.join("|"));
+  e = bad((l) => { l[counts] = '    counts: {"rules":-1,"notes":0,"awaiting_approval":0,"history":0}'; return l; });
+  assert.ok(e.some((x) => x.startsWith(`line ${counts + 1}: `)), e.join("|"));
+  e = bad((l) => { l.splice(counts + 1, 0, "    bogus:"); return l; });
+  assert.ok(e.some((x) => x.startsWith(`line ${counts + 2}: `)), e.join("|"));
+  e = bad((l) => { l[entry] = l[entry] + " "; return l; });
+  assert.ok(e.some((x) => x.startsWith(`line ${entry + 1}: `)), e.join("|"));
+  e = validateMemoryYaml('generated: "x"\nscopes:\n      - {"id":"a"}\n');
+  assert.ok(e.some((x) => x.startsWith("line 3: ")), e.join("|"));
+  e = validateMemoryYaml('generated: "x"\nscopes:\n    rules:\n');
+  assert.ok(e.some((x) => x.startsWith("line 3: ")), e.join("|"));
+  assert.ok(validateMemoryYaml("# only a comment\n").some((x) => /generated/.test(x)));
+  assert.ok(validateMemoryYaml('generated: "x"\n').some((x) => /scopes/.test(x)));
+});
+
+test("checkVault fails a bad Gideon/Memory memory.yaml and passes a good one", () => {
+  const v = tmp(); put(v, "Gideon/Home.md", "x");
+  put(v, "Gideon/Memory/Global/memory.yaml", goodYaml());
+  assert.deepEqual(msgs(checkVault(v), "FAIL"), []);
+  put(v, "Gideon/Memory/Global/memory.yaml", goodYaml().replace("generated: ", "generated:\t"));
+  const fails = msgs(checkVault(v), "FAIL");
+  assert.equal(fails.length > 0, true);
+  assert.ok(fails.every((x) => x.area === "memory" && x.message.startsWith("memory.yaml: line ") && x.path === "Gideon/Memory/Global/memory.yaml"));
 });

@@ -24,8 +24,8 @@ import { mountAgents } from "./agents";
 import { mountOrchestrator, type OrchHost } from "./orchestrator";
 import { mountMission, mountSubagent, missionControl, type MissionHost } from "./mission";
 import { runCli } from "./studios";
-import { memoryCommand, MEMORY_HELP } from "./memorycli";
-import { memoryIo, memoryPackFor } from "./memoryio";
+import { MEMORY_HELP } from "./memorycli";
+import { memoryCommand, memoryPackFor } from "./memoryio";
 import { projectFolder } from "./patterns";
 import { mountPipeline, loadLocalModels, type PipelineHost } from "./pipeline";
 import { askTier, testModels, initFree, syncFree, failover, backToClaude, freeReason } from "./router";
@@ -2810,7 +2810,7 @@ async function api(cmd: string, args: string[], callerId: string) {
     }
     case "memory": {
       const vault = String(settings().vaultPath ?? "").trim();
-      return memoryCommand(memoryIo, { vault, project: board ? projectFolder(board.name) : "", by: caller?.title ?? "gideon", session: caller?.sessionId }, pos, flags);
+      return memoryCommand({ vault, project: board ? projectFolder(board.name) : "", by: caller?.title ?? "gideon", session: caller?.sessionId }, pos, flags);
     }
     case "spawn": {
       const a = findAgent(pos[0] ?? "");

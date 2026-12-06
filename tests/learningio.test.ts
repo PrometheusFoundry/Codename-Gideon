@@ -108,9 +108,10 @@ test("source: mission.ts hooks intake and the pass; no agent-facing code can app
   assert.match(mission, /EVOLVE runs the learning pass/);
   const guarded = /userApproveProposal|userRejectProposal|memoryApprovedWrite/;
   const users = readdirSync(new URL("../src/", import.meta.url)).filter((f) => f.endsWith(".ts") && guarded.test(read(f))).sort();
-  assert.deepEqual(users, ["command.ts", "learningio.ts", "memorycli.ts"]);
+  assert.deepEqual(users, ["command.ts", "learningio.ts", "memoryadmin.ts", "memorycli.ts"]);
   assert.ok(!/userApproveProposal|memoryApprovedWrite/.test(mission));
   assert.ok(!/memoryApprovedWrite/.test(read("command.ts")));
+  for (const f of ["main.ts", "mission.ts"]) assert.ok(!/memoryadmin/.test(read(f)), `${f} must not import memoryadmin`);
 });
 
 import { sanitizeState, MAX_SIGNALS } from "../src/learningio.ts";

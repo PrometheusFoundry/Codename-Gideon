@@ -10,7 +10,7 @@
 
 **One task in. A planned, delegated, verified, budget-checked result out. Your code leaves your machine only through the model providers you choose.**
 
-[![Version](https://img.shields.io/badge/version-0.9.59-2bbcb3?style=for-the-badge)](package.json)
+[![Version](https://img.shields.io/badge/version-0.9.60-2bbcb3?style=for-the-badge)](package.json)
 [![Platform](https://img.shields.io/badge/Windows-11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#-install-build-and-test)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-core-000000?style=for-the-badge&logo=rust&logoColor=white)](src-tauri)
@@ -662,7 +662,7 @@ Last recorded runs, on the working tree for this README: `npx tsc --noEmit` pass
 
 ## 🗺️ Roadmap and honest status
 
-- ✅ **Shipped (0.9.59 in `package.json`)**: the board and project tabs (including Git, Code, Vault, Memory and the file editor), the orchestrator and crew, Hive and Command Matrix, Agile board, Tasks, Models, Usage page, daily budget, model routing (Claude, NVIDIA, Ollama Qwen, Antigravity), free mode and hybrid proxy, review pipeline with merge gate, voice, Langflow per project, Graphify, second-brain memory phases 0 to 6, Floorplan, Orca-inspired UI, a Needs-you inbox, a Home control center, a loop guard, provider cooldown, a tamper-evident run log, a per-task token cap, and the `gideon` CLI.
+- ✅ **Shipped (0.9.60 in `package.json`)**: the board and project tabs (including Git, Code, Vault, Memory and the file editor), the orchestrator and crew, Hive and Command Matrix, Agile board, Tasks, Models, Usage page, daily budget, model routing (Claude, NVIDIA, Ollama Qwen, Antigravity), free mode and hybrid proxy, review pipeline with merge gate, voice, Langflow per project, Graphify, second-brain memory phases 0 to 6, Floorplan, Orca-inspired UI, a Needs-you inbox, a Home control center, a loop guard, provider cooldown, a tamper-evident run log, a per-task token cap, durable memory running in the Rust core (`gideon-core`), and the `gideon` CLI.
 - 🟡 **PROPOSED**: INTEGRATOR and EVOLVE as full named agents (agent files exist; not in the runtime `ROSTER`). The learning pass is implemented; the EVOLVE persona is not wired as a sub-agent.
 - 🟡 **PARTIALLY**: DISPATCH's deterministic router and warnings exist; an LLM classifier is not wired in.
 - 🟡 **Open items**: the security gaps in [`SECURITY.md`](SECURITY.md), and the Orca item 8 (floating quick terminal), deferred.

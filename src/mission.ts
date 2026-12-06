@@ -12,8 +12,7 @@ import { isAsking } from "./stall";
 import { budgetLevel, taskBudgetVerdict, budgetMessage, startOfLocalDay, claudeSpend, isFreeModelId } from "./budget";
 import { fromMission, withGit } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
-import { memoryIo } from "./memoryio";
-import { recordCorrection, missionFinished } from "./learningio";
+import { recordCorrection, missionFinished } from "./memoryio";
 import { MAX_ACS, parseAcs, missingAcs, evidenceRows, missionVerdict, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, type GitSnap } from "./evidence";
 
 // A mission: one Claude Code session is the orchestrator. It plans, delegates to sub-agents it spawns itself on the
@@ -345,7 +344,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     resumes = 0;
     // Phase 5 intake (only the user's own typed message, never the planner or CONTINUE_TASK): a high-confidence correction in the user's message is recorded as a signal (best effort, never blocks the task).
     if (fromUser) { const c0 = m(), day = new Date().toISOString().slice(0, 10);
-      void recordCorrection(memoryIo, host.vault(), task, c0 ? `${c0.id}-${c0.startedAt.toString(36)}` : `chat-${day}`, c0 ? c0.id : `chat-${day}`).catch(() => {}); }
+      void recordCorrection(host.vault(), task, c0 ? `${c0.id}-${c0.startedAt.toString(36)}` : `chat-${day}`, c0 ? c0.id : `chat-${day}`).catch(() => {}); }
     // Recall never blocks a task: no vault, a read error or no match all mean no pack.
     const pack = host.memoryPack ? await host.memoryPack(task).catch(() => "") : "";
     const withPack = pack ? `${task}\n\n${pack}` : task;
@@ -704,7 +703,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       render();
       writeRunLog(c, verdictLabel(verdict), byModel, verdict);
       // Phase 5: every 5th finished mission, EVOLVE's learning pass drafts proposals from the outcomes log (never approves; fails silently).
-      void missionFinished(memoryIo, host.vault(), () => invoke<string>("read_text", { path: `${host.cwd}/.paddock/gideon-outcomes.jsonl` })).catch(() => {});
+      void missionFinished(host.vault(), `${host.cwd}/.paddock/gideon-outcomes.jsonl`).catch(() => {});
       appendOutcome(host.cwd, { kind: "mission", mission: c.id, role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500) });
     });
     host.notify(c.masterId, "Mission done", c.summary || "Finished", true); // it rings, so you know…

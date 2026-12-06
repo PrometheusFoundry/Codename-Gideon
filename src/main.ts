@@ -34,7 +34,7 @@ import { paint, ic } from "./icons";
 import { openMap } from "./mapview";
 import { openCompose } from "./compose";
 import { quickOpen } from "./quickopen";
-import { byAttention } from "./attention";
+import { byAttention, crewGroup, type CrewGroup } from "./attention";
 import { mountCommand, type CommandApi } from "./command";
 import { Recorder, transcribe, speak, warmVoice, plan, chat, brainDump, previewVoice, stopSpeaking, onVoiceState, voiceState, type Plan } from "./voice";
 // Voice indicator: the mic button shows listening / transcribing / thinking / speaking; Esc stops speech.
@@ -480,6 +480,29 @@ function renameProject(cwd: string, name: string) {
   renderSidebar();
 }
 
+// ---------- one Claude session, as chat or as terminal (Orca's chat ↔ terminal) ----------
+/** Console → Code tab: the same session id opens as chat. Only between turns, so two front ends never drive one session at once. */
+function openAsChat(b: Board, n: Node) {
+  if (!n.sessionId) return void (cmdOut.textContent = "This console has no Claude session yet: send it a message first.");
+  if (n.cwd && n.cwd !== b.cwd) return void (cmdOut.textContent = "This console runs in its own worktree; its session is not in the project's Code tab.");
+  if (live.get(n.id)?.status === "working") return void (cmdOut.textContent = "Wait until the console finishes its turn, then open it as chat.");
+  gideon?.openCode(b.cwd, n.sessionId);
+}
+/** Code tab → console: continue the session live on the board, or jump to the console that already has it. */
+window.addEventListener("gideon:resume-in-console", (e) => {
+  const { cwd, sessionId, title } = (e as CustomEvent<{ cwd: string; sessionId: string; title: string }>).detail;
+  if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return;
+  const b = state.boards.find((x) => x.id === state.active && x.cwd === cwd) ?? state.boards.find((x) => x.cwd === cwd);
+  if (!b) return;
+  gideon?.hide();
+  if (b.id !== state.active) switchTo(b.id);
+  const have = b.nodes.find((x) => x.kind === "console" && x.sessionId === sessionId);
+  if (have) return goTo(have.id);
+  const cmd = `claude --resume ${sessionId}`;
+  const n = addNode({ kind: "console", agent: "claude", title: title.slice(0, 60) || "Claude", command: cmd, resume: cmd, sessionId });
+  if (n) goTo(n.id);
+});
+
 function goHome() {
   gideon?.hide();
   (state.ui ??= {}).home = true;
@@ -659,9 +682,9 @@ function mountNode(b: Board, n: Node, start: boolean) {
   el.dataset.status = "stopped";
   el.style.cssText = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px;z-index:${++zTop}`;
   const tools = n.kind === "console"
-    ? `<span class="ports" hidden></span><span class="pill" hidden></span><span class="loopBadge" hidden></span>
+    ? `<span class="crew" hidden></span><span class="ports" hidden></span><span class="pill" hidden></span><span class="loopBadge" hidden></span>
        <button data-a="splitR" title="Split right">${ic("columns-2")}</button><button data-a="splitD" title="Split down">${ic("rows-2")}</button>
-       <button data-a="team" title="Team and role">${ic("hash")}</button>
+       <button data-a="team" title="Team and role">${ic("hash")}</button>${n.agent === "claude" ? `<button data-a="chat" title="Open this Claude session as chat in the Code tab">${ic("message-square")}</button>` : ""}
        <button data-a="loop" title="Loop">${ic("repeat")}</button><button data-a="handoff" title="Hand off to another console">${ic("arrow-right-left")}</button>`
     : "";
   el.innerHTML = `<header>${n.kind === "console" ? `<span class="agIcon">${ic(n.command ? "bot" : "terminal")}</span>` : ""}<span class="dot"></span><span class="title"></span>${n.kind === "console" ? `<span class="badge"></span>` : ""}<span class="team" hidden></span>
@@ -706,6 +729,7 @@ function mountNode(b: Board, n: Node, start: boolean) {
   header.addEventListener("click", (e) => {
     const a = (e.target as HTMLElement).closest("button")?.dataset.a;
     if (a === "team") teamForm(b, n);
+    if (a === "chat") openAsChat(b, n);
     if (a === "splitR") split(b, n, "right");
     if (a === "splitD") split(b, n, "down");
     if (a === "loop") loopForm(n);
@@ -1346,6 +1370,28 @@ function renderMission() {
   queueMap();
   renderTeamPanel();
   renderSidebar();
+  renderCrews(b);
+}
+/** Each orchestrator's header carries its workers grouped needs you / working / idle / failed; a chip jumps to them. */
+function renderCrews(b: Board | undefined) {
+  if (!b) return;
+  const labels: [CrewGroup, string][] = [["needs", "need you"], ["working", "working"], ["idle", "idle"], ["failed", "failed"]];
+  for (const o of b.nodes) {
+    const slot = els.get(o.id)?.querySelector<HTMLElement>(".crew");
+    if (!slot) continue;
+    const crew = b.nodes.filter((n) => n.data?.worker?.by === o.id);
+    const groups = new Map<CrewGroup, Node[]>();
+    crew.forEach((n) => { const g = crewGroup(live.get(n.id)?.status ?? "stopped", n.data.worker.state); groups.set(g, [...(groups.get(g) ?? []), n]); });
+    slot.hidden = !crew.length;
+    slot.replaceChildren(...labels.filter(([g]) => groups.has(g)).map(([g, label]) => {
+      const c = document.createElement("button");
+      c.className = "crewChip " + g;
+      c.innerHTML = `<span class="dot ${g === "failed" ? "exited" : g}"></span>${groups.get(g)!.length} ${label}`;
+      c.title = groups.get(g)!.map((n) => n.title).join(", ");
+      c.onclick = (e) => { e.stopPropagation(); jumpTo(groups.get(g)!); };
+      return c;
+    }));
+  }
 }
 function jumpTo(list: Node[]) {
   const b = active();
@@ -2148,8 +2194,10 @@ function notify(nodeId: string | undefined, title: string, body: string, alert =
   const n = nodeId ? nodeOf(nodeId) : undefined;
   const text = body.replace(/\s+/g, " ").trim().slice(0, 300) || "Needs attention";
   const looking = !!n && focused === n.id && document.hasFocus();
-  notifs.unshift({ id: uid(), node: n?.id, title, body: text, at: Date.now(), read: looking });
+  const muted = !!n && isMuted(boardOf(n.id).cwd); // a muted project: listed and logged, but no ring, count, voice or desktop alert
+  notifs.unshift({ id: uid(), node: n?.id, title, body: text, at: Date.now(), read: looking || muted });
   logEvent(`${title}: ${text}`, n?.id, /fail|error/i.test(title + text) ? "error" : "info");
+  if (muted) { notifs.splice(100); renderBell(); return; }
   if (settings().announce && settings().voice && /done|fail|waiting|needs|question/i.test(title + " " + text)) {
     const c = chirpFor(title + " " + text);
     if (c) chirp(c);
@@ -2164,6 +2212,15 @@ function notify(nodeId: string | undefined, title: string, body: string, alert =
   renderBell();
   renderSidebar();
   if (alert || !document.hasFocus()) desktopNotify(title, text);
+}
+
+const isMuted = (cwd: string) => !!(state.ui as any)?.muted?.[cwd];
+function toggleMute(cwd: string) {
+  const ui = (state.ui ??= {}) as any;
+  ui.muted = { ...ui.muted, [cwd]: !isMuted(cwd) };
+  if (!ui.muted[cwd]) delete ui.muted[cwd];
+  save();
+  renderSidebar();
 }
 
 function clearUnread(id: string) {
@@ -2313,15 +2370,13 @@ getCurrentWindow().onCloseRequested(async (e) => {
 }).catch(() => {});
 
 // ---------- workspace sidebar (projects → workspaces, with branch, ports, unread, last notification) ----------
-function toggleSidebar(show: boolean = $("#sidebar").hidden === true) {
-  $("#sidebar").hidden = !show;
-  document.body.classList.toggle("withSidebar", show);
-  $("#sidebarBtn").classList.toggle("on", show);
-  (state.ui ??= {}).sidebar = show;
+// The workspaces sidebar is always on (Mubeen, 2026-11-25): every call shows it, on every page.
+function toggleSidebar(_?: boolean) {
+  $("#sidebar").hidden = false;
+  document.body.classList.add("withSidebar");
   renderSidebar();
-  save();
 }
-$("#sidebarBtn").onclick = () => toggleSidebar();
+$("#sidebarBtn").hidden = true; // nothing to toggle any more
 function renderSidebar() {
   const sb = $("#sidebar");
   if (sb.hidden) return;
@@ -2344,6 +2399,13 @@ function renderSidebar() {
     if (pc("needs")) nm.append(mk("span", "sbBadge", `${pc("needs")} needs you`));
     else if (pun) nm.append(mk("span", "sbBadge", String(pun)));
     paint(nm);
+    const bell = mk("button", "sbMute" + (isMuted(cwd) ? " on" : ""));
+    bell.innerHTML = ic(isMuted(cwd) ? "bell-off" : "bell");
+    bell.title = isMuted(cwd) ? "Muted: no rings, counts or alerts. Click to unmute" : "Mute this project's alerts";
+    bell.setAttribute("aria-pressed", String(isMuted(cwd)));
+    bell.onclick = (e) => { e.stopPropagation(); toggleMute(cwd); };
+    nm.append(bell);
+    paint(bell);
     head.append(nm, mk("small", "", branches.get(cwd) ? "⑂ " + branches.get(cwd) : ""));
     head.title = (closed ? "Expand " : "Collapse ") + cwd;
     const toggle = () => { ((state.ui ??= {}) as any).sbClosed = { ...ui.sbClosed, [cwd]: !closed }; save(); renderSidebar(); };
@@ -2374,7 +2436,7 @@ function renderSidebar() {
         row.append(pr);
       }
       if (last) row.append(mk("div", "sbNote" + (last.read ? "" : " unread"), `${last.title}: ${last.body}`));
-      row.onclick = () => switchTo(b.id);
+      row.onclick = () => { gideon?.hide(); switchTo(b.id); }; // from the command center too
       return row;
     });
     const add = mk("button", "sbAdd", "+ workspace");
@@ -2394,7 +2456,7 @@ const SHORTCUTS: Record<string, [string, string]> = {
   nextNeeds: ["Next console that needs you", "Ctrl+Shift+J"],
   splitRight: ["Split the focused console right", "Ctrl+Shift+E"],
   splitDown: ["Split the focused console down", "Ctrl+Shift+O"],
-  sidebar: ["Show or hide the sidebar", "Ctrl+Shift+B"],
+  sidebar: ["Show the workspaces sidebar", "Ctrl+Shift+B"],
   notifications: ["Notifications", "Ctrl+Shift+I"],
   home: ["Projects home", "Ctrl+Shift+H"],
   fit: ["Fit everything in view", "Ctrl+Shift+F"],
@@ -3762,7 +3824,7 @@ document.addEventListener("keydown", (e) => {
   renderAgentMenu();
   // Gideon always opens on Home, with every project as a card; the last project is one click away.
   goHome();
-  if (state.ui?.sidebar !== false) toggleSidebar(true); // the project list is visible unless you closed it
+  toggleSidebar(true);
   updatePorts();
   gideon = mountCommand({
     state: () => state, settings, live: () => live, events: () => events, notifs: () => notifs, moveToClaude, kill: killConsole,

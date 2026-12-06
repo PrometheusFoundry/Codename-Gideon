@@ -13,3 +13,13 @@ export function attentionRank(e: AttnEntry): number {
 }
 
 export const byAttention = (a: AttnEntry, b: AttnEntry) => attentionRank(a) - attentionRank(b) || b.changed - a.changed;
+
+// Crew strip on an orchestrator (Orca's crew panel): each worker falls in one group.
+// A finished task that failed is a failure, not a quiet finish; a question is "needs you".
+export type CrewGroup = "needs" | "working" | "idle" | "failed";
+export function crewGroup(status: string, workerState?: string): CrewGroup {
+  if (workerState === "failed" || (status === "exited" && workerState !== "done")) return "failed";
+  if (status === "needs" || workerState === "asked") return "needs";
+  if (status === "working") return "working";
+  return "idle";
+}

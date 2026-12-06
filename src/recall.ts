@@ -4,7 +4,8 @@ import type { Memory, SourceKind } from "./memory.ts";
 export type RecallQuery = { task: string; project: string; now: string /* ISO */ };
 export type Recalled = { rules: Memory[]; items: { m: Memory; score: number }[] };
 export const MAX_ITEMS = 8, MAX_TOKENS = 1500;
-const MAX_RULES = 5, CLAIM_MAX = 240, REF_MAX = 80, STALE_DAYS = 180, DAY = 86400000;
+export const STALE_DAYS = 180;
+const MAX_RULES = 5, CLAIM_MAX = 240, REF_MAX = 80, DAY = 86400000;
 
 const SERVED = new Set(["verified", "inferred", "conflicted"]);
 const STOP = new Set(["the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "has", "have", "had", "not", "but", "can", "how", "what", "when", "where", "which", "who", "why", "should", "would", "could", "does", "did", "into", "onto", "its", "our", "your", "their", "than", "then", "there", "here", "any", "all", "use", "used", "using", "new", "get", "make", "need", "about", "before", "after", "also", "just", "will", "shall", "may", "must", "never", "always", "each", "per", "via"]);

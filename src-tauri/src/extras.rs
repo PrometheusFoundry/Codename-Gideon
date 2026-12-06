@@ -352,7 +352,7 @@ pub fn startup_roots(app: &AppHandle) -> StartupRoots {
 
 /// Everything a webview file command may touch: board folders, the vault, Gideon's and the agent CLIs' own
 /// folders, the temp dir, and the folders granted by dialogs this session. A vault path changed in Settings applies after a restart.
-fn allowed_roots(app: &AppHandle) -> Vec<PathBuf> {
+pub(crate) fn allowed_roots(app: &AppHandle) -> Vec<PathBuf> {
     let mut roots = app.state::<StartupRoots>().0.clone();
     if let Ok(d) = app.path().app_data_dir() {
         roots.push(d);
@@ -955,7 +955,12 @@ pub fn list_dir(app: AppHandle, path: String) -> Result<Vec<Entry>, String> {
 /// Every file under `root` with extension `ext` ("*" for all), as paths relative to root.
 #[tauri::command]
 pub fn list_files(app: AppHandle, root: String, ext: String) -> Vec<String> {
-    if check_path(&app, &root).is_err() {
+    list_files_in(&allowed_roots(&app), &root, &ext)
+}
+
+/// `list_files` against explicit roots (shared with the memory commands).
+pub(crate) fn list_files_in(roots: &[PathBuf], root: &str, ext: &str) -> Vec<String> {
+    if scope::check(Path::new(root), roots).is_err() {
         return vec![];
     }
     fn walk(dir: &Path, root: &Path, ext: &str, out: &mut Vec<String>) {
@@ -977,22 +982,27 @@ pub fn list_files(app: AppHandle, root: String, ext: String) -> Vec<String> {
         }
     }
     let mut out = vec![];
-    walk(Path::new(&root), Path::new(&root), &ext, &mut out);
+    walk(Path::new(root), Path::new(root), ext, &mut out);
     out.sort();
     out
 }
 
 #[tauri::command]
 pub fn read_text(app: AppHandle, path: String) -> Result<String, String> {
-    if is_claude_json(&path) {
-        return claude_json_mcp(&path);
+    read_text_in(&allowed_roots(&app), &path)
+}
+
+/// `read_text` against explicit roots (shared with the memory commands).
+pub(crate) fn read_text_in(roots: &[PathBuf], path: &str) -> Result<String, String> {
+    if is_claude_json(path) {
+        return claude_json_mcp(path);
     }
-    check_path(&app, &path)?;
-    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    scope::check(Path::new(path), roots)?;
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if meta.len() > 2 * 1024 * 1024 {
         return Err("File is larger than 2 MB".into());
     }
-    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     if bytes.iter().take(8000).any(|&b| b == 0) {
         return Err("Binary file".into());
     }
@@ -1001,11 +1011,16 @@ pub fn read_text(app: AppHandle, path: String) -> Result<String, String> {
 
 #[tauri::command]
 pub fn write_file(app: AppHandle, path: String, text: Option<String>, bytes: Option<Vec<u8>>) -> Result<(), String> {
-    check_path(&app, &path)?;
-    if let Some(dir) = Path::new(&path).parent() {
+    write_file_in(&allowed_roots(&app), &path, bytes.unwrap_or_else(|| text.unwrap_or_default().into_bytes()))
+}
+
+/// `write_file` against explicit roots (shared with the memory commands).
+pub(crate) fn write_file_in(roots: &[PathBuf], path: &str, data: Vec<u8>) -> Result<(), String> {
+    scope::check(Path::new(path), roots)?;
+    if let Some(dir) = Path::new(path).parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&path, bytes.unwrap_or_else(|| text.unwrap_or_default().into_bytes())).map_err(|e| e.to_string())
+    std::fs::write(path, data).map_err(|e| e.to_string())
 }
 
 /// Codex writes its plan's rate limits into its session logs; return the newest `rate_limits` object.

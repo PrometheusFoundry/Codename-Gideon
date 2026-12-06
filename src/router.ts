@@ -97,15 +97,47 @@ export function classifyError(msg: string): ErrClass {
   return "unknown";
 }
 
+/** Per-model circuit breaker, in memory. K consecutive failures open it for base*2^trips ms (capped); then one probe call is let through
+ *  (half-open): success closes it, failure reopens it with the next, longer cooldown. Clock injected for tests. */
+export function makeCircuits(now: () => number = Date.now, k = 3, base = 30_000, cap = 10 * 60_000) {
+  const st = new Map<string, { fails: number; trips: number; until: number; probing: boolean; probeAt?: number }>();
+  const get = (m: string) => st.get(m) ?? (st.set(m, { fails: 0, trips: 0, until: 0, probing: false }), st.get(m)!);
+  return {
+    /** May this model be called now? Open: no. Half-open: yes for exactly one caller until it reports back. */
+    allow(m: string) { const c = get(m); if (!c.until) return true; if (now() < c.until || (c.probing && now() < (c.probeAt ?? 0) + cap)) return false; c.probing = true; c.probeAt = now(); return true; }, // a probe that never settles expires after cap
+    record(m: string, ok: boolean) {
+      const c = get(m); c.probing = false;
+      if (ok) { c.fails = 0; c.trips = 0; c.until = 0; return; }
+      c.fails++;
+      if (c.until || c.fails >= k) { c.until = now() + Math.min(cap, base * 2 ** c.trips); c.trips++; }
+    },
+    reset() { st.clear(); },
+    /** open | half-open | closed, for display and tests. */
+    state(m: string) { const c = get(m); return !c.until ? "closed" : now() < c.until ? "open" : "half-open"; },
+  };
+}
+export type Circuits = ReturnType<typeof makeCircuits>;
+export const circuits = makeCircuits();
+
 /** Optional transport override (tests); defaults to the real NVIDIA / Ollama calls. */
-export interface TierDeps { external?: (s: Settings, model: string, prompt: string) => Promise<string>; capMs?: number }
+export interface TierDeps { external?: (s: Settings, model: string, prompt: string) => Promise<string>; capMs?: number; circuits?: Circuits }
+
+/** Call an external model through its circuit. An open circuit throws without calling; config errors (auth, bad-model) are not outages and do not count. */
+async function guarded(cb: Circuits, ext: NonNullable<TierDeps["external"]>, s: Settings, m: string, prompt: string) {
+  if (!cb.allow(m)) throw new Error(`circuit open for ${m} (recent failures; retrying later)`);
+  try { const t = await ext(s, m, prompt); cb.record(m, true); return t; } catch (e) {
+    const k = classifyError(String((e as Error)?.message ?? e));
+    cb.record(m, k === "auth" || k === "bad-model" ? true : false); throw e;
+  }
+}
 
 /** A tier's model, then the free fallback (Settings) once, only on transient/rate-limit/unknown errors. Auth and bad-model errors surface (a fallback would hide a config error). A Claude route runs `claude -p` and uses the plan; a Claude fallback is never used. */
 export async function askTier(s: Settings, tier: Tier | string, prompt: string, claude: (model: string, prompt: string) => Promise<string>, deps?: TierDeps) {
   const want = TIERS.includes(tier as Tier) ? routeFor(s, tier as Tier) : tier;
   if (!want) throw new Error(`No model set for ${tier} (Settings → Model router).`);
   const ext = deps?.external ?? askExternal;
-  const run = (m: string) => (isExternal(m) ? ext(s, m, prompt) : claude(m, prompt));
+  const cb = deps?.circuits ?? circuits;
+  const run = (m: string) => (isExternal(m) ? guarded(cb, ext, s, m, prompt) : claude(m, prompt));
   try { return { model: want, text: await run(want) }; } catch (e) {
     const err = String((e as Error)?.message ?? e).slice(0, 400);
     const kind = classifyError(err);
@@ -136,7 +168,7 @@ export async function askChat(s: Settings, prompt: string, claude: (model: strin
       // A chat or voice turn must not wait 15 min on one model: each gets 120 s, then the next in the order (non-Claude models only). The abandoned call is not cancelled (no handle), only no longer awaited.
       let timer: ReturnType<typeof setTimeout> | undefined;
       // Claude calls keep their old timing: an abandoned `claude -p` can't be killed (double spend) and a long Opus answer may pass 120 s.
-      const text = await (!isExternal(m) ? claude(m, prompt) : Promise.race([ext(s, m, prompt), new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`no answer in ${Math.round((deps?.capMs ?? 120_000) / 1000)}s`)), deps?.capMs ?? 120_000); })]).finally(() => clearTimeout(timer)));
+      const text = await (!isExternal(m) ? claude(m, prompt) : Promise.race([guarded(deps?.circuits ?? circuits, ext, s, m, prompt), new Promise<never>((_, rej) => { timer = setTimeout(() => { (deps?.circuits ?? circuits).record(m, false); rej(new Error(`no answer in ${Math.round((deps?.capMs ?? 120_000) / 1000)}s`)); }, deps?.capMs ?? 120_000); })]).finally(() => clearTimeout(timer)));
       const down = isExternal(m) ? "" : claudeDown(text.split(/\r?\n/));
       if (down) throw new Error(down);
       if (!text.trim()) throw new Error("empty answer");

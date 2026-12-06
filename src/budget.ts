@@ -37,6 +37,9 @@ export function tally(rows: UsageRow[], missionHistory: HistoryRow[], sinceMs: n
 export const budgetLevel = (used: number, limit: number): BudgetLevel =>
   !(limit > 0) ? "off" : used >= limit ? "stop" : used >= limit * 0.8 ? "warn" : "ok";
 
+/** Per-task cap on fresh Claude tokens (claudeSpend: cached and free-model tokens are not in `spent`). limit <= 0 = off. Same 80% / 100% grades as the daily budget. */
+export const taskBudgetVerdict = (spent: number, limit: number): BudgetLevel => budgetLevel(spent, limit);
+
 const k = (n: number) => Math.round(n / 1e3) >= 1000 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n));
 export const budgetMessage = (used: number, limit: number, label = "today") =>
   limit > 0 ? `Tokens ${label}: ${k(used)} of ${k(limit)} (${Math.round((used / limit) * 100)}%)` : `Tokens ${label}: ${k(used)} (no limit)`;

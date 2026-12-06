@@ -35,7 +35,25 @@ const nat = (n: unknown): n is number => typeof n === "number" && Number.isInteg
 const sorted = (v: unknown): unknown => Array.isArray(v) ? v.map(sorted)
   : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
 
-export function buildRow(partial: unknown, now: Date = new Date()): { ok: true; line: string } | { ok: false; error: string } {
+/** SHA-256 hex of one log line (without its newline). crypto.subtle exists in the webview and in Node. */
+export const lineHash = async (line: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(line))), (b) => b.toString(16).padStart(2, "0")).join("");
+
+/** Check the prev-hash chain. Leading lines without `prev` are a legacy prefix; from the first chained line on, each line's prev must equal the hash of the line before it.
+ *  A chained line at the very start of a file (after rotation) has nothing to check against and is accepted. Detects edits, deletions and reordering; not tamper-proof against someone who rewrites every later line. */
+export async function verifyChain(text: string): Promise<{ ok: boolean; firstBadLine?: number }> {
+  const lines = text.split("\n").filter((l) => l.trim());
+  let chained = false;
+  for (let i = 0; i < lines.length; i++) {
+    let prev: unknown;
+    try { prev = (JSON.parse(lines[i]) as Record<string, unknown>).prev; } catch { return { ok: false, firstBadLine: i + 1 }; }
+    if (prev === undefined) { if (chained) return { ok: false, firstBadLine: i + 1 }; continue; }
+    if (i > 0 && prev !== await lineHash(lines[i - 1])) return { ok: false, firstBadLine: i + 1 };
+    chained = true;
+  }
+  return { ok: true };
+}
+
+export function buildRow(partial: unknown, now: Date = new Date(), prev?: string): { ok: true; line: string } | { ok: false; error: string } {
   try {
     if (!partial || typeof partial !== "object" || Array.isArray(partial)) return { ok: false, error: "row must be an object" };
     const p = partial as Record<string, unknown>;
@@ -64,6 +82,7 @@ export function buildRow(partial: unknown, now: Date = new Date()): { ok: true; 
       if (!Array.isArray(p[k]) || (p[k] as unknown[]).some((w) => typeof w !== "string")) return { ok: false, error: `bad ${k}` };
       row[k] = (p[k] as string[]).map((w) => clean(w, k === "reasons" ? 200 : 120));
     }
+    if (prev) row.prev = prev;
     return { ok: true, line: JSON.stringify(sorted(row)) };
   } catch (e) { return { ok: false, error: String(e) }; }
 }
@@ -76,14 +95,17 @@ export function makeAppender(io: OutcomeIo, now: () => Date = () => new Date(), 
   const used = new Set<string>();
   return function append(repo: string, partial: unknown): Promise<void> {
     try {
-      const r = buildRow(partial, now());
-      if (!r.ok) { console.warn("outcome row rejected:", r.error); return Promise.resolve(); }
-      const dir = `${repo}/.paddock`, path = `${dir}/gideon-outcomes.jsonl`, add = r.line.length + 1;
+      const when = now(), r0 = buildRow(partial, when);
+      if (!r0.ok) { console.warn("outcome row rejected:", r0.error); return Promise.resolve(); }
+      const dir = `${repo}/.paddock`, path = `${dir}/gideon-outcomes.jsonl`, add = r0.line.length + 80; // 80 = `"prev":"<64 hex>",`
       const job = chain.then(async () => {
         await io.write(`${dir}/.gitignore`, "*\n").catch(() => {});
         // Only a missing file starts a new log; any other read error skips the row rather than overwrite the log.
         let text: string | null = await io.read(path).catch((e) => (/os error 2\b/.test(String(e)) ? "" : null));
         if (text === null) throw new Error("could not read the outcomes log; row skipped");
+        const last = text.split("\n").filter((l) => l.trim()).at(-1); // taken before rotation so the chain continues in the new file
+        const r = buildRow(partial, when, last ? await lineHash(last) : undefined);
+        if (!r.ok) return;
         if (text.length + add > maxBytes) {
           const stamp = now().toISOString().replace(/[:.]/g, "-");
           let name = `${dir}/gideon-outcomes-${stamp}.jsonl`;

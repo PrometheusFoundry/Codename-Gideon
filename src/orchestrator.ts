@@ -5,7 +5,7 @@ import { type Node, el } from "./types";
 import { inventory, type Inventory } from "./agents";
 import { reportAfter } from "./mission";
 import { overLimit } from "./sessionclock";
-import { noReportVerdict } from "./stall";
+import { noReportVerdict, isAsking, loopVerdict, stepSignatures, NUDGE_TEXT } from "./stall";
 import { fixGraph, depGate, nextRung } from "./taskstate";
 import { fromTeamRun } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
@@ -21,7 +21,7 @@ export interface Plan { summary: string; workers: PlanWorker[] }
 type WState = "waiting" | "starting" | "working" | "needs-you" | "blocked" | "verifying" | "verified" | "failed" | "merged" | "discarded" | "paused";
 interface RunWorker {
   id: string; nodeId?: string; state: WState; attempts: number; escalations: number; retries?: number; model: string;
-  branch?: string; path?: string; sessionId?: string; summary?: string; note?: string; diffStat?: string; pending?: string; startedAt?: number; trusted?: boolean; trustedAt?: number; sentAt?: number; sends?: number; acked?: boolean; checkedAt?: number;
+  branch?: string; path?: string; sessionId?: string; summary?: string; note?: string; diffStat?: string; pending?: string; startedAt?: number; trusted?: boolean; trustedAt?: number; sentAt?: number; sends?: number; acked?: boolean; checkedAt?: number; loopAt?: number; nudged?: boolean; loopAlerted?: boolean;
 }
 interface Run { id: string; repo: string; base: string; isolated: boolean; workers: Record<string, RunWorker> }
 interface OrchData {
@@ -397,6 +397,22 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
           else { r.acked = true; r.pending = undefined; }
         }
         continue;
+      }
+      // Loop guard: busy but repeating itself. One nudge per episode (only into an idle, unprompted console), one alert.
+      if (r.state === "working" && r.acked && !r.pending && Date.now() - (r.loopAt ?? 0) > 5000) {
+        r.loopAt = Date.now();
+        const screen = host.read(id, 160);
+        const v = loopVerdict(stepSignatures(screen));
+        if (v === "ok" || v === "warn") r.nudged = r.loopAlerted = false;
+        else if (v === "nudge" && !r.nudged && host.ready(id) && !host.busy(id) && !isAsking(screen.slice(-40).join("\n"))) {
+          r.nudged = true;
+          log(`${r.id}: repeating the same steps; sent a progress nudge.`);
+          host.send(id, NUDGE_TEXT);
+        } else if (v === "alert" && !r.loopAlerted) {
+          r.loopAlerted = true;
+          log(`${r.id}: stuck repeating the same steps.`);
+          host.notify(id, worker(r.id).title, "Worker looks stuck repeating the same steps");
+        }
       }
       // A report can land after the turn ended (the Stop hook fires before the final message is drawn).
       if (r.state === "needs-you" && !r.pending && Date.now() - (r.checkedAt ?? 0) > 3000) {

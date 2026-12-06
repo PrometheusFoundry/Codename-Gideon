@@ -155,3 +155,36 @@ test("a rejected row writes nothing", async () => {
   await makeAppender(io)("/r", { ...row(1), bogus: 1 });
   assert.equal(io.files.size, 0);
 });
+
+// --- tamper-evident chain ---
+import { verifyChain, lineHash } from "../src/outcomes.ts";
+const LOG = "/r/.paddock/gideon-outcomes.jsonl";
+const legacy = '{"v":1,"kind":"dispatch","role":"coder","model":"sonnet","note":"old"}';
+
+test("appended rows chain via prev; legacy prefix is accepted; edits, deletions and reordering are caught", async () => {
+  const io = fakeIo({ [LOG]: legacy + "\n" });
+  const append = makeAppender(io);
+  for (let i = 0; i < 4; i++) await append("/r", row(i));
+  const text = io.files.get(LOG)!, lines = text.trim().split("\n");
+  assert.equal(JSON.parse(lines[1]).prev, await lineHash(lines[0]));
+  assert.equal(JSON.parse(lines[0]).prev, undefined);
+  assert.deepEqual(await verifyChain(text), { ok: true });
+  assert.deepEqual(await verifyChain(lines.map((l, i) => (i === 2 ? l.replace("row-1", "row-X") : l)).join("\n")), { ok: false, firstBadLine: 4 });
+  assert.deepEqual(await verifyChain([lines[0], lines[1], lines[3], lines[4]].join("\n")), { ok: false, firstBadLine: 3 });
+  assert.deepEqual(await verifyChain([lines[0], lines[2], lines[1], lines[3], lines[4]].join("\n")), { ok: false, firstBadLine: 2 });
+  assert.deepEqual(await verifyChain([lines[0], lines[1], legacy].join("\n")), { ok: false, firstBadLine: 3 }, "unchained line after the chain started");
+  assert.deepEqual(await verifyChain("not json"), { ok: false, firstBadLine: 1 });
+  assert.deepEqual(await verifyChain(""), { ok: true });
+});
+
+test("rotation keeps the chain going into the new file", async () => {
+  const io = fakeIo();
+  const append = makeAppender(io, () => new Date("2026-01-02T03:04:05.678Z"), 400);
+  for (let i = 0; i < 8; i++) await append("/r", row(i));
+  const files = [...io.files].filter(([p]) => p.endsWith(".jsonl"));
+  assert.ok(files.length >= 2);
+  for (const [, t] of files) assert.equal((await verifyChain(t)).ok, true);
+  const first = JSON.parse(io.files.get(LOG)!.split("\n")[0]).prev as string;
+  const lasts = await Promise.all(files.filter(([p]) => p !== LOG).map(([, t]) => lineHash(t.trim().split("\n").at(-1)!)));
+  assert.ok(lasts.includes(first), "new file's first row links to an archive's last row");
+});

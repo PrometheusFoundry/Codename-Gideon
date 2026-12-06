@@ -18,3 +18,34 @@ test("a worker that really stopped quietly without a report still alerts", () =>
   assert.equal(noReportVerdict({ busy: false, ready: true, tries: 0 }), "alert");
   assert.equal(noReportVerdict({ busy: false, ready: false, tries: MAX_SETTLE_TRIES }), "alert"); // never settles: do not wait forever
 });
+
+import { loopVerdict, stepSignatures, LOOP_WARN, LOOP_NUDGE, LOOP_ALERT, PINGPONG_NUDGE, PINGPONG_ALERT } from "../src/stall.ts";
+const rep = (n: number, ...p: string[]) => Array.from({ length: n }, (_, i) => p[i % p.length]);
+
+test("the same call repeated escalates warn, nudge, alert", () => {
+  assert.equal(loopVerdict(rep(LOOP_WARN - 1, "A")), "ok");
+  assert.equal(loopVerdict(rep(LOOP_WARN, "A")), "warn");
+  assert.equal(loopVerdict(rep(LOOP_NUDGE, "A")), "nudge");
+  assert.equal(loopVerdict(rep(LOOP_ALERT, "A")), "alert");
+  assert.equal(loopVerdict([...rep(LOOP_ALERT, "A"), "B"]), "ok"); // progress resets the run
+});
+
+test("A-B-A-B ping-pong is caught, varied work is not", () => {
+  assert.equal(loopVerdict(rep(PINGPONG_NUDGE - 1, "A", "B")), "ok");
+  assert.equal(loopVerdict(rep(PINGPONG_NUDGE, "A", "B")), "nudge");
+  assert.equal(loopVerdict(rep(PINGPONG_ALERT, "A", "B")), "alert");
+  assert.equal(loopVerdict(["A", "B", "C", "A", "B", "C", "A", "B"]), "ok");
+});
+
+test("stepSignatures reads Claude Code tool lines and ignores other output", () => {
+  const s = stepSignatures(["● Bash(npm test 12)", "  ⎿ ok", "● Read(src/a.ts)", "plain text", "  ● Bash(npm  test 99)"]);
+  assert.equal(s.length, 3);
+  assert.equal(s[0], s[2]); // digits and spacing normalised
+});
+
+test("isAsking sees edit and create prompts too; loop signatures keep file digits apart", async () => {
+  const { stepSignatures } = await import("../src/stall.ts");
+  assert.ok(isAsking("Do you want to make this edit to a.ts?")); assert.ok(isAsking("Do you want to create b.ts?"));
+  assert.notEqual(stepSignatures(["● Read(a1.ts)"])[0], stepSignatures(["● Read(a2.ts)"])[0]);
+  assert.equal(stepSignatures(["● Bash(sleep 1)"])[0], stepSignatures(["● Bash(sleep 2)"])[0]);
+});

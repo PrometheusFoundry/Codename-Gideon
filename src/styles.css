@@ -81,7 +81,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); transition: border-color 0.2s; }
 .node[data-status="working"] { border-color: rgba(43, 188, 179, 0.55); }
-.node[data-status="needs"] { border-color: var(--needs); animation: nudge 1.6s ease-in-out infinite; }
+.node[data-status="needs"] { border-color: var(--needs); animation: nudge 1.6s ease-in-out 3; } /* three nudges, then a steady amber border: noticed, not nagging */
 @keyframes nudge { 50% { box-shadow: 0 0 0 4px rgba(232, 176, 72, 0.18), 0 10px 30px rgba(0, 0, 0, 0.35); } }
 @media (prefers-reduced-motion: reduce) { .node[data-status="needs"] { animation: none; } }
 .node header { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 10px;
@@ -581,11 +581,29 @@ button { transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
 .node header .badge { font: 600 9.5px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 6px; border-radius: 4px; white-space: nowrap; }
 .node[data-status="working"] header .badge { color: var(--work); background: rgba(43, 188, 179, 0.12); }
 .node[data-status="working"] header .badge::after { content: "working"; }
+/* A slow light sweeping across the word, instead of anything pulsing. Gradient technique after shadcn/ui's
+   shimmer utility as used in Orca (both MIT). */
+.node[data-status="working"] header .badge::after {
+  background: linear-gradient(100deg, currentColor 35%, color-mix(in srgb, currentColor 30%, #fff) 50%, currentColor 65%) 0 0 / 250% 100% no-repeat;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: shimmer 2.4s linear infinite;
+}
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .node[data-status="needs"] header .badge { color: var(--needs); background: rgba(232, 176, 72, 0.14); }
 .node[data-status="needs"] header .badge::after { content: "needs you"; }
 .node[data-status="idle"] header .badge { color: var(--ok); background: rgba(109, 184, 109, 0.1); }
 .node[data-status="idle"] header .badge::after { content: "idle"; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+/* Settings > Reduce effects, and the one frame a theme swaps in (no colour smear). */
+:root[data-reduce-effects] *, :root[data-reduce-effects] *::before, :root[data-reduce-effects] *::after { transition: none !important; animation: none !important; }
+:root[data-reduce-effects] .node, :root[data-reduce-effects] .dot { box-shadow: none !important; }
+.themeSwap *, .themeSwap *::before, .themeSwap *::after { transition: none !important; }
+/* Thin, padded scrollbars everywhere: a 6px thumb that stays out of the way. */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 34%, transparent) transparent; }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 28%, transparent); border: 3px solid transparent; border-radius: 6px; background-clip: padding-box; min-height: 28px; }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--muted) 50%, transparent); }
 
 /* ---------- group frames ---------- */
 .edges rect.grp { fill: var(--tint); stroke-width: 1.5; stroke-dasharray: none; stroke-opacity: 0.55; }
@@ -779,9 +797,12 @@ body.withActivity #dock { bottom: 222px; } body.withActivity #zoomCtl, body.with
   grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: "top top" "nav page" "nav banner"; }
 #gideon[hidden] { display: none; }
-body.ongideon #sidebar, body.ongideon .rail, body.ongideon #dock, body.ongideon #zoomCtl, body.ongideon #branch, body.ongideon #teamPanel,
+body.ongideon .rail, body.ongideon #dock, body.ongideon #zoomCtl, body.ongideon #branch, body.ongideon #teamPanel,
 body.ongideon #map, body.ongideon #activity, body.ongideon #inspector { display: none !important; }
 body.ongideon #bar { display: none !important; }
+/* The workspaces sidebar stays on every page: on the command center it sits beside it, full height. */
+body.ongideon #sidebar { top: 0; z-index: 15; }
+body.ongideon.withSidebar #gideon { left: 250px; }
 #gideonBtn { font-weight: 600; letter-spacing: 0.06em; }
 body.ongideon #gideonBtn { border-color: var(--work); color: var(--work); }
 #gideon .gi { flex: none; display: block; }
@@ -1952,3 +1973,15 @@ button.gdExec:hover { background: var(--panel-3); }
 .gdMemGroup .gdMemRow { border-top: 0; }
 .gdMemWarn { color: var(--needs); margin: 6px 4px; }
 .gdMemOk { color: var(--ok); margin: 6px 4px; }
+
+/* Orca-style crew strip on an orchestrator header, and the per-project mute bell */
+.node header .crew { display: flex; gap: 4px; }
+.crewChip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font: 600 10px/1 var(--mono); }
+.crewChip .dot { width: 6px; height: 6px; }
+.crewChip.needs { color: var(--needs); border-color: color-mix(in srgb, var(--needs) 40%, transparent); }
+.crewChip.failed { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+.crewChip:hover { color: var(--ink); }
+.sbMute { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; background: transparent; color: var(--dim); opacity: 0; }
+.sbMute svg { width: 13px; height: 13px; }
+.sbProject:hover .sbMute, .sbMute:focus-visible, .sbMute.on { opacity: 1; }
+.sbMute.on { color: var(--muted); }

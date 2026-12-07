@@ -622,11 +622,11 @@ Fichiers clés : [`src/mission.ts`](src/mission.ts) (roster et contrat), [`src/r
 
 | Chemin | Contenu |
 |---|---|
-| [`src/`](src) | Le front-end TypeScript : environ 75 modules, une seule préoccupation chacun. Tableau et pages (`main.ts`, `command.ts`), orchestration (`mission.ts`, `pipeline.ts`, `approval.ts`, `evidence.ts`), routage et coût (`router.ts`, `budget.ts`, `usage.ts`, `models.ts`), mémoire (`memory*.ts`, `recall.ts`, `learning*.ts`), travail et tâches (`agile.ts`, `taskstate.ts`, `taskrecord.ts`), voix (`voice*.ts`), vues (`hive.ts`, `matrix.ts`, `neural*.ts`), intégrations (`langflow.ts`, `graphify.ts`, `github.ts`, `claudeapp.ts`) |
+| [`src/`](src) | Le front-end TypeScript : environ 75 modules, une seule préoccupation chacun. Tableau et pages (`main.ts`, `command.ts`), orchestration (`mission.ts`, `pipeline.ts`, `approval.ts`, `evidence.ts`), routage et coût (`router.ts`, `budget.ts`, `usage.ts`, `models.ts`), mémoire (`memory*.ts` et `learning.ts` côté interface ; la logique est dans la crate Rust `gideon-core`), travail et tâches (`agile.ts`, `taskstate.ts`, `taskrecord.ts`), voix (`voice*.ts`), vues (`hive.ts`, `matrix.ts`, `neural*.ts`), intégrations (`langflow.ts`, `graphify.ts`, `github.ts`, `claudeapp.ts`) |
 | [`src/assets/`](src/assets) | Images de l'équipage et autres ressources embarquées |
 | [`src-tauri/`](src-tauri) | Cœur Rust et configuration Tauri 2 : `src/lib.rs`, `src/extras.rs`, `src/freeproxy.rs`, `src/scope.rs`, `tauri.conf.json`, `capabilities/`, `icons/` |
 | [`tests/`](tests) | Tests unitaires Node (`*.test.ts`) et fixtures, y compris une fixture de coffre pour le rappel |
-| [`scripts/`](scripts) | `check.mjs` (contrôles du dépôt et du coffre), `backup.mjs` (bundle de tout l'historique), `perf.mjs` et `perflib.mjs` (rapport de latence LLM), `migrate-patterns.mjs` |
+| [`scripts/`](scripts) | `check.mjs` (contrôles du dépôt et du coffre), `backup.mjs` (bundle de tout l'historique), `perf.mjs` et `perflib.mjs` (rapport de latence LLM) |
 | [`docs/`](docs) | Notes de conception, décisions, notes de version, recherche, évaluations d'intégrations et notes tierces |
 | [`.github/workflows/`](.github/workflows) | `rust.yml` (CI Windows) ; `datadog-synthetics.yml` |
 | `index.html`, `vite.config.ts`, `tsconfig.json`, `package.json` | Point d'entrée du front-end, configuration de build et de types, scripts |

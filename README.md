@@ -622,11 +622,11 @@ Key files: [`src/mission.ts`](src/mission.ts) (roster and contract), [`src/route
 
 | Path | What's there |
 |---|---|
-| [`src/`](src) | The TypeScript front end: about 75 modules, one concern each. Board and pages (`main.ts`, `command.ts`), orchestration (`mission.ts`, `pipeline.ts`, `approval.ts`, `evidence.ts`), routing and cost (`router.ts`, `budget.ts`, `usage.ts`, `models.ts`), memory (`memory*.ts`, `recall.ts`, `learning*.ts`), work and tasks (`agile.ts`, `taskstate.ts`, `taskrecord.ts`), voice (`voice*.ts`), views (`hive.ts`, `matrix.ts`, `neural*.ts`), integrations (`langflow.ts`, `graphify.ts`, `github.ts`, `claudeapp.ts`) |
+| [`src/`](src) | The TypeScript front end: about 75 modules, one concern each. Board and pages (`main.ts`, `command.ts`), orchestration (`mission.ts`, `pipeline.ts`, `approval.ts`, `evidence.ts`), routing and cost (`router.ts`, `budget.ts`, `usage.ts`, `models.ts`), memory (`memory*.ts` and `learning.ts` front end; the logic is in the `gideon-core` Rust crate), work and tasks (`agile.ts`, `taskstate.ts`, `taskrecord.ts`), voice (`voice*.ts`), views (`hive.ts`, `matrix.ts`, `neural*.ts`), integrations (`langflow.ts`, `graphify.ts`, `github.ts`, `claudeapp.ts`) |
 | [`src/assets/`](src/assets) | Crew images and other bundled assets |
 | [`src-tauri/`](src-tauri) | Rust core and Tauri 2 config: `src/lib.rs`, `src/extras.rs`, `src/freeproxy.rs`, `src/scope.rs`, `tauri.conf.json`, `capabilities/`, `icons/` |
 | [`tests/`](tests) | Node unit tests (`*.test.ts`) and fixtures, including a recall vault fixture |
-| [`scripts/`](scripts) | `check.mjs` (repo and vault checks), `backup.mjs` (full-history bundle), `perf.mjs` and `perflib.mjs` (LLM latency report), `migrate-patterns.mjs` |
+| [`scripts/`](scripts) | `check.mjs` (repo and vault checks), `backup.mjs` (full-history bundle), `perf.mjs` and `perflib.mjs` (LLM latency report) |
 | [`docs/`](docs) | Design notes, decisions, release notes, research, integration assessments and third-party notices |
 | [`.github/workflows/`](.github/workflows) | `rust.yml` (Windows CI); `datadog-synthetics.yml` |
 | `index.html`, `vite.config.ts`, `tsconfig.json`, `package.json` | Front-end entry, build and type configuration, scripts |

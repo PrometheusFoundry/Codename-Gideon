@@ -1,0 +1,43 @@
+//! The `task_files` and `outcome_append` Tauri commands: task records (taskrecord.rs) and the outcomes log (outcomes.rs) in gideon-core.
+//! Every file access goes through the same scope-checked functions as `read_text` and `write_file`. Both commands are best effort, like the
+//! TS they replace: a failure is logged and the command still returns Ok, so the work that called them never stops.
+use gideon_core::outcomes::{self, FileIo};
+use gideon_core::taskrecord;
+use serde_json::Value;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::AppHandle;
+
+/// One outcome append at a time (read, rotate, write must not interleave), and the archive names handed out so far; replaces the TS promise chain.
+static OUTCOMES: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+struct ScopedIo(Vec<PathBuf>);
+impl FileIo for ScopedIo {
+    fn read(&mut self, path: &str) -> Result<String, String> { crate::extras::read_text_in(&self.0, path) }
+    fn write(&mut self, path: &str, text: &str) -> Result<(), String> { crate::extras::write_file_in(&self.0, path, text.as_bytes().to_vec()) }
+}
+
+/// Runs `f` off the UI thread; a panic or a failed task is logged, never returned.
+async fn best_effort(what: &'static str, f: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), String> {
+    let r = tauri::async_runtime::spawn_blocking(move || std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err("panic".into()))).await;
+    let err = match r { Ok(Ok(())) => None, Ok(Err(e)) => Some(e), Err(e) => Some(e.to_string()) };
+    if let Some(e) = err { eprintln!("{what} failed: {e}"); }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn task_files(app: AppHandle, cwd: String, vault: String, record: Value, gideon: bool) -> Result<(), String> {
+    let roots = crate::extras::allowed_roots(&app);
+    best_effort("task record", move || taskrecord::write_task_files(&mut ScopedIo(roots), &cwd, &vault, &record, gideon)).await
+}
+
+#[tauri::command]
+pub async fn outcome_append(app: AppHandle, repo: String, row: Value) -> Result<(), String> {
+    let roots = crate::extras::allowed_roots(&app);
+    best_effort("outcome log", move || {
+        let mut used = OUTCOMES.lock().unwrap_or_else(|e| e.into_inner());
+        outcomes::append_row(&mut ScopedIo(roots), &mut used, &repo, &row, &crate::memory_cmd::now_iso, outcomes::MAX_LOG_BYTES)
+    })
+    .await
+}

@@ -1,0 +1,4259 @@
+{
+ "now": "2026-12-06T10:00:00.000Z",
+ "clock": [
+  "2026-12-06T10:00:00.000Z",
+  "2026-12-06T10:00:01.507Z",
+  "2026-12-06T10:00:03.014Z",
+  "2026-12-06T10:00:04.500Z",
+  "2026-12-06T10:00:06.007Z",
+  "2026-12-06T10:00:07.514Z",
+  "2026-12-06T10:00:09.000Z",
+  "2026-12-06T10:00:10.507Z",
+  "2026-12-06T10:00:12.014Z",
+  "2026-12-06T10:00:13.500Z",
+  "2026-12-06T10:00:15.007Z",
+  "2026-12-06T10:00:16.514Z",
+  "2026-12-06T10:00:18.000Z",
+  "2026-12-06T10:00:19.507Z",
+  "2026-12-06T10:00:21.014Z",
+  "2026-12-06T10:00:22.500Z",
+  "2026-12-06T10:00:24.007Z",
+  "2026-12-06T10:00:25.514Z",
+  "2026-12-06T10:00:27.000Z",
+  "2026-12-06T10:00:28.507Z",
+  "2026-12-06T10:00:30.014Z",
+  "2026-12-06T10:00:31.500Z",
+  "2026-12-06T10:00:33.007Z",
+  "2026-12-06T10:00:34.514Z",
+  "2026-12-06T10:00:36.000Z",
+  "2026-12-06T10:00:37.507Z",
+  "2026-12-06T10:00:39.014Z",
+  "2026-12-06T10:00:40.500Z",
+  "2026-12-06T10:00:42.007Z",
+  "2026-12-06T10:00:43.514Z",
+  "2026-12-06T10:00:45.000Z",
+  "2026-12-06T10:00:46.507Z",
+  "2026-12-06T10:00:48.014Z",
+  "2026-12-06T10:00:49.500Z",
+  "2026-12-06T10:00:51.007Z",
+  "2026-12-06T10:00:52.514Z",
+  "2026-12-06T10:00:54.000Z",
+  "2026-12-06T10:00:55.507Z",
+  "2026-12-06T10:00:57.014Z",
+  "2026-12-06T10:00:58.500Z",
+  "2026-12-06T10:01:00.007Z",
+  "2026-12-06T10:01:01.514Z",
+  "2026-12-06T10:01:03.000Z",
+  "2026-12-06T10:01:04.507Z",
+  "2026-12-06T10:01:06.014Z",
+  "2026-12-06T10:01:07.500Z",
+  "2026-12-06T10:01:09.007Z",
+  "2026-12-06T10:01:10.514Z",
+  "2026-12-06T10:01:12.000Z",
+  "2026-12-06T10:01:13.507Z",
+  "2026-12-06T10:01:15.014Z",
+  "2026-12-06T10:01:16.500Z",
+  "2026-12-06T10:01:18.007Z",
+  "2026-12-06T10:01:19.514Z",
+  "2026-12-06T10:01:21.000Z",
+  "2026-12-06T10:01:22.507Z",
+  "2026-12-06T10:01:24.014Z",
+  "2026-12-06T10:01:25.500Z",
+  "2026-12-06T10:01:27.007Z",
+  "2026-12-06T10:01:28.514Z",
+  "2026-12-06T10:01:30.000Z",
+  "2026-12-06T10:01:31.507Z",
+  "2026-12-06T10:01:33.014Z",
+  "2026-12-06T10:01:34.500Z",
+  "2026-12-06T10:01:36.007Z",
+  "2026-12-06T10:01:37.514Z",
+  "2026-12-06T10:01:39.000Z",
+  "2026-12-06T10:01:40.507Z",
+  "2026-12-06T10:01:42.014Z",
+  "2026-12-06T10:01:43.500Z",
+  "2026-12-06T10:01:45.007Z",
+  "2026-12-06T10:01:46.514Z",
+  "2026-12-06T10:01:48.000Z",
+  "2026-12-06T10:01:49.507Z",
+  "2026-12-06T10:01:51.014Z",
+  "2026-12-06T10:01:52.500Z",
+  "2026-12-06T10:01:54.007Z",
+  "2026-12-06T10:01:55.514Z",
+  "2026-12-06T10:01:57.000Z",
+  "2026-12-06T10:01:58.507Z",
+  "2026-12-06T10:02:00.014Z",
+  "2026-12-06T10:02:01.500Z",
+  "2026-12-06T10:02:03.007Z",
+  "2026-12-06T10:02:04.514Z",
+  "2026-12-06T10:02:06.000Z",
+  "2026-12-06T10:02:07.507Z",
+  "2026-12-06T10:02:09.014Z",
+  "2026-12-06T10:02:10.500Z",
+  "2026-12-06T10:02:12.007Z",
+  "2026-12-06T10:02:13.514Z",
+  "2026-12-06T10:02:15.000Z",
+  "2026-12-06T10:02:16.507Z",
+  "2026-12-06T10:02:18.014Z",
+  "2026-12-06T10:02:19.500Z",
+  "2026-12-06T10:02:21.007Z",
+  "2026-12-06T10:02:22.514Z",
+  "2026-12-06T10:02:24.000Z",
+  "2026-12-06T10:02:25.507Z",
+  "2026-12-06T10:02:27.014Z",
+  "2026-12-06T10:02:28.500Z",
+  "2026-12-06T10:02:30.007Z",
+  "2026-12-06T10:02:31.514Z",
+  "2026-12-06T10:02:33.000Z",
+  "2026-12-06T10:02:34.507Z",
+  "2026-12-06T10:02:36.014Z",
+  "2026-12-06T10:02:37.500Z",
+  "2026-12-06T10:02:39.007Z",
+  "2026-12-06T10:02:40.514Z",
+  "2026-12-06T10:02:42.000Z",
+  "2026-12-06T10:02:43.507Z",
+  "2026-12-06T10:02:45.014Z",
+  "2026-12-06T10:02:46.500Z",
+  "2026-12-06T10:02:48.007Z",
+  "2026-12-06T10:02:49.514Z",
+  "2026-12-06T10:02:51.000Z",
+  "2026-12-06T10:02:52.507Z",
+  "2026-12-06T10:02:54.014Z",
+  "2026-12-06T10:02:55.500Z",
+  "2026-12-06T10:02:57.007Z",
+  "2026-12-06T10:02:58.514Z",
+  "2026-12-06T10:03:00.000Z",
+  "2026-12-06T10:03:01.507Z",
+  "2026-12-06T10:03:03.014Z",
+  "2026-12-06T10:03:04.500Z",
+  "2026-12-06T10:03:06.007Z",
+  "2026-12-06T10:03:07.514Z",
+  "2026-12-06T10:03:09.000Z",
+  "2026-12-06T10:03:10.507Z",
+  "2026-12-06T10:03:12.014Z",
+  "2026-12-06T10:03:13.500Z",
+  "2026-12-06T10:03:15.007Z",
+  "2026-12-06T10:03:16.514Z",
+  "2026-12-06T10:03:18.000Z",
+  "2026-12-06T10:03:19.507Z",
+  "2026-12-06T10:03:21.014Z",
+  "2026-12-06T10:03:22.500Z",
+  "2026-12-06T10:03:24.007Z",
+  "2026-12-06T10:03:25.514Z",
+  "2026-12-06T10:03:27.000Z",
+  "2026-12-06T10:03:28.507Z",
+  "2026-12-06T10:03:30.014Z",
+  "2026-12-06T10:03:31.500Z",
+  "2026-12-06T10:03:33.007Z",
+  "2026-12-06T10:03:34.514Z",
+  "2026-12-06T10:03:36.000Z",
+  "2026-12-06T10:03:37.507Z",
+  "2026-12-06T10:03:39.014Z",
+  "2026-12-06T10:03:40.500Z",
+  "2026-12-06T10:03:42.007Z",
+  "2026-12-06T10:03:43.514Z",
+  "2026-12-06T10:03:45.000Z",
+  "2026-12-06T10:03:46.507Z",
+  "2026-12-06T10:03:48.014Z",
+  "2026-12-06T10:03:49.500Z",
+  "2026-12-06T10:03:51.007Z",
+  "2026-12-06T10:03:52.514Z",
+  "2026-12-06T10:03:54.000Z",
+  "2026-12-06T10:03:55.507Z",
+  "2026-12-06T10:03:57.014Z",
+  "2026-12-06T10:03:58.500Z",
+  "2026-12-06T10:04:00.007Z",
+  "2026-12-06T10:04:01.514Z",
+  "2026-12-06T10:04:03.000Z",
+  "2026-12-06T10:04:04.507Z",
+  "2026-12-06T10:04:06.014Z",
+  "2026-12-06T10:04:07.500Z",
+  "2026-12-06T10:04:09.007Z",
+  "2026-12-06T10:04:10.514Z",
+  "2026-12-06T10:04:12.000Z",
+  "2026-12-06T10:04:13.507Z",
+  "2026-12-06T10:04:15.014Z",
+  "2026-12-06T10:04:16.500Z",
+  "2026-12-06T10:04:18.007Z",
+  "2026-12-06T10:04:19.514Z",
+  "2026-12-06T10:04:21.000Z",
+  "2026-12-06T10:04:22.507Z",
+  "2026-12-06T10:04:24.014Z",
+  "2026-12-06T10:04:25.500Z",
+  "2026-12-06T10:04:27.007Z",
+  "2026-12-06T10:04:28.514Z",
+  "2026-12-06T10:04:30.000Z",
+  "2026-12-06T10:04:31.507Z",
+  "2026-12-06T10:04:33.014Z",
+  "2026-12-06T10:04:34.500Z",
+  "2026-12-06T10:04:36.007Z",
+  "2026-12-06T10:04:37.514Z",
+  "2026-12-06T10:04:39.000Z",
+  "2026-12-06T10:04:40.507Z",
+  "2026-12-06T10:04:42.014Z",
+  "2026-12-06T10:04:43.500Z",
+  "2026-12-06T10:04:45.007Z",
+  "2026-12-06T10:04:46.514Z",
+  "2026-12-06T10:04:48.000Z",
+  "2026-12-06T10:04:49.507Z",
+  "2026-12-06T10:04:51.014Z",
+  "2026-12-06T10:04:52.500Z",
+  "2026-12-06T10:04:54.007Z",
+  "2026-12-06T10:04:55.514Z",
+  "2026-12-06T10:04:57.000Z",
+  "2026-12-06T10:04:58.507Z"
+ ],
+ "rows": [
+  {
+   "name": "minimal",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "minimal",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "minimal",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet"
+   },
+   "prev": "",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "minimal",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet"
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"deadbeef\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "every field",
+   "input": {
+    "kind": "review",
+    "mission": "m-1",
+    "persona": "SENTINEL",
+    "role": "tester",
+    "model": "nv:x",
+    "verdict": "changes",
+    "findings": {
+     "blocking": 1,
+     "important": 2,
+     "minor": 3
+    },
+    "review_rounds": 2,
+    "gate_exit": 0,
+    "who": "gideon",
+    "reasons": [
+     "a",
+     "b"
+    ],
+    "tokens": 1234.5,
+    "warnings": [
+     "model-not-passed",
+     "expensive-model"
+    ],
+    "note": "n"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":1,\"important\":2,\"minor\":3},\"gate_exit\":0,\"kind\":\"review\",\"mission\":\"m-1\",\"model\":\"nv:x\",\"note\":\"n\",\"persona\":\"SENTINEL\",\"reasons\":[\"a\",\"b\"],\"review_rounds\":2,\"role\":\"tester\",\"tokens\":1234.5,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"changes\",\"warnings\":[\"model-not-passed\",\"expensive-model\"],\"who\":\"gideon\"}"
+   }
+  },
+  {
+   "name": "every field",
+   "input": {
+    "kind": "review",
+    "mission": "m-1",
+    "persona": "SENTINEL",
+    "role": "tester",
+    "model": "nv:x",
+    "verdict": "changes",
+    "findings": {
+     "blocking": 1,
+     "important": 2,
+     "minor": 3
+    },
+    "review_rounds": 2,
+    "gate_exit": 0,
+    "who": "gideon",
+    "reasons": [
+     "a",
+     "b"
+    ],
+    "tokens": 1234.5,
+    "warnings": [
+     "model-not-passed",
+     "expensive-model"
+    ],
+    "note": "n"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":1,\"important\":2,\"minor\":3},\"gate_exit\":0,\"kind\":\"review\",\"mission\":\"m-1\",\"model\":\"nv:x\",\"note\":\"n\",\"persona\":\"SENTINEL\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"reasons\":[\"a\",\"b\"],\"review_rounds\":2,\"role\":\"tester\",\"tokens\":1234.5,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"changes\",\"warnings\":[\"model-not-passed\",\"expensive-model\"],\"who\":\"gideon\"}"
+   }
+  },
+  {
+   "name": "approval approve",
+   "input": {
+    "kind": "approval",
+    "role": "approver",
+    "model": "m",
+    "verdict": "approve",
+    "who": "user",
+    "reasons": [
+     "fine"
+    ]
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approval\",\"model\":\"m\",\"reasons\":[\"fine\"],\"role\":\"approver\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"approve\",\"who\":\"user\"}"
+   }
+  },
+  {
+   "name": "approval approve",
+   "input": {
+    "kind": "approval",
+    "role": "approver",
+    "model": "m",
+    "verdict": "approve",
+    "who": "user",
+    "reasons": [
+     "fine"
+    ]
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approval\",\"model\":\"m\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"reasons\":[\"fine\"],\"role\":\"approver\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"approve\",\"who\":\"user\"}"
+   }
+  },
+  {
+   "name": "approval human",
+   "input": {
+    "kind": "approval",
+    "role": "approver",
+    "model": "m",
+    "verdict": "human"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approval\",\"model\":\"m\",\"role\":\"approver\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"human\"}"
+   }
+  },
+  {
+   "name": "approval human",
+   "input": {
+    "kind": "approval",
+    "role": "approver",
+    "model": "m",
+    "verdict": "human"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approval\",\"model\":\"m\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"approver\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"human\"}"
+   }
+  },
+  {
+   "name": "approval merged",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m",
+    "verdict": "merged"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approval\",\"model\":\"m\",\"role\":\"a\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"merged\"}"
+   }
+  },
+  {
+   "name": "approval merged",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m",
+    "verdict": "merged"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approval\",\"model\":\"m\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"a\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"merged\"}"
+   }
+  },
+  {
+   "name": "approval discarded",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m",
+    "verdict": "discarded"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approval\",\"model\":\"m\",\"role\":\"a\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"discarded\"}"
+   }
+  },
+  {
+   "name": "approval discarded",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m",
+    "verdict": "discarded"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approval\",\"model\":\"m\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"a\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"discarded\"}"
+   }
+  },
+  {
+   "name": "approval discarded",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m",
+    "verdict": "discarded"
+   },
+   "prev": "",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approval\",\"model\":\"m\",\"role\":\"a\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"discarded\"}"
+   }
+  },
+  {
+   "name": "approval discarded",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m",
+    "verdict": "discarded"
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approval\",\"model\":\"m\",\"prev\":\"deadbeef\",\"role\":\"a\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"discarded\"}"
+   }
+  },
+  {
+   "name": "approval bad verdict",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m",
+    "verdict": "maybe"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad approval verdict"
+   }
+  },
+  {
+   "name": "approval bad verdict",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m",
+    "verdict": "maybe"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad approval verdict"
+   }
+  },
+  {
+   "name": "approval no verdict",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad approval verdict"
+   }
+  },
+  {
+   "name": "approval no verdict",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad approval verdict"
+   }
+  },
+  {
+   "name": "approval verdict number",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m",
+    "verdict": 1
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "verdict must be a string"
+   }
+  },
+  {
+   "name": "approval verdict number",
+   "input": {
+    "kind": "approval",
+    "role": "a",
+    "model": "m",
+    "verdict": 1
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "verdict must be a string"
+   }
+  },
+  {
+   "name": "each kind",
+   "input": {
+    "kind": "mission",
+    "role": "o",
+    "model": "m"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"mission\",\"model\":\"m\",\"role\":\"o\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "each kind",
+   "input": {
+    "kind": "mission",
+    "role": "o",
+    "model": "m"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"mission\",\"model\":\"m\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"o\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "approver kind",
+   "input": {
+    "kind": "approver",
+    "role": "approver",
+    "model": "m",
+    "verdict": "approve"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approver\",\"model\":\"m\",\"role\":\"approver\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"approve\"}"
+   }
+  },
+  {
+   "name": "approver kind",
+   "input": {
+    "kind": "approver",
+    "role": "approver",
+    "model": "m",
+    "verdict": "approve"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approver\",\"model\":\"m\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"approver\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"approve\"}"
+   }
+  },
+  {
+   "name": "approver kind",
+   "input": {
+    "kind": "approver",
+    "role": "approver",
+    "model": "m",
+    "verdict": "approve"
+   },
+   "prev": "",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approver\",\"model\":\"m\",\"role\":\"approver\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"approve\"}"
+   }
+  },
+  {
+   "name": "approver kind",
+   "input": {
+    "kind": "approver",
+    "role": "approver",
+    "model": "m",
+    "verdict": "approve"
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"approver\",\"model\":\"m\",\"prev\":\"deadbeef\",\"role\":\"approver\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"approve\"}"
+   }
+  },
+  {
+   "name": "bad kind",
+   "input": {
+    "kind": "nope",
+    "role": "a",
+    "model": "b"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad kind"
+   }
+  },
+  {
+   "name": "bad kind",
+   "input": {
+    "kind": "nope",
+    "role": "a",
+    "model": "b"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad kind"
+   }
+  },
+  {
+   "name": "kind number",
+   "input": {
+    "kind": 1,
+    "role": "a",
+    "model": "b"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad kind"
+   }
+  },
+  {
+   "name": "kind number",
+   "input": {
+    "kind": 1,
+    "role": "a",
+    "model": "b"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad kind"
+   }
+  },
+  {
+   "name": "no kind",
+   "input": {
+    "role": "a",
+    "model": "b"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad kind"
+   }
+  },
+  {
+   "name": "no kind",
+   "input": {
+    "role": "a",
+    "model": "b"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad kind"
+   }
+  },
+  {
+   "name": "empty role",
+   "input": {
+    "kind": "dispatch",
+    "role": "",
+    "model": "b"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "role required"
+   }
+  },
+  {
+   "name": "empty role",
+   "input": {
+    "kind": "dispatch",
+    "role": "",
+    "model": "b"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "role required"
+   }
+  },
+  {
+   "name": "role number",
+   "input": {
+    "kind": "dispatch",
+    "role": 5,
+    "model": "b"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "role required"
+   }
+  },
+  {
+   "name": "role number",
+   "input": {
+    "kind": "dispatch",
+    "role": 5,
+    "model": "b"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "role required"
+   }
+  },
+  {
+   "name": "role number",
+   "input": {
+    "kind": "dispatch",
+    "role": 5,
+    "model": "b"
+   },
+   "prev": "",
+   "out": {
+    "ok": false,
+    "error": "role required"
+   }
+  },
+  {
+   "name": "role number",
+   "input": {
+    "kind": "dispatch",
+    "role": 5,
+    "model": "b"
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": false,
+    "error": "role required"
+   }
+  },
+  {
+   "name": "no role",
+   "input": {
+    "kind": "dispatch",
+    "model": "b"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "role required"
+   }
+  },
+  {
+   "name": "no role",
+   "input": {
+    "kind": "dispatch",
+    "model": "b"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "role required"
+   }
+  },
+  {
+   "name": "empty model",
+   "input": {
+    "kind": "dispatch",
+    "role": "a",
+    "model": ""
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "model required"
+   }
+  },
+  {
+   "name": "empty model",
+   "input": {
+    "kind": "dispatch",
+    "role": "a",
+    "model": ""
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "model required"
+   }
+  },
+  {
+   "name": "no model",
+   "input": {
+    "kind": "dispatch",
+    "role": "a"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "model required"
+   }
+  },
+  {
+   "name": "no model",
+   "input": {
+    "kind": "dispatch",
+    "role": "a"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "model required"
+   }
+  },
+  {
+   "name": "unknown key",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "prompt": "hi"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "unknown key: prompt"
+   }
+  },
+  {
+   "name": "unknown key",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "prompt": "hi"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "unknown key: prompt"
+   }
+  },
+  {
+   "name": "unknown key first",
+   "input": {
+    "zzz": 1,
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "unknown key: zzz"
+   }
+  },
+  {
+   "name": "unknown key first",
+   "input": {
+    "zzz": 1,
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "unknown key: zzz"
+   }
+  },
+  {
+   "name": "unknown key first",
+   "input": {
+    "zzz": 1,
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet"
+   },
+   "prev": "",
+   "out": {
+    "ok": false,
+    "error": "unknown key: zzz"
+   }
+  },
+  {
+   "name": "unknown key first",
+   "input": {
+    "zzz": 1,
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet"
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": false,
+    "error": "unknown key: zzz"
+   }
+  },
+  {
+   "name": "prev key not allowed",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "prev": "x"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "unknown key: prev"
+   }
+  },
+  {
+   "name": "prev key not allowed",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "prev": "x"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "unknown key: prev"
+   }
+  },
+  {
+   "name": "v key not allowed",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "v": 1
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "unknown key: v"
+   }
+  },
+  {
+   "name": "v key not allowed",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "v": 1
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "unknown key: v"
+   }
+  },
+  {
+   "name": "not an object: null",
+   "input": null,
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "row must be an object"
+   }
+  },
+  {
+   "name": "not an object: null",
+   "input": null,
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "row must be an object"
+   }
+  },
+  {
+   "name": "not an object: array",
+   "input": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet"
+    }
+   ],
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "row must be an object"
+   }
+  },
+  {
+   "name": "not an object: array",
+   "input": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet"
+    }
+   ],
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "row must be an object"
+   }
+  },
+  {
+   "name": "not an object: string",
+   "input": "row",
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "row must be an object"
+   }
+  },
+  {
+   "name": "not an object: string",
+   "input": "row",
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "row must be an object"
+   }
+  },
+  {
+   "name": "not an object: string",
+   "input": "row",
+   "prev": "",
+   "out": {
+    "ok": false,
+    "error": "row must be an object"
+   }
+  },
+  {
+   "name": "not an object: string",
+   "input": "row",
+   "prev": "deadbeef",
+   "out": {
+    "ok": false,
+    "error": "row must be an object"
+   }
+  },
+  {
+   "name": "not an object: number",
+   "input": 3,
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "row must be an object"
+   }
+  },
+  {
+   "name": "not an object: number",
+   "input": 3,
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "row must be an object"
+   }
+  },
+  {
+   "name": "emoji and Urdu are stripped",
+   "input": {
+    "kind": "dispatch",
+    "role": "کوڈر 😀 coder",
+    "model": "m😀x",
+    "note": "اردو 😀 text ✓ ok",
+    "mission": "é-ü",
+    "persona": "ÅB"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"mission\":\"-\",\"model\":\"mx\",\"note\":\"  text  ok\",\"persona\":\"B\",\"role\":\"  coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "emoji and Urdu are stripped",
+   "input": {
+    "kind": "dispatch",
+    "role": "کوڈر 😀 coder",
+    "model": "m😀x",
+    "note": "اردو 😀 text ✓ ok",
+    "mission": "é-ü",
+    "persona": "ÅB"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"mission\":\"-\",\"model\":\"mx\",\"note\":\"  text  ok\",\"persona\":\"B\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"  coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "control chars and CRLF",
+   "input": {
+    "kind": "dispatch",
+    "role": "co\nder",
+    "model": "sonnet",
+    "note": "a\r\nb\tc\u0000de\u001bf g hi"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"abcdefghi\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "control chars and CRLF",
+   "input": {
+    "kind": "dispatch",
+    "role": "co\nder",
+    "model": "sonnet",
+    "note": "a\r\nb\tc\u0000de\u001bf g hi"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"abcdefghi\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "secrets are redacted",
+   "input": {
+    "kind": "dispatch",
+    "role": "nvapi-abcdefgh12345678",
+    "model": "sk-aaaaaaaaaaaaaaaaaaaa",
+    "note": "nvapi-abcdefgh12345678 sk-ant-abcdefgh1234 ghp_a1b2c3d4e5f6a7b8c9d0e1f2 sk-aaaaaaaaaaaaaaaaaaaa Bearer abcdefghij1234567890 AKIAABCDEFGHIJKLMNOP NVIDIA_API_KEY=fakevalue123 tail",
+    "mission": "sk-ant-abcdefgh1234",
+    "persona": "ghp_a1b2c3d4e5f6a7b8c9d0e1f2",
+    "verdict": "AKIAABCDEFGHIJKLMNOP",
+    "warnings": [
+     "nvapi-abcdefgh12345678",
+     "Bearer abcdefghij1234567890"
+    ],
+    "reasons": [
+     "NVIDIA_API_KEY=fakevalue123",
+     "sk-aaaaaaaaaaaaaaaaaaaa"
+    ]
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"mission\":\"[redacted]\",\"model\":\"[redacted]\",\"note\":\"[redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] tail\",\"persona\":\"[redacted]\",\"reasons\":[\"[redacted]\",\"[redacted]\"],\"role\":\"[redacted]\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"[redacted]\",\"warnings\":[\"[redacted]\",\"[redacted]\"]}"
+   }
+  },
+  {
+   "name": "secrets are redacted",
+   "input": {
+    "kind": "dispatch",
+    "role": "nvapi-abcdefgh12345678",
+    "model": "sk-aaaaaaaaaaaaaaaaaaaa",
+    "note": "nvapi-abcdefgh12345678 sk-ant-abcdefgh1234 ghp_a1b2c3d4e5f6a7b8c9d0e1f2 sk-aaaaaaaaaaaaaaaaaaaa Bearer abcdefghij1234567890 AKIAABCDEFGHIJKLMNOP NVIDIA_API_KEY=fakevalue123 tail",
+    "mission": "sk-ant-abcdefgh1234",
+    "persona": "ghp_a1b2c3d4e5f6a7b8c9d0e1f2",
+    "verdict": "AKIAABCDEFGHIJKLMNOP",
+    "warnings": [
+     "nvapi-abcdefgh12345678",
+     "Bearer abcdefghij1234567890"
+    ],
+    "reasons": [
+     "NVIDIA_API_KEY=fakevalue123",
+     "sk-aaaaaaaaaaaaaaaaaaaa"
+    ]
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"mission\":\"[redacted]\",\"model\":\"[redacted]\",\"note\":\"[redacted] [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] tail\",\"persona\":\"[redacted]\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"reasons\":[\"[redacted]\",\"[redacted]\"],\"role\":\"[redacted]\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"[redacted]\",\"warnings\":[\"[redacted]\",\"[redacted]\"]}"
+   }
+  },
+  {
+   "name": "secret split by stripped chars",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": "nv\u0000api-abcdefgh12345678 and sk-aaaa😀aaaaaaaaaaaaaaaaaaaa"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"[redacted] and [redacted]\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "secret split by stripped chars",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": "nv\u0000api-abcdefgh12345678 and sk-aaaa😀aaaaaaaaaaaaaaaaaaaa"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"[redacted] and [redacted]\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "secret split by stripped chars",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": "nv\u0000api-abcdefgh12345678 and sk-aaaa😀aaaaaaaaaaaaaaaaaaaa"
+   },
+   "prev": "",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"[redacted] and [redacted]\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "secret split by stripped chars",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": "nv\u0000api-abcdefgh12345678 and sk-aaaa😀aaaaaaaaaaaaaaaaaaaa"
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"[redacted] and [redacted]\",\"prev\":\"deadbeef\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "bearer then text",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": "Authorization: Bearer abcdefghijklmnop done"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"Authorization: [redacted] done\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "bearer then text",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": "Authorization: Bearer abcdefghijklmnop done"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"Authorization: [redacted] done\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "long strings truncate",
+   "input": {
+    "kind": "dispatch",
+    "role": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "model": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+    "mission": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "persona": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+    "verdict": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+    "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "warnings": [
+     "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+    ],
+    "reasons": [
+     "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    ]
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"mission\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"model\":\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\",\"note\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"persona\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"reasons\":[\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"],\"role\":\"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"warnings\":[\"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\"]}"
+   }
+  },
+  {
+   "name": "long strings truncate",
+   "input": {
+    "kind": "dispatch",
+    "role": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "model": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+    "mission": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "persona": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+    "verdict": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+    "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "warnings": [
+     "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+    ],
+    "reasons": [
+     "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    ]
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"mission\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"model\":\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\",\"note\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"persona\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"reasons\":[\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"],\"role\":\"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\",\"warnings\":[\"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\"]}"
+   }
+  },
+  {
+   "name": "truncation inside a redaction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaanvapi-abcdefgh12345678"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa[reda\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "truncation inside a redaction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaanvapi-abcdefgh12345678"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa[reda\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "note string checks",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": 5
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "note must be a string"
+   }
+  },
+  {
+   "name": "note string checks",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": 5
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "note must be a string"
+   }
+  },
+  {
+   "name": "note null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": null
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "note must be a string"
+   }
+  },
+  {
+   "name": "note null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": null
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "note must be a string"
+   }
+  },
+  {
+   "name": "note null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": null
+   },
+   "prev": "",
+   "out": {
+    "ok": false,
+    "error": "note must be a string"
+   }
+  },
+  {
+   "name": "note null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "note": null
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": false,
+    "error": "note must be a string"
+   }
+  },
+  {
+   "name": "mission array",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "mission": [
+     "a"
+    ]
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "mission must be a string"
+   }
+  },
+  {
+   "name": "mission array",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "mission": [
+     "a"
+    ]
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "mission must be a string"
+   }
+  },
+  {
+   "name": "persona object",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "persona": {}
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "persona must be a string"
+   }
+  },
+  {
+   "name": "persona object",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "persona": {}
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "persona must be a string"
+   }
+  },
+  {
+   "name": "verdict bool",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "verdict": true
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "verdict must be a string"
+   }
+  },
+  {
+   "name": "verdict bool",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "verdict": true
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "verdict must be a string"
+   }
+  },
+  {
+   "name": "findings zero",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 0,
+     "important": 0,
+     "minor": 0
+    }
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":0,\"important\":0,\"minor\":0},\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "findings zero",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 0,
+     "important": 0,
+     "minor": 0
+    }
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":0,\"important\":0,\"minor\":0},\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "findings 3.0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 3,
+     "important": 1,
+     "minor": 0
+    }
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":3,\"important\":1,\"minor\":0},\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "findings 3.0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 3,
+     "important": 1,
+     "minor": 0
+    }
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":3,\"important\":1,\"minor\":0},\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "findings 3.0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 3,
+     "important": 1,
+     "minor": 0
+    }
+   },
+   "prev": "",
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":3,\"important\":1,\"minor\":0},\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "findings 3.0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 3,
+     "important": 1,
+     "minor": 0
+    }
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":3,\"important\":1,\"minor\":0},\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"deadbeef\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "findings extra keys dropped",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 1,
+     "important": 1,
+     "minor": 1,
+     "other": 9
+    }
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":1,\"important\":1,\"minor\":1},\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "findings extra keys dropped",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 1,
+     "important": 1,
+     "minor": 1,
+     "other": 9
+    }
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":1,\"important\":1,\"minor\":1},\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "findings negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": -1,
+     "important": 0,
+     "minor": 0
+    }
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": -1,
+     "important": 0,
+     "minor": 0
+    }
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings fraction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 1.5,
+     "important": 0,
+     "minor": 0
+    }
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings fraction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 1.5,
+     "important": 0,
+     "minor": 0
+    }
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings missing key",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 1,
+     "important": 0
+    }
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings missing key",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 1,
+     "important": 0
+    }
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": "none"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": "none"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": "none"
+   },
+   "prev": "",
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": "none"
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": null
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": null
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings array",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": [
+     1,
+     2,
+     3
+    ]
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings array",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": [
+     1,
+     2,
+     3
+    ]
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings string numbers",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": "1",
+     "important": 0,
+     "minor": 0
+    }
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings string numbers",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": "1",
+     "important": 0,
+     "minor": 0
+    }
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad findings"
+   }
+  },
+  {
+   "name": "findings big",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 9007199254740991,
+     "important": 0,
+     "minor": 0
+    }
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":9007199254740991,\"important\":0,\"minor\":0},\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "findings big",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "findings": {
+     "blocking": 9007199254740991,
+     "important": 0,
+     "minor": 0
+    }
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"findings\":{\"blocking\":9007199254740991,\"important\":0,\"minor\":0},\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "review_rounds 0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": 0
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"review_rounds\":0,\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "review_rounds 0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": 0
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"review_rounds\":0,\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "review_rounds 0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": 0
+   },
+   "prev": "",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"review_rounds\":0,\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "review_rounds 0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": 0
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"deadbeef\",\"review_rounds\":0,\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "review_rounds 7",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": 7
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"review_rounds\":7,\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "review_rounds 7",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": 7
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"review_rounds\":7,\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "review_rounds negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": -1
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad review_rounds"
+   }
+  },
+  {
+   "name": "review_rounds negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": -1
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad review_rounds"
+   }
+  },
+  {
+   "name": "review_rounds fraction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": 1.5
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad review_rounds"
+   }
+  },
+  {
+   "name": "review_rounds fraction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": 1.5
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad review_rounds"
+   }
+  },
+  {
+   "name": "review_rounds string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": "2"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad review_rounds"
+   }
+  },
+  {
+   "name": "review_rounds string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": "2"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad review_rounds"
+   }
+  },
+  {
+   "name": "review_rounds null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": null
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad review_rounds"
+   }
+  },
+  {
+   "name": "review_rounds null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": null
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad review_rounds"
+   }
+  },
+  {
+   "name": "review_rounds null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": null
+   },
+   "prev": "",
+   "out": {
+    "ok": false,
+    "error": "bad review_rounds"
+   }
+  },
+  {
+   "name": "review_rounds null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "review_rounds": null
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": false,
+    "error": "bad review_rounds"
+   }
+  },
+  {
+   "name": "gate_exit 0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": 0
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"gate_exit\":0,\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "gate_exit 0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": 0
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"gate_exit\":0,\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "gate_exit null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": null
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"gate_exit\":null,\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "gate_exit null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": null
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"gate_exit\":null,\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "gate_exit negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": -1
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"gate_exit\":-1,\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "gate_exit negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": -1
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"gate_exit\":-1,\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "gate_exit 1.5",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": 1.5
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad gate_exit"
+   }
+  },
+  {
+   "name": "gate_exit 1.5",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": 1.5
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad gate_exit"
+   }
+  },
+  {
+   "name": "gate_exit string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": "1"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad gate_exit"
+   }
+  },
+  {
+   "name": "gate_exit string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": "1"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad gate_exit"
+   }
+  },
+  {
+   "name": "gate_exit string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": "1"
+   },
+   "prev": "",
+   "out": {
+    "ok": false,
+    "error": "bad gate_exit"
+   }
+  },
+  {
+   "name": "gate_exit string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": "1"
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": false,
+    "error": "bad gate_exit"
+   }
+  },
+  {
+   "name": "gate_exit 255",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": 255
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"gate_exit\":255,\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "gate_exit 255",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gate_exit": 255
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"gate_exit\":255,\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens 0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 0
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"tokens\":0,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens 0",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 0
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"tokens\":0,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens int",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 4242
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"tokens\":4242,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens int",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 4242
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"tokens\":4242,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens float",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 0.1
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"tokens\":0.1,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens float",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 0.1
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"tokens\":0.1,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens big",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 1e+21
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"tokens\":1e+21,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens big",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 1e+21
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"tokens\":1e+21,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens big",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 1e+21
+   },
+   "prev": "",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"tokens\":1e+21,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens big",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 1e+21
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"deadbeef\",\"role\":\"coder\",\"tokens\":1e+21,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens 123456789012345680000",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 123456789012345680000
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"tokens\":123456789012345680000,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens 123456789012345680000",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 123456789012345680000
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"tokens\":123456789012345680000,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens tiny",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 1e-7
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"tokens\":1e-7,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens tiny",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": 1e-7
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"tokens\":1e-7,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "tokens negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": -1
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad tokens"
+   }
+  },
+  {
+   "name": "tokens negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": -1
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad tokens"
+   }
+  },
+  {
+   "name": "tokens string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": "5"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad tokens"
+   }
+  },
+  {
+   "name": "tokens string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": "5"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad tokens"
+   }
+  },
+  {
+   "name": "tokens null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": null
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad tokens"
+   }
+  },
+  {
+   "name": "tokens null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": null
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad tokens"
+   }
+  },
+  {
+   "name": "tokens null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": null
+   },
+   "prev": "",
+   "out": {
+    "ok": false,
+    "error": "bad tokens"
+   }
+  },
+  {
+   "name": "tokens null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "tokens": null
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": false,
+    "error": "bad tokens"
+   }
+  },
+  {
+   "name": "who gideon",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "who": "gideon"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"who\":\"gideon\"}"
+   }
+  },
+  {
+   "name": "who gideon",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "who": "gideon"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"who\":\"gideon\"}"
+   }
+  },
+  {
+   "name": "who user",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "who": "user"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"who\":\"user\"}"
+   }
+  },
+  {
+   "name": "who user",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "who": "user"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"who\":\"user\"}"
+   }
+  },
+  {
+   "name": "who other",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "who": "admin"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad who"
+   }
+  },
+  {
+   "name": "who other",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "who": "admin"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad who"
+   }
+  },
+  {
+   "name": "who null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "who": null
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad who"
+   }
+  },
+  {
+   "name": "who null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "who": null
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad who"
+   }
+  },
+  {
+   "name": "warnings empty",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "warnings": []
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"warnings\":[]}"
+   }
+  },
+  {
+   "name": "warnings empty",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "warnings": []
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"warnings\":[]}"
+   }
+  },
+  {
+   "name": "warnings empty",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "warnings": []
+   },
+   "prev": "",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"warnings\":[]}"
+   }
+  },
+  {
+   "name": "warnings empty",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "warnings": []
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"deadbeef\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"warnings\":[]}"
+   }
+  },
+  {
+   "name": "warnings number item",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "warnings": [
+     "a",
+     1
+    ]
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad warnings"
+   }
+  },
+  {
+   "name": "warnings number item",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "warnings": [
+     "a",
+     1
+    ]
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad warnings"
+   }
+  },
+  {
+   "name": "warnings string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "warnings": "a"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad warnings"
+   }
+  },
+  {
+   "name": "warnings string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "warnings": "a"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad warnings"
+   }
+  },
+  {
+   "name": "warnings null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "warnings": null
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad warnings"
+   }
+  },
+  {
+   "name": "warnings null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "warnings": null
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad warnings"
+   }
+  },
+  {
+   "name": "reasons empty",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "reasons": []
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"reasons\":[],\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "reasons empty",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "reasons": []
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"reasons\":[],\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "reasons object",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "reasons": {}
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad reasons"
+   }
+  },
+  {
+   "name": "reasons object",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "reasons": {}
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad reasons"
+   }
+  },
+  {
+   "name": "reasons object",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "reasons": {}
+   },
+   "prev": "",
+   "out": {
+    "ok": false,
+    "error": "bad reasons"
+   }
+  },
+  {
+   "name": "reasons object",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "reasons": {}
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": false,
+    "error": "bad reasons"
+   }
+  },
+  {
+   "name": "reasons first then warnings bad",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "reasons": [
+     "a"
+    ],
+    "warnings": [
+     1
+    ]
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad warnings"
+   }
+  },
+  {
+   "name": "reasons first then warnings bad",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "reasons": [
+     "a"
+    ],
+    "warnings": [
+     1
+    ]
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad warnings"
+   }
+  },
+  {
+   "name": "key order does not matter",
+   "input": {
+    "note": "n",
+    "model": "m",
+    "role": "r",
+    "kind": "mission",
+    "warnings": [
+     "z",
+     "a"
+    ]
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"mission\",\"model\":\"m\",\"note\":\"n\",\"role\":\"r\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"warnings\":[\"z\",\"a\"]}"
+   }
+  },
+  {
+   "name": "key order does not matter",
+   "input": {
+    "note": "n",
+    "model": "m",
+    "role": "r",
+    "kind": "mission",
+    "warnings": [
+     "z",
+     "a"
+    ]
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"kind\":\"mission\",\"model\":\"m\",\"note\":\"n\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"r\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"warnings\":[\"z\",\"a\"]}"
+   }
+  }
+ ],
+ "hashes": [
+  {
+   "in": "",
+   "out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "in": "a",
+   "out": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+  },
+  {
+   "in": "hello",
+   "out": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+  },
+  {
+   "in": "{\"a\":1}",
+   "out": "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862"
+  },
+  {
+   "in": "héllo wörld ✓",
+   "out": "c2a59c71097b678dc5af2eb1f98ddc575b63948b0fa6740071a945673aaada4d"
+  },
+  {
+   "in": "😀 emoji",
+   "out": "c5db20e64d86b693d8e312b379cfdd211311f63f3743831e6f4139344b39d762"
+  },
+  {
+   "in": "اردو زبان",
+   "out": "debc1460b2d208398ba5f38b04e309f8c3ecb39ca8f8a7fce3008d62515f85f9"
+  },
+  {
+   "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "out": "c59d3c0480cc2d71d8f646e735e92da65450311eec46e81a5db8c7e6e8a92054"
+  },
+  {
+   "in": "line with \"quotes\" and \\",
+   "out": "b4e600947f13e7a1cec22ebb9c9309458265fccdc381f4cd56acf6164513a71a"
+  }
+ ],
+ "appends": [
+  {
+   "name": "one row",
+   "files": {},
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 1,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n",
+    "R/.paddock/gideon-outcomes.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n"
+   }
+  },
+  {
+   "name": "chain of 5",
+   "files": {},
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-2"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-3"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-4"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 5,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n",
+    "R/.paddock/gideon-outcomes.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"ceeae8ad68f41a33271eb6016cdf6beaa3c8bdbd865fa532090b375d59e12431\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:01.507Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-2\",\"prev\":\"c955599f00a2f5acba5212f31b2e165b5047b828a568cc12dd32fb896e30ae6d\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:03.014Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-3\",\"prev\":\"1557fdde2afb99c3557a4dc0c7fc7361fd2138e3c364a26c297f00a1e9f2b243\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:04.500Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-4\",\"prev\":\"0125cef8ae62e0abeb5dd6d2c7e7e60209d671aa477a60d404784ac5972c241e\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:06.007Z\",\"v\":1}\n"
+   }
+  },
+  {
+   "name": "legacy prefix then chain",
+   "files": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n"
+   },
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-2"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 3,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"prev\":\"6394472964d206da2285c01e31ec430855c6c596e6465b55431db0351fa7dfdf\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"05046257b697b0413cb9cfa20434e9b7b106ef0774d5871710aa67f15ac52d4a\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:01.507Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-2\",\"prev\":\"da83df2f19055e11ff88643770e69fb762e3d056a88c5b0533c2e32fdec91e37\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:03.014Z\",\"v\":1}\n",
+    "R/.paddock/.gitignore": "*\n"
+   }
+  },
+  {
+   "name": "existing text without a final newline",
+   "files": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}"
+   },
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 2,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"prev\":\"6394472964d206da2285c01e31ec430855c6c596e6465b55431db0351fa7dfdf\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"19fc5fe8c2d0812109be4d138625e1ce15c2509d922773b167de09f859c5e352\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:01.507Z\",\"v\":1}\n",
+    "R/.paddock/.gitignore": "*\n"
+   }
+  },
+  {
+   "name": "existing text with blank lines",
+   "files": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n\n  \n"
+   },
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 2,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n\n  \n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"prev\":\"6394472964d206da2285c01e31ec430855c6c596e6465b55431db0351fa7dfdf\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"05046257b697b0413cb9cfa20434e9b7b106ef0774d5871710aa67f15ac52d4a\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:01.507Z\",\"v\":1}\n",
+    "R/.paddock/.gitignore": "*\n"
+   }
+  },
+  {
+   "name": "existing text with emoji and Urdu",
+   "files": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"note\":\"😀 اردو\"}\n"
+   },
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 2,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"note\":\"😀 اردو\"}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"prev\":\"00c7e1b04cff05c5dd5db8039859e10f15d8ba58b9d9c1f7eaedf9ee147339ed\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"1bfe820dd59010eb5edb17680be3e26fce4422cc827a30a41055c957dfcd07b4\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:01.507Z\",\"v\":1}\n",
+    "R/.paddock/.gitignore": "*\n"
+   }
+  },
+  {
+   "name": "rotation, fixed clock: unique archive names",
+   "files": {},
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 300,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-2"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-3"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-4"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-5"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-6"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-7"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-8"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-9"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-10"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-11"
+    }
+   ],
+   "fixedClock": true,
+   "clockCalls": 22,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-2.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-3.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-4.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-5.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-6.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-7.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-8.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-9.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-10.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n",
+    "R/.paddock/gideon-outcomes.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-11\",\"prev\":\"a34b05e70901c838bb374a94b3bed164e0dbfd1df20a1a90d74d515a41dcdec3\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"ceeae8ad68f41a33271eb6016cdf6beaa3c8bdbd865fa532090b375d59e12431\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-2.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-2\",\"prev\":\"b42426941b15d0fb11a703b49033a4d9c6220d77dea5b6463b76a0d966f5d5a0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-3.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-3\",\"prev\":\"6d5ecaca78b340079efcd368f7c85c4d6567c7f4dafd9a2f6920964ad986e6f7\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-4.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-4\",\"prev\":\"70997ccf88343a3cfbff8c9b170ce9665eb1aa7ae1b79c577f2c671df1ded2f1\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-5.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-5\",\"prev\":\"f6633d7ee83f84ddbf09ca964cfcceaa994d5b98efb9fb3494e6ea3d3e1aa461\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-6.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-6\",\"prev\":\"4a5a3c1dadaf9c3763782fff62710d6bab31374cb0e205caa930ef78676a6353\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-7.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-7\",\"prev\":\"778389c0dda86a5be55e6eb7a0cc708fc9f7bd3363b02af728613488986bf262\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-8.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-8\",\"prev\":\"9d9161021c43c0b18e60e23261f5594d99fbd35841585d658dcefbc1b9596d80\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-9.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-9\",\"prev\":\"eeaf0eb531bcf8a0db6fb25cc5d2ab49f0621555222880ed5e2e6d8775ab3f07\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-10.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-10\",\"prev\":\"023d19555c930b566bbae67059be25245bc9b246f3a6037af72cce6ff409da08\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n"
+   }
+  },
+  {
+   "name": "rotation, ticking clock",
+   "files": {},
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 300,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-2"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-3"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-4"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-5"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-6"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-7"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-8"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-9"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 18,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-04-500Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-07-514Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-10-507Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-13-500Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-16-514Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-19-507Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-22-500Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-25-514Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n",
+    "R/.paddock/gideon-outcomes.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-9\",\"prev\":\"a766677cc2bfc8a07492e3fe32a0dfec46b4000631a2331b356e0f311e21a0dc\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:24.007Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-04-500Z.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"ceeae8ad68f41a33271eb6016cdf6beaa3c8bdbd865fa532090b375d59e12431\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:01.507Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-07-514Z.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-2\",\"prev\":\"c955599f00a2f5acba5212f31b2e165b5047b828a568cc12dd32fb896e30ae6d\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:03.014Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-10-507Z.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-3\",\"prev\":\"1557fdde2afb99c3557a4dc0c7fc7361fd2138e3c364a26c297f00a1e9f2b243\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:06.007Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-13-500Z.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-4\",\"prev\":\"23f12f4f110eec9d8a2ad3b31c8376149f6a882a2c657700928f6e3904298a92\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:09.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-16-514Z.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-5\",\"prev\":\"370e5ebce3eadb6f9e7c10da81b2497d390b4c97b5a62f1ab0c816b0b84b76f0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:12.014Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-19-507Z.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-6\",\"prev\":\"857df9deba46f7ce0c6eb532d3436dec6a95266948598c0d0ea244d3d0f5639c\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:15.007Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-22-500Z.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-7\",\"prev\":\"d9b01302b5c5a212bf6d5e3f9f6fbd74afeea7dee37df2647b819be2900977bb\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:18.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-25-514Z.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-8\",\"prev\":\"99797fd12b41560329dca216094add06a224d7e5408a1bc068c7b95a7ac70885\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:21.014Z\",\"v\":1}\n"
+   }
+  },
+  {
+   "name": "rotation keeps the chain",
+   "files": {},
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 400,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-2"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-3"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-4"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-5"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-6"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-7"
+    }
+   ],
+   "fixedClock": true,
+   "clockCalls": 11,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-2.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-3.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n",
+    "R/.paddock/gideon-outcomes.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-6\",\"prev\":\"4a5a3c1dadaf9c3763782fff62710d6bab31374cb0e205caa930ef78676a6353\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-7\",\"prev\":\"778389c0dda86a5be55e6eb7a0cc708fc9f7bd3363b02af728613488986bf262\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"ceeae8ad68f41a33271eb6016cdf6beaa3c8bdbd865fa532090b375d59e12431\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-2.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-2\",\"prev\":\"b42426941b15d0fb11a703b49033a4d9c6220d77dea5b6463b76a0d966f5d5a0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-3\",\"prev\":\"6d5ecaca78b340079efcd368f7c85c4d6567c7f4dafd9a2f6920964ad986e6f7\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-00-000Z-3.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-4\",\"prev\":\"70997ccf88343a3cfbff8c9b170ce9665eb1aa7ae1b79c577f2c671df1ded2f1\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-5\",\"prev\":\"f6633d7ee83f84ddbf09ca964cfcceaa994d5b98efb9fb3494e6ea3d3e1aa461\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n"
+   }
+  },
+  {
+   "name": "rotation of an existing big log",
+   "files": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n"
+   },
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 400,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 3,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-01-507Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"prev\":\"6394472964d206da2285c01e31ec430855c6c596e6465b55431db0351fa7dfdf\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"05046257b697b0413cb9cfa20434e9b7b106ef0774d5871710aa67f15ac52d4a\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:03.014Z\",\"v\":1}\n",
+    "R/.paddock/.gitignore": "*\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-01-507Z.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n"
+   }
+  },
+  {
+   "name": "default max, small log: no rotation",
+   "files": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n"
+   },
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-2"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 3,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"prev\":\"6394472964d206da2285c01e31ec430855c6c596e6465b55431db0351fa7dfdf\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"05046257b697b0413cb9cfa20434e9b7b106ef0774d5871710aa67f15ac52d4a\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:01.507Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-2\",\"prev\":\"da83df2f19055e11ff88643770e69fb762e3d056a88c5b0533c2e32fdec91e37\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:03.014Z\",\"v\":1}\n",
+    "R/.paddock/.gitignore": "*\n"
+   }
+  },
+  {
+   "name": "a log just under the limit rotates on the next row",
+   "files": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      \n"
+   },
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 2000,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 3,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-01-507Z.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"prev\":\"856f4bf0669cf8e119ed6acc93b9c8548192d5aa3e429f0aa18802973b76abb0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"d0d02b2e38e872a5e13b72af580248a4ba5398cfbf00f3ec49c949cacf26139a\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:03.014Z\",\"v\":1}\n",
+    "R/.paddock/.gitignore": "*\n",
+    "R/.paddock/gideon-outcomes-2026-12-06T10-00-01-507Z.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      \n"
+   }
+  },
+  {
+   "name": "non-missing read error leaves the log",
+   "files": {
+    "R/.paddock/gideon-outcomes.jsonl": "keep\n"
+   },
+   "readErr": "Access is denied. (os error 5)",
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 2,
+   "warns": [
+    "failed",
+    "failed"
+   ],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/.gitignore"
+   ],
+   "out": {
+    "R/.paddock/gideon-outcomes.jsonl": "keep\n",
+    "R/.paddock/.gitignore": "*\n"
+   }
+  },
+  {
+   "name": "os error 20 is not os error 2",
+   "files": {},
+   "readErr": "Not a directory (os error 20)",
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 1,
+   "warns": [
+    "failed"
+   ],
+   "writes": [
+    "R/.paddock/.gitignore"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n"
+   }
+  },
+  {
+   "name": "os error 2 with a suffix char",
+   "files": {},
+   "readErr": "x (os error 2)",
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 1,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n",
+    "R/.paddock/gideon-outcomes.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n"
+   }
+  },
+  {
+   "name": "os error 2x",
+   "files": {},
+   "readErr": "weird os error 2x",
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 1,
+   "warns": [
+    "failed"
+   ],
+   "writes": [
+    "R/.paddock/.gitignore"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n"
+   }
+  },
+  {
+   "name": "os error 3 is a failure here",
+   "files": {},
+   "readErr": "The system cannot find the path specified. (os error 3)",
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 1,
+   "warns": [
+    "failed"
+   ],
+   "writes": [
+    "R/.paddock/.gitignore"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n"
+   }
+  },
+  {
+   "name": "rejected rows write nothing",
+   "files": {},
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0",
+     "bogus": 1
+    },
+    {
+     "kind": "x",
+     "role": "a",
+     "model": "b"
+    },
+    null
+   ],
+   "fixedClock": false,
+   "clockCalls": 3,
+   "warns": [
+    "rejected",
+    "rejected",
+    "rejected"
+   ],
+   "writes": [],
+   "out": {}
+  },
+  {
+   "name": "rejected row between good rows",
+   "files": {},
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1",
+     "tokens": -1
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-2"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 3,
+   "warns": [
+    "rejected"
+   ],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n",
+    "R/.paddock/gideon-outcomes.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-2\",\"prev\":\"ceeae8ad68f41a33271eb6016cdf6beaa3c8bdbd865fa532090b375d59e12431\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:03.014Z\",\"v\":1}\n"
+   }
+  },
+  {
+   "name": "gitignore write fails: the row still lands",
+   "files": {},
+   "readErr": null,
+   "failWrite": [
+    ".gitignore"
+   ],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 2,
+   "warns": [],
+   "writes": [
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-0\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}\n{\"kind\":\"dispatch\",\"model\":\"sonnet\",\"note\":\"row-1\",\"prev\":\"ceeae8ad68f41a33271eb6016cdf6beaa3c8bdbd865fa532090b375d59e12431\",\"role\":\"coder\",\"ts\":\"2026-12-06T10:00:01.507Z\",\"v\":1}\n"
+   }
+  },
+  {
+   "name": "log write fails",
+   "files": {},
+   "readErr": null,
+   "failWrite": [
+    "gideon-outcomes.jsonl"
+   ],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    },
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-1"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 2,
+   "warns": [
+    "failed",
+    "failed"
+   ],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/.gitignore"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n"
+   }
+  },
+  {
+   "name": "archive write fails: the log is untouched",
+   "files": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n"
+   },
+   "readErr": null,
+   "failWrite": [
+    "-2026-12-06T10-00-00-000Z.jsonl"
+   ],
+   "maxBytes": 400,
+   "rows": [
+    {
+     "kind": "dispatch",
+     "role": "coder",
+     "model": "sonnet",
+     "note": "row-0"
+    }
+   ],
+   "fixedClock": true,
+   "clockCalls": 2,
+   "warns": [
+    "failed"
+   ],
+   "writes": [
+    "R/.paddock/.gitignore"
+   ],
+   "out": {
+    "R/.paddock/gideon-outcomes.jsonl": "{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n{\"v\":1,\"kind\":\"dispatch\",\"role\":\"coder\",\"model\":\"sonnet\",\"note\":\"old\"}\n",
+    "R/.paddock/.gitignore": "*\n"
+   }
+  },
+  {
+   "name": "secrets and emoji in rows",
+   "files": {},
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "mission",
+     "role": "orchestrator",
+     "model": "m",
+     "verdict": "done",
+     "tokens": 12.5,
+     "note": "finished nvapi-abcdefgh12345678 😀 Bearer abcdefghij1234567890 اردو"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 1,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n",
+    "R/.paddock/gideon-outcomes.jsonl": "{\"kind\":\"mission\",\"model\":\"m\",\"note\":\"finished [redacted]  [redacted] \",\"role\":\"orchestrator\",\"tokens\":12.5,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"done\"}\n"
+   }
+  },
+  {
+   "name": "a review row and an approval row",
+   "files": {},
+   "readErr": null,
+   "failWrite": [],
+   "maxBytes": 1572864,
+   "rows": [
+    {
+     "kind": "review",
+     "mission": "p-1",
+     "role": "security",
+     "persona": "CRITIC",
+     "model": "m",
+     "verdict": "changes",
+     "findings": {
+      "blocking": 2,
+      "important": 0,
+      "minor": 0
+     },
+     "review_rounds": 1
+    },
+    {
+     "kind": "approval",
+     "role": "approver",
+     "model": "m",
+     "verdict": "human",
+     "reasons": [
+      "r1",
+      "r2"
+     ],
+     "who": "user"
+    }
+   ],
+   "fixedClock": false,
+   "clockCalls": 2,
+   "warns": [],
+   "writes": [
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl",
+    "R/.paddock/.gitignore",
+    "R/.paddock/gideon-outcomes.jsonl"
+   ],
+   "out": {
+    "R/.paddock/.gitignore": "*\n",
+    "R/.paddock/gideon-outcomes.jsonl": "{\"findings\":{\"blocking\":2,\"important\":0,\"minor\":0},\"kind\":\"review\",\"mission\":\"p-1\",\"model\":\"m\",\"persona\":\"CRITIC\",\"review_rounds\":1,\"role\":\"security\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"changes\"}\n{\"kind\":\"approval\",\"model\":\"m\",\"prev\":\"d246e1c0907a93b83e119082869d0770495517013edaf24c4786d8cc016425cd\",\"reasons\":[\"r1\",\"r2\"],\"role\":\"approver\",\"ts\":\"2026-12-06T10:00:01.507Z\",\"v\":1,\"verdict\":\"human\",\"who\":\"user\"}\n"
+   }
+  }
+ ]
+}

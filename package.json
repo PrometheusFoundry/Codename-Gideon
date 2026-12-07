@@ -1,7 +1,7 @@
 {
   "name": "gideon",
   "private": true,
-  "version": "0.9.60",
+  "version": "0.9.61",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "check": "node scripts/check.mjs",
     "test": "node --test --experimental-strip-types tests/*.test.ts && npm run test:rust",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -p gideon-core",
-    "parity:gen": "node --experimental-strip-types tests/parity/gen-memory-chain.ts && node --experimental-strip-types tests/parity/gen-memory.ts && node --experimental-strip-types tests/parity/gen-recall.ts && node --experimental-strip-types tests/parity/gen-memorycli.ts && node --experimental-strip-types tests/parity/gen-learning.ts",
+    "parity:gen:task": "node --experimental-strip-types tests/parity/gen-taskrecord.ts && node --experimental-strip-types tests/parity/gen-outcomes-append.ts",
+    "parity:gen": "node --experimental-strip-types tests/parity/gen-memory-chain.ts && npm run parity:gen:task",
     "tauri": "tauri",
     "backup": "node scripts/backup.mjs",
     "perf": "node scripts/perf.mjs",

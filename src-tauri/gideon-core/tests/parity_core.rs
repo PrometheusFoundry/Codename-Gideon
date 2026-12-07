@@ -4,7 +4,7 @@ use serde_json::{Value, json, to_value};
 
 fn fixture() -> Value {
     let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/parity/memory/core.json");
-    serde_json::from_str(&std::fs::read_to_string(p).expect("run `npm run parity:gen` first")).unwrap()
+    serde_json::from_str(&std::fs::read_to_string(p).expect("frozen fixture missing: restore tests/fixtures/parity from git (its generator was removed with the TS)")).unwrap()
 }
 fn cases(f: &Value, k: &str) -> Vec<Value> {
     let a = f[k].as_array().unwrap().clone();

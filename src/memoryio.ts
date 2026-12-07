@@ -1,5 +1,5 @@
 // Memory runs in Rust (gideon-core, `memory` command in src-tauri/src/memory_cmd.rs): file access is scope-checked there and
-// one memory operation runs at a time. These wrappers keep the call shapes the UI had; the TS logic in memorycli.ts and learningio.ts stays until the install smoke test passes.
+// one memory operation runs at a time. These wrappers keep the call shapes the UI had; the old TS logic is gone (0.9.61), only the frozen parity fixtures in tests/fixtures/parity remember it.
 import { invoke } from "@tauri-apps/api/core";
 import type { Memory } from "./memory";
 import type { LProposal } from "./learning";

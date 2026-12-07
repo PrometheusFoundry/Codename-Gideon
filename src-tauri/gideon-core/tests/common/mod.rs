@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 pub fn fixture(rel: &str) -> Value {
     let p = format!("{}/../../tests/fixtures/parity/{rel}", env!("CARGO_MANIFEST_DIR"));
-    serde_json::from_str(&std::fs::read_to_string(p).expect("run `npm run parity:gen` first")).unwrap()
+    serde_json::from_str(&std::fs::read_to_string(p).expect("frozen fixture missing: restore tests/fixtures/parity from git (its generator was removed with the TS)")).unwrap()
 }
 pub fn s(v: &Value) -> &str { v.as_str().unwrap() }
 /// Integral floats become integers, so a Rust f64 `3.0` equals a JSON `3`.

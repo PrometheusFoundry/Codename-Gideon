@@ -37,7 +37,7 @@ fn rand() -> f64 {
 }
 
 /// Current UTC time as `Date.prototype.toISOString()` prints it.
-fn now_iso() -> String {
+pub(crate) fn now_iso() -> String {
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
     iso_from_ms(ms)
 }
@@ -87,6 +87,8 @@ pub fn dispatch(io: &mut dyn MemoryIo, read_file: &dyn Fn(&str) -> Result<String
             learningio::mission_finished(io, &vault, &mut || read_file(&path), now);
             Ok(Value::Null)
         }
+        // User-only (command palette), like userAction: not reachable from `gideon memory`.
+        "migrate" => memorycli::migrate_patterns(io, &vault, a.get("write").and_then(Value::as_bool).unwrap_or(false), now, rand).map(Value::String),
         "openProposals" => learningio::open_proposals(io, &vault).and_then(ok),
         "approveProposal" => learningio::user_approve_proposal(io, &vault, &s(a, "id"), opt(a, "edited").as_deref(), now, rand).map(Value::String),
         "rejectProposal" => learningio::user_reject_proposal(io, &vault, &s(a, "id")).map(Value::String),

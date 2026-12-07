@@ -7,7 +7,6 @@ import path from "node:path";
 // @ts-ignore plain .mjs without types
 import { checkVault, hashOf as jsHash, chainBreak, validateMemoryYaml } from "../scripts/check.mjs";
 import { hashOf, eventLine, verifyChain, serialize } from "../src/memory.ts";
-import { memoryYaml } from "../src/memorycli.ts";
 import type { Memory } from "../src/memory.ts";
 
 type F = { level: string; area: string; message: string; path: string };
@@ -93,18 +92,16 @@ test("links to existing non-note files (.base, .canvas, images) are not broken; 
   assert.deepEqual(fails, ["broken wikilink [[Missing.base]]"]);
 });
 
-// memory.yaml validator: the strict YAML subset memoryYaml emits.
-const yamlNotes = [
-  mem("mem-1", { claim: 'He said "stop": see #12 next é中', subject: "a: b" }),
-  mem("mem-2", { type: "decision", scope: "project:paddock", status: "inferred", confidence: "low" }),
-  mem("mem-3", { type: "instruction", scope: "project:paddock", approved_by: "user" } as Partial<Memory>),
-];
-const goodYaml = () => memoryYaml(yamlNotes, ["global", "project:paddock"], "2026-12-05T00:00:00.000Z");
+// memory.yaml validator: the strict YAML subset memoryYaml emits. memoryYaml now runs in Rust; these are the frozen outputs of the TS version (tests/fixtures/parity/memorycli/pure.json).
+const yamlCases: { notes: unknown[]; scopes: string[]; out: string }[] = JSON.parse(fs.readFileSync(new URL("./fixtures/parity/memorycli/pure.json", import.meta.url), "utf8")).yaml;
+const goodYaml = () => yamlCases.find((c) => c.notes.length > 0 && c.scopes.length === 2 && c.scopes[1] === "project:alpha")!.out;
+const emptyYaml = () => yamlCases.find((c) => c.notes.length === 0)!.out;
 
 test("validateMemoryYaml accepts memoryYaml output, with CRLF and a trailing blank line", () => {
   assert.deepEqual(validateMemoryYaml(goodYaml()), []);
   assert.deepEqual(validateMemoryYaml(goodYaml().replace(/\n/g, "\r\n") + "\r\n"), []);
-  assert.deepEqual(validateMemoryYaml(memoryYaml([], ["global"], "2026-12-05T00:00:00.000Z")), []);
+  assert.deepEqual(validateMemoryYaml(emptyYaml()), []);
+  for (const c of yamlCases) assert.deepEqual(validateMemoryYaml(c.out), [], c.scopes.join(","));
 });
 
 test("validateMemoryYaml names the offending line", () => {

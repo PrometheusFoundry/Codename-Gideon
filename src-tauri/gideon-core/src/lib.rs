@@ -7,3 +7,4 @@ pub mod recall;
 pub mod learning;
 pub mod memorycli;
 pub mod learningio;
+pub mod taskrecord;

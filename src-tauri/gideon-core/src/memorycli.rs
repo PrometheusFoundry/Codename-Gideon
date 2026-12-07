@@ -334,6 +334,28 @@ pub fn pattern_proposals(text: &str, project: &str) -> Vec<(String, String, Stri
     out
 }
 
+/// The user's one-off Phase 1 migration (was scripts/migrate-patterns.mjs): each clean entry of a project's Patterns.md becomes a `pattern` memory
+/// from an agent, through the same gate as `propose`. Dry run unless `write`. Like `memory_user_action` it is deliberately not wired to `gideon memory`
+/// (it reads and writes every project of the vault), so no agent can reach it; the command palette drives it.
+pub fn migrate_patterns(io: &mut dyn MemoryIo, vault: &str, write: bool, now: &str, rand: Rand) -> Result<String, String> {
+    if vault.is_empty() { return Err("No Obsidian vault is set (Settings).".into()); }
+    let (mut total, mut lines) = (0, vec![]);
+    for rel in io.list(&format!("{vault}/Gideon/Projects"))? {
+        let Some(project) = rel.strip_suffix("/Patterns.md").filter(|p| !p.is_empty() && !p.contains('/')) else { continue };
+        for (subject, claim, _) in pattern_proposals(&io.read(&format!("{vault}/Gideon/Projects/{rel}"))?, project) {
+            total += 1;
+            if !write { lines.push(format!("[dry run] {project}  {subject}: {}", take_u16(&claim, 120))); continue; }
+            let by = MemoryCaller { vault: vault.into(), project: project.into(), by: "user".into(), session: None, model: None };
+            let fl: Flags = [("type", "pattern"), ("subject", subject.as_str()), ("kind", "agent")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            let r = propose(io, &by, &fl, Some("pattern"), format!("project:{project}"), Some(&subject), claim, now, &mut *rand).unwrap_or_else(|e| format!("Refused: {e}"));
+            lines.push(format!("{project}  {subject}: {r}"));
+        }
+    }
+    lines.push(format!("{total} pattern entr{} {}.", if total == 1 { "y" } else { "ies" }, if write { "proposed" } else { "found (dry run; pass write to write)" }));
+    Ok(lines.join("
+"))
+}
+
 /// The user's own decisions, from the Memory tab. Deliberately not wired to `gideon memory`, so no agent can reach it.
 pub fn memory_user_action(io: &mut dyn MemoryIo, vault: &str, action: &str, id: &str, by: &str, now: &str) -> Result<String, String> {
     if vault.is_empty() { return Err("No Obsidian vault is set (Settings).".into()); }

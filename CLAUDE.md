@@ -35,8 +35,34 @@ Sessions started from Claude Desktop run inside its MSIX package, so anything th
 - UI follows the TKNL OS palette. Command palette: Ctrl+Shift+P.
 
 ## Models and agents
-The orchestrator runs on `claude-opus-5-5`. Team, roster mapping, and NVIDIA/Ollama routing are in `AGENTS.md`. Text-only work goes through `paddock llm light|general|strong`; NVIDIA models have no file or tool access.
-The operating spec is Master Orchestration v2.0 (17 agents, approved 2026-10-25): reconciliation, gaps and plan in `docs/master-orchestration-v2.md`. GIDEON is the only orchestrator; agents report to GIDEON; only the user approves new skills.
+The operating spec is Master Orchestration v2.0 (17 agents, approved 2026-10-25): reconciliation, gaps and plan in `docs/master-orchestration-v2.md`. GIDEON is the only orchestrator; agents report to GIDEON; only the user approves new skills. Team, roster mapping, and NVIDIA/Ollama routing details are in `AGENTS.md`.
+
+### Orchestration order (mandatory, user rule 2026-12-07: protect the token budget)
+1. The orchestrator (main session, `claude-opus-5-5`) only plans, routes, and reviews. It does not write code, run broad searches, or read large files itself.
+2. Sub-agents do the work, each in its roster role, with a tight brief (goal, files, acceptance criteria, agent and model).
+3. Verify with the cheapest capable reviewer first; escalate only on doubt.
+4. Report who did what and on which model.
+
+### Model routing (cheapest model that can do the job)
+| Job | Route |
+|---|---|
+| Deterministic step (rename, format, version bump, existing command) | Tier 0: no LLM, script or command |
+| Text-only: drafts, summaries, classification, first reviews | Free NVIDIA: `gideon llm light\|general\|strong` in Gideon, `node ~/.claude/bin/nv.mjs light\|general\|strong <file>` from Claude Code; fallback local Qwen (Ollama, model per `AGENTS.md`) |
+| Read-only exploration and search | Haiku (`Explore`); may go to NVIDIA via the local proxy |
+| File edits, simple or mechanical | Haiku (`quick-edit`) |
+| File edits, multi-file or non-trivial logic | Sonnet (`coder`, `architect`, `reviewer`) |
+| Second review of a risky change (security, data loss, installer, migration) | Opus, only here |
+
+- Every Agent call sets `model: haiku` or `model: sonnet`. Never spawn an Opus, Fable, or `inherit` sub-agent.
+- File editing stays on Claude (Haiku or Sonnet). NVIDIA and Qwen never write files and have no tool access.
+- Where a free NVIDIA model beats Haiku on a text-only job, use NVIDIA.
+- Never fall back silently: say which model actually ran. If NVIDIA is blocked (no allow rule for `nv.mjs`) or down, use Haiku.
+
+### Token hygiene
+- Read excerpts (grep, offset/limit), not whole files; never re-read a file just edited.
+- Run independent sub-agents in parallel; don't re-derive what a sub-agent already reported.
+- Re-run only failing tests while fixing; run the full suite once at the end.
+- Short replies; no replay of work the user cannot see.
 
 ## Knowledge
 - Obsidian vault: `C:\Users\m.ahmed\Documents\Obsidian Vault`, notes under `Gideon/`. Direct file writes only (no plugin/API).

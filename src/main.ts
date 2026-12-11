@@ -3651,8 +3651,8 @@ function renderInspector() {
   }
 }
 
-const DARK_TERM = { background: "#0e0e0e", foreground: "#e6e6e6", cursor: "#e8604d", cursorAccent: "#0e0e0e",
-  selectionBackground: "rgba(232, 96, 77, 0.35)", black: "#1a1a1a", brightBlack: "#555555", red: "#d94545",
+const DARK_TERM = { background: "#111113", foreground: "#e6e6e6", cursor: "#e8604d", cursorAccent: "#111113",
+  selectionBackground: "rgba(232, 96, 77, 0.35)", black: "#1a1a1a", brightBlack: "#7c7c85", red: "#d94545",
   green: "#6db86d", yellow: "#e8b048", blue: "#5a8fd4", magenta: "#a78bfa", cyan: "#2bbcb3", white: "#c0c0c0",
   brightWhite: "#f5f5f5" };
 const LIGHT_TERM = { background: "#fbfaf7", foreground: "#1f1d1a", cursor: "#c2432f", cursorAccent: "#fbfaf7",

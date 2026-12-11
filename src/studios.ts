@@ -387,8 +387,8 @@ const DIAGRAMS: Record<string, string> = {
 let mermaidReady: Promise<typeof import("mermaid").default> | null = null;
 const loadMermaid = () => (mermaidReady ??= import("mermaid").then((m) => {
   m.default.initialize({ startOnLoad: false, theme: "base", securityLevel: "strict", htmlLabels: false, flowchart: { htmlLabels: false },
-    themeVariables: { darkMode: true, background: "#0a0a0a", primaryColor: "#1a1a1a", primaryTextColor: "#f5f5f5",
-      primaryBorderColor: "#e8604d", lineColor: "#888888", secondaryColor: "#131313", tertiaryColor: "#222222",
+    themeVariables: { darkMode: true, background: "#161618", primaryColor: "#29292d", primaryTextColor: "#f5f5f5",
+      primaryBorderColor: "#e8604d", lineColor: "#9a9aa2", secondaryColor: "#1f1f22", tertiaryColor: "#333338",
       fontFamily: "Geist Variable, system-ui, sans-serif" } } as any);
   return m.default;
 }));
@@ -483,7 +483,7 @@ export async function svgToPng(svg: string) {
   c.width = w * 2;
   c.height = h * 2;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#0a0a0a";
+  g.fillStyle = "#161618";
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(img, 0, 0, c.width, c.height);
   URL.revokeObjectURL(url);

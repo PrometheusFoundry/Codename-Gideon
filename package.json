@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "check": "node scripts/check.mjs",
     "impacted": "node scripts/impacted-tests.mjs",
+    "gate": "node scripts/gate.mjs",
     "test": "node --test --experimental-strip-types tests/*.test.ts && npm run test:rust",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -p gideon-core",
     "parity:gen:task": "node --experimental-strip-types tests/parity/gen-taskrecord.ts && node --experimental-strip-types tests/parity/gen-outcomes-append.ts",

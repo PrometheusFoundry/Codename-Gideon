@@ -16,6 +16,7 @@ Tauri 2 (Rust core, portable-pty/ConPTY), xterm.js, vanilla TypeScript + Vite. N
 - Type-check: `npx tsc --noEmit`
 - Tests: `npm test` (Node's built-in runner, no extra dependencies).
 - Repo and vault checks: `npm run check`.
+- Local CI gate: `npm run gate` (type-check, tests, vite build, gideon-core Rust tests; `-- --fast` for the first two). GitHub Actions is manual-only (no paid minutes, 2026-12-11), so this gate is the check that must pass before `/ship`. It runs gideon-core only; the full `cargo test --lib` of `src-tauri` needs Windows. `npm run impacted -- <files>` picks targeted tests while fixing.
 - What is tested and what is not: `TESTING.md`. Security model, permission tiers and known gaps: `SECURITY.md`.
 - Installer: `npx tauri build`. Check at least 3 GB free commit memory first (UNVERIFIED how best to read it; Task Manager > Performance > Memory).
 

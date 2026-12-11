@@ -71,8 +71,11 @@ Manual sweep across all 12: no `curl | sh` or base64-eval install steps in code 
 - Command guard in the live app: NOT VERIFIED (needs a build and a mission that runs a flagged command).
 - CI with pinned actions: NOT VERIFIED until the PR runs.
 
-## Follow-ups (PROPOSED)
+## Follow-ups (built 2026-12-11, second PR)
 
-- Strict model-output validation for `pipeline.ts` verdict JSON (SHIT rules).
-- Per-source hard timeouts in the usage collectors (FAFO idea), if a hung source ever blanks the Usage page.
-- Same pinning for `datadog-synthetics.yml` (it fails anyway without `DD_API_KEY`; consider deleting it).
+Mubeen: "continue integration - will not buy for more actions".
+- **Local CI gate** (`scripts/gate.mjs`, `npm run gate`, GYST's single "CI green" gate idea): type-check, tests, vite build, gideon-core Rust tests, argument lists only, one summary line per step. `rust.yml` and `datadog-synthetics.yml` are now `workflow_dispatch` only, since push/PR runs could not start without paid minutes. Verified: gate PASS in the cloud (all four steps).
+- **Strict verdict parsing** (`src/modelout.ts`, SHIT model-output rules): replaces `lastJson` in `src/pipeline.ts`. Refuses duplicate keys (JSON.parse kept the last, so `{"verdict":"changes","verdict":"pass"}` passed), unknown keys, labels outside the closed set, non-string issues; strips control, bidi and zero-width characters from issues and caps them; fails closed when a permissive verdict follows a stricter one (a planted line quoted from the diff). A refused reply becomes "changes" for a reviewer and "human" for the approver, with the reason.
+- **Per-source timeouts on the Usage panel** (`settle()` in `src/usage.ts`, used in `src/panels.ts`, FAFO idea): Claude and each Codex home get 15 s each; one hung or failing source no longer blanks the panel, and the totals line names the missing source.
+
+Still PROPOSED: none from this suite. Live checks of the command guard, the verdict parser on a real pipeline run and the Usage panel need a build on the PC.

@@ -101,3 +101,11 @@ export function limitsView(raw: string, nowMs: number): LimitsView {
   const rl = o?.rate_limits;
   return { state: "ok", ageMs: Math.max(0, nowMs - w), fiveHour: win(rl?.five_hour), sevenDay: win(rl?.seven_day) };
 }
+
+/** One source per call, each with its own hard timeout (FAFO idea): a hung or failing source gives `fallback` and ok:false
+ *  instead of blanking every other source on the page. Never rejects. */
+export function settle<T>(p: Promise<T>, ms: number, fallback: T): Promise<{ ok: boolean; value: T }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<{ ok: boolean; value: T }>((res) => { timer = setTimeout(() => res({ ok: false, value: fallback }), ms); });
+  return Promise.race([p.then((value) => ({ ok: true, value }), () => ({ ok: false, value: fallback })), late]).finally(() => clearTimeout(timer));
+}

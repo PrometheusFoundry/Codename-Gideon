@@ -1,0 +1,60 @@
+# PROPOSED (not run). Routing ladder: same small tasks on NVIDIA / Haiku / Sonnet.
+# Run: npm run eval:routing  (costs Anthropic tokens, ~36 calls)
+description: Gideon routing ladder - cheapest model that passes per task class
+prompts:
+  - "{{task}}\n\nInput:\n{{input}}"
+providers:
+  - id: openai:chat:nvidia/nemotron-3.5-bolt-e4b      # nv.mjs light
+    label: nvidia-light
+    config: { apiBaseUrl: https://integrate.api.nvidia.com/v1, apiKeyEnvar: NVIDIA_API_KEY, max_tokens: 1024 }
+  - id: openai:chat:minimaxai/minimax-m3.1-flash      # nv.mjs general
+    label: nvidia-general
+    config: { apiBaseUrl: https://integrate.api.nvidia.com/v1, apiKeyEnvar: NVIDIA_API_KEY, max_tokens: 1024 }
+  - id: anthropic:messages:claude-haiku-5-5
+    label: haiku
+    config: { max_tokens: 1024 }
+  - id: anthropic:messages:claude-sonnet-5-5
+    label: sonnet
+    config: { max_tokens: 1024 }
+  # Local Qwen (optional; model name per AGENTS.md): ollama:chat:<model>
+defaultTest:
+  options:
+    provider: anthropic:messages:claude-sonnet-5-5   # grader for llm-rubric
+tests:
+  - description: summarise
+    vars:
+      task: Summarise in one sentence.
+      input: "The installer backs up AppData, runs under a scheduled task so MSIX redirection is avoided, then checks boards.json still has its boards."
+    assert:
+      - { type: llm-rubric, value: One sentence; mentions backup, scheduled task and verification. }
+  - description: classify
+    vars:
+      task: "Classify as exactly one word: bug, feature or question."
+      input: App crashes when I open a board with no agents.
+    assert:
+      - { type: icontains, value: bug }
+  - description: short code fix
+    vars:
+      task: Fix the bug. Reply with only the corrected function.
+      input: "function avg(a){ return a.reduce((s,x)=>s+x,0)/a.length-1 }"
+    assert:
+      - { type: llm-rubric, value: Removes the stray "-1" and keeps a correct average. }
+  - description: commit message
+    vars:
+      task: Write a one-line conventional commit message.
+      input: "Added a loop guard to the router so agents cannot call each other forever."
+    assert:
+      - { type: regex, value: "^(feat|fix|refactor)(\(.+\))?: .{5,72}$" }
+  - description: extract JSON
+    vars:
+      task: 'Return only JSON {"name":string,"port":number}.'
+      input: Langflow runs on port 7861 for each project.
+    assert:
+      - { type: is-json, value: { type: object, required: [name, port] } }
+      - { type: javascript, value: "JSON.parse(output.replace(/```(json)?/g,'')).port === 7861" }
+  - description: latency and cost budget
+    vars:
+      task: Reply with the word OK.
+      input: ping
+    assert:
+      - { type: latency, threshold: 15000 }

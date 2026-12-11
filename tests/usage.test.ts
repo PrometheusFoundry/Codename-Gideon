@@ -217,3 +217,12 @@ test("limitsView: written_at in seconds or ms gives the same age", () => {
   assert.equal((ms as any).ageMs, 60_000);
   assert.deepEqual(sec, ms);
 });
+
+test("settle: a hung or failing source falls back without blocking the others", async () => {
+  const { settle } = await import("../src/usage.ts");
+  const hung = new Promise<number[]>(() => {});
+  const [a, b, c] = await Promise.all([settle(Promise.resolve([1]), 50, []), settle(hung, 20, [] as number[]), settle(Promise.reject(new Error("x")), 50, [] as number[])]);
+  assert.deepEqual(a, { ok: true, value: [1] });
+  assert.deepEqual(b, { ok: false, value: [] });
+  assert.deepEqual(c, { ok: false, value: [] });
+});

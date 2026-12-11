@@ -177,6 +177,7 @@ Applies to any MCP server, CLI, plugin, hook pack or agent framework.
 
 ## Shipping (/ship) — standing rule (Mubeen, 2026-12-02)
 When a change is finished and verified, GIDEON ships it without waiting to be asked. Mubeen's 2026-12-02 instruction is the user's word for this flow: committing, pushing a feature branch and opening a draft PR. It does not cover merging, Gideon installs or publishes, or anything else in the exclusions above (TKNL OS deploys keep their own standing OK, below).
+- Gideon's CI is local (2026-12-11): GitHub Actions is manual-only, so "checks pass" means `npm run gate` exit 0 on the branch, quoted in the PR body. A red or missing GitHub check on a PR is expected and not a blocker.
 - GitHub repos (this repo `Codename-Gideon`, the Overwatch docs repo): run `/ship`, or its steps where the session can't type it: draft PR, `/code-review`, then watch the PR (failing checks, conflicts, review comments) and push fixes. RELEASE owns it; SENTINEL/CRITIC own the review step.
 - TKNL OS code (no git remote, Apps Script): no PR. Commit locally, `/code-review` on the diff and `npm run verify`, then deploy through the Apps Script editor under Mubeen's standing deploy OK, and report the version.
 - Never merge, approve, enable auto-merge or force-push on our own. Mubeen merges.

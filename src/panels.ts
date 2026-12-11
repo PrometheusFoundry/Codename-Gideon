@@ -3,6 +3,8 @@ import { openInBrowser } from "./nodes";
 import { esc } from "./types";
 import { ic, paint } from "./icons";
 import { GH_KINDS, ghArgs, ghRows, type GhKind } from "./github";
+import { settle } from "./usage";
+const SOURCE_MS = 15_000; // per usage source; one slow Codex home must not blank the page
 
 interface CmdOut { code: number; stdout: string; stderr: string }
 const h = (html: string) => Object.assign(document.createElement("div"), { className: "panel", innerHTML: html });
@@ -147,11 +149,14 @@ export function mountUsage(body: HTMLElement, dirs: () => string[], codexHomes: 
   body.append(p);
   async function refresh() {
     const days = [...Array(14)].map((_, i) => new Date(Date.now() - (13 - i) * 864e5).toISOString().slice(0, 10));
-    const [rows, codex] = await Promise.all([
-      invoke<Row[]>("claude_usage", { dirs: dirs(), since: days[0] }),
-      Promise.all(codexHomes().map((home) => invoke<{ day: string; input: number; output: number }[]>("codex_tokens", { home, since: days[0] })))
-        .then((x) => x.flat()),
+    type CodexDay = { day: string; input: number; output: number };
+    const [cl, ...cx] = await Promise.all([
+      settle(invoke<Row[]>("claude_usage", { dirs: dirs(), since: days[0] }), SOURCE_MS, [] as Row[]),
+      ...codexHomes().map((home) => settle(invoke<CodexDay[]>("codex_tokens", { home, since: days[0] }), SOURCE_MS, [] as CodexDay[])),
     ]);
+    const rows = cl.value as Row[];
+    const codex = (cx as { ok: boolean; value: CodexDay[] }[]).flatMap((x) => x.value);
+    const missing = [...(cl.ok ? [] : ["Claude Code"]), ...(cx.some((x) => !x.ok) ? ["Codex"] : [])];
     const per = days.map((d) => ({
       claude: rows.filter((r) => r.day === d).reduce((a, r) => a + r.input + r.output, 0),
       codex: codex.filter((r) => r.day === d).reduce((a, r) => a + r.input + r.output, 0),
@@ -165,7 +170,7 @@ export function mountUsage(body: HTMLElement, dirs: () => string[], codexHomes: 
       return col;
     }));
     const sum = (k: "claude" | "codex") => per.reduce((a, x) => a + x[k], 0);
-    q(p, ".totals").textContent = `Claude ${fmt(sum("claude"))} · Codex ${fmt(sum("codex"))}`;
+    q(p, ".totals").textContent = `Claude ${fmt(sum("claude"))} · Codex ${fmt(sum("codex"))}${missing.length ? ` · no data from ${missing.join(", ")} (failed or over ${SOURCE_MS / 1000}s)` : ""}`;
     const byProject = new Map<string, number>();
     rows.forEach((r) => byProject.set(r.project, (byProject.get(r.project) ?? 0) + r.input + r.output));
     const top = [...byProject].sort((a, b) => b[1] - a[1]).slice(0, 6);

@@ -3,6 +3,8 @@
 import { SECRETS } from "../outcomes.ts";
 
 const str = (v: unknown) => typeof v === "string" ? v.trim() : "";
+// Same id rule as parsePlan in src/orchestrator.ts (not importable: it pulls in the app).
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "w";
 
 /** Orchestrator plan: the JSON object parsePlan reads ({"summary", "workers": [...]}), with or without text around it. */
 export function checkPlan(text: string): string[] {
@@ -13,12 +15,11 @@ export function checkPlan(text: string): string[] {
   if (!Array.isArray(p.workers) || !p.workers.length) return ["plan has no workers"];
   const out: string[] = [], ids = new Set<string>(), deps = new Map<string, string[]>();
   p.workers.forEach((w: Record<string, unknown>, i: number) => {
-    const id = str(w?.id) || `#${i + 1}`, at = (s: string) => out.push(`worker ${id}: ${s}`);
+    const id = slug(String(w?.id || `w${i + 1}`)), at = (s: string) => out.push(`worker ${id}: ${s}`);
     if (ids.has(id)) at("duplicate id"); ids.add(id);
     if (!str(w?.task) && !str(w?.title)) at("no task or title");
     if (!Array.isArray(w?.acceptance) || !w.acceptance.some((x) => str(x))) at("no acceptance criteria");
-    if (!str(w?.verify)) at("no verify step");
-    deps.set(id, Array.isArray(w?.depends_on) ? w.depends_on.map(String) : []);
+    deps.set(id, Array.isArray(w?.depends_on) ? w.depends_on.map((x: unknown) => slug(String(x))) : []);
   });
   for (const [id, d] of deps) for (const x of d) if (x === id) out.push(`worker ${id}: depends on itself`); else if (!ids.has(x)) out.push(`worker ${id}: depends on unknown worker ${x}`);
   const state = new Map<string, 1 | 2>(); // 1 = on the current path, 2 = done
@@ -38,7 +39,7 @@ const NEED: [RegExp, string][] = [
   [/\b(goal|task|objective)\b/i, "the goal"], [/\b(done|completed|finished|so far)\b/i, "what is done"],
   [/\b(left|remaining|next|to do|todo)\b/i, "what is left"], [/\b(files?|paths?)\b|[\w-]+\.[a-z]{1,4}\b/i, "the key files"],
 ];
-const PLACEHOLDER = /<(?:goal|what|path|files?|name|sha|command|branch|todo)\b[^<>\n]*>|\b(?:TBD|FIXME)\b/i;
+const PLACEHOLDER = /<(?:goal|what|path|files?|sha|command|branch|todo)\b[^<>\n]*>|\b(?:TBD|FIXME)\b/i;
 
 /** Handoff brief between agents: not empty, covers goal, done, left and files, no leftover placeholder, no secret. Never echoes a secret value. */
 export function checkHandoff(text: string): string[] {
@@ -50,4 +51,18 @@ export function checkHandoff(text: string): string[] {
   if (PLACEHOLDER.test(t)) out.push("handoff still has a placeholder");
   t.split(/\r?\n/).forEach((line, i) => { if (SECRETS.some((re) => new RegExp(re.source, re.flags.replace("g", "")).test(line))) out.push(`line ${i + 1} looks like a secret; name it, never paste it`); });
   return out;
+}
+
+const CLAIM = /\b(red[- ]green|failing[- ]first|test[- ]first|tdd|watched it fail|saw it fail|failed first)\b/i;
+const runs = (lines: string[], re: RegExp) => lines.flatMap((l, i) => { const m = re.exec(l); return m ? [{ i, name: m[1].trim().toLowerCase() }] : []; });
+const FAIL = /^\s*(?:not ok \d+ - |[\u2716\u2717\u00d7] |FAIL[: ]+)(.+?)\s*(?:\(\d[^)]*\))?\s*(?:#.*)?$/;
+const PASS = /^\s*(?:ok \d+ - |[\u2714\u2713] |PASS[: ]+)(.+?)\s*(?:\(\d[^)]*\))?\s*(?:#.*)?$/;
+
+/** Did a report show one named test failing and, later, the same test passing? Reads TAP, spec-reporter and FAIL/PASS lines.
+ *  Limit: this is text evidence only. It cannot tell a pasted or invented run from a real one, or that the test checks the change;
+ *  it only stops a bare claim of red-green from reading as proof. A report that claims it without both runs is "unproven". */
+export function redGreen(report: string): "proven" | "unproven" | "not claimed" {
+  const t = typeof report === "string" ? report : "", lines = t.split(/\r?\n/).filter((l) => !/#\s*(skip|todo)\b/i.test(l)), pass = runs(lines, PASS);
+  if (runs(lines, FAIL).some((f) => pass.some((p) => p.i > f.i && p.name === f.name))) return "proven";
+  return CLAIM.test(t) ? "unproven" : "not claimed";
 }

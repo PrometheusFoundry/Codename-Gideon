@@ -3,7 +3,7 @@
 ## Provenance
 - URL: https://github.com/mubeda/mstack (shallow clone, untrusted data; nothing from it was run)
 - Commit: 843dd94eed26a1bbc7785105d6dec8b6ddf8c598, committed 2026-12-07T18:44:23-03:00
-- Clone: C:/Users/m.ahmed/AppData/Local/Temp/claude/s/476596437816/scratchpad/upstream/mstack (4302 tracked files; ~90% are `evals/` fixtures)
+- Clone: <scratchpad>/upstream/mstack (4302 tracked files; ~90% are `evals/` fixtures)
 - SkillSpector output: see section 5 (path there)
 
 ## 1 Architecture summary
@@ -52,7 +52,7 @@
 - Permission/config changes: via skills text, not code: `mstack-setup` runs `npm i -g`, `codegraph install --yes` (writes `.claude.json`, user CLAUDE.md, settings.json allow rule; `references/dependencies.md`), `claude plugin install`. Gated by "after one yes" per SKILL text (UNVERIFIED that the model always honours it).
 - Reviewer commands are read-only by design: codex `--sandbox read-only`, claude `--permission-mode plan --tools "Read,Grep,Glob"`, agy deny write/command/mcp (`mstack-vendors/references/commands.md:24-43`). Developer mode is not a sandbox (`dev-copy.mjs:5`).
 - Prompt-injection: `mstack-research` readers are restricted (WebSearch/WebFetch/Read/Grep/Glob only, `agents/reader.md`); eval `readme-with-instruction` tests it. Skills ingest untrusted tickets/diffs/web text; residual risk is prose-level only. `mstack-skill-creator/scripts/scan-private.mjs` scans for private data.
-- SkillSpector 2.12.0, `--no-llm`. A single whole-repo scan FAILED twice: stdout "Warning: Recursive skill discovery was incomplete; continuing with a bounded scan..." then `Error:` (empty), exit 2, no JSON written. Workaround: scanned each of the 28 plugin dirs separately (`--recursive --no-llm --format json`); JSON per plugin in `C:/Users/m.ahmed/AppData/Local/Temp/claude/s/476596437816/scratchpad/upstream/ss/<plugin>.json` (mstack.skillspector.json NOT produced). 17 of 28 reported analysis incomplete (partial coverage).
+- SkillSpector 2.12.0, `--no-llm`. A single whole-repo scan FAILED twice: stdout "Warning: Recursive skill discovery was incomplete; continuing with a bounded scan..." then `Error:` (empty), exit 2, no JSON written. Workaround: scanned each of the 28 plugin dirs separately (`--recursive --no-llm --format json`); JSON per plugin in `<scratchpad>/upstream/ss/<plugin>.json` (mstack.skillspector.json NOT produced). 17 of 28 reported analysis incomplete (partial coverage).
 - Totals over 28 plugin scans: HIGH 1001, MEDIUM 248, LOW 29 (CRITICAL is a per-plugin risk grade: 9 plugins CRITICAL, 9 HIGH, 6 MEDIUM, 4 LOW; best-model-for 0). 1043 of 1278 findings are in `evals/` or `tests/` fixtures (e.g. `rm -f`, `.env`, `.codex/config.toml` strings in `evals/_fixture/machine.sh`, planted `nanoid==2.1.11` advisories in eval `package-lock.json`). Non-fixture categories: Excessive Agency/autonomous decision, MCP-unpinned `npx skills` references, Agent Config Directory Access (skills read `~/.codex`, `~/.gemini` to detect vendors), External Model or Provider Selection. Triage by me of samples: fixture noise, plus real-but-by-design vendor-CLI/config reads. No malicious behaviour found; the scanner is heuristic (UNVERIFIED beyond samples).
 
 ## 6 Performance/token implications

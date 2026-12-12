@@ -1,6 +1,6 @@
 # Integration roadmap and risks
 
-Status: PROPOSED, AWAITING USER APPROVAL. Design: [INTEGRATION_ARCHITECTURE](INTEGRATION_ARCHITECTURE.md).
+Status: APPROVED by the user on 2026-12-11. Design: [INTEGRATION_ARCHITECTURE](INTEGRATION_ARCHITECTURE.md).
 
 Each phase is sized for one session, lands as its own commits with tests, and can be reverted alone. Each ends with a handoff update in `STACKS_HANDOFF.md` and the vault.
 

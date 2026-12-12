@@ -1,6 +1,6 @@
 # Engineering Intelligence Layer: proposed architecture
 
-Status: PROPOSED, AWAITING USER APPROVAL. Nothing here is built. Baseline: `369759a` (0.9.61).
+Status: APPROVED by the user on 2026-12-11, all three decisions as recommended. Built so far: see [STACKS_HANDOFF](STACKS_HANDOFF.md). Baseline: `369759a` (0.9.61).
 Evidence: [gideon-baseline](upstream-notes/gideon-baseline.md), [UPSTREAM_AUDIT](UPSTREAM_AUDIT.md), [UPSTREAM_COMPATIBILITY](UPSTREAM_COMPATIBILITY.md).
 
 ## Decision in one paragraph
@@ -16,7 +16,6 @@ src/capabilities/
   registry.ts     types, validation, merge of the four manifests, enable/disable
   select.ts       task facts -> capability ids (no model call)
   gates.ts        ten gates -> PASS | FAIL | BLOCKED | NOT APPLICABLE, with evidence
-  guard.ts        rule table for destructive commands, shared test vectors with Rust
   mstack.ts  pstack.ts  gstack.ts  astack.ts    one manifest per upstream (the adapter)
 src/engineering.ts   the one UI panel
 ```
@@ -86,6 +85,8 @@ Gideon already registers a `PreToolUse` status hook for every Claude console. It
 
 Checked in the [hooks documentation](https://code.claude.com/docs/en/hooks): the deny format, HTTP hooks, and that settings hooks also fire for sub-agents. Without `onFailure: "block"` a failed or slow call lets the command through; that field needs Claude Code 2.1.295 or later, so the guard must check the version and show as unavailable below it (this machine has 2.1.334). The "ask" decision is UNVERIFIED.
 
+The rules start from `src/cmdguard.ts`, which `main` gained on 2026-12-11 and which only warns. The guard blocks four of its cases: recursive delete of a protected or root path, force push, `git reset --hard` and `git clean -f`. The rest stay warnings, because agents have valid uses for them. It is active only with the engineering setting on.
+
 Limits: it covers Claude consoles only, and it stops mistakes, not a hostile agent.
 
 ## Handoffs, Obsidian and GitHub
@@ -114,7 +115,7 @@ One panel, "Engineering", opened from the add menu and the command palette. Thre
 | mstack vendor fan-out and setup | Paid accounts, global installs | Gideon router |
 | All upstream telemetry, auto-update, auto-merge | Breaks project rules | Nothing |
 
-## Decisions needed
+## Decisions (approved 2026-12-11)
 
 1. **Approach.** Approve native reimplementation with one manifest per upstream, as above. Recommended.
 2. **Merging.** Pipeline `autoMerge` defaults to on (`src/pipeline.ts:82`). Gate 10 needs it off by default. Recommended: turn it off; it stays a per-pipeline choice. This changes existing behaviour, and switching the layer off does not undo it.

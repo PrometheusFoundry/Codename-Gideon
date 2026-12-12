@@ -119,3 +119,11 @@ export function liveLimits(v: LimitsView, summaryNowMs: number, nowMs: number): 
   const keep = (w?: { pct: number; resetsAt: number }) => (w && w.resetsAt > nowMs ? w : undefined);
   return { state: "ok", ageMs: v.ageMs + Math.max(0, nowMs - summaryNowMs), fiveHour: keep(v.fiveHour), sevenDay: keep(v.sevenDay) };
 }
+
+/** One source per call, each with its own hard timeout (FAFO idea): a hung or failing source gives `fallback` and ok:false
+ *  instead of blanking every other source on the page. Never rejects. */
+export function settle<T>(p: Promise<T>, ms: number, fallback: T): Promise<{ ok: boolean; value: T }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<{ ok: boolean; value: T }>((res) => { timer = setTimeout(() => res({ ok: false, value: fallback }), ms); });
+  return Promise.race([p.then((value) => ({ ok: true, value }), () => ({ ok: false, value: fallback })), late]).finally(() => clearTimeout(timer));
+}

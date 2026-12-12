@@ -49,6 +49,8 @@ import { chirp, chirpFor, greet } from "./chirp";
 import { checkSettings, repairSettings } from "./settingscheck";
 import { type Board, type Ctx, type Kind, type Link, type LinkType, type Node, type Profile, type Saved, type Settings, DEFAULT_SETTINGS, uid, esc } from "./types";
 import { safeToken, safeUrl, insideRoot } from "./guard";
+import { NAV, SETTINGS as NAV_SETTINGS, digitFor } from "./nav";
+import { mountShell, applyShell, toggleRail } from "./shell";
 import { SearchAddon } from "@xterm/addon-search";
 
 type Status = "stopped" | "idle" | "working" | "needs" | "exited";
@@ -117,6 +119,8 @@ const els = new Map<string, HTMLElement>();
 let state: Saved = { version: 1, active: "", boards: [], profiles: [], presets: [] };
 let focused = "";
 let gideon: CommandApi | undefined;
+let lastBoard = ""; // the canvas the sidebar's Boards item returns to (new layout)
+const newLayout = () => document.body.classList.contains("nl");
 /** Commands from GIDEON need an open board; use the first one without leaving the command center. */
 function ensureBoard() { const b = state.boards.find((x) => !state.archived?.includes(x.cwd)) ?? state.boards[0]; if (!active() && b) switchTo(b.id), gideon?.show(); }
 let zTop = 1;
@@ -348,6 +352,7 @@ function switchTo(id: string) {
   gideon?.hide();
   if (id && state.ui) state.ui.home = false;
   state.active = id;
+  if (id) lastBoard = id;
   worlds.forEach((w, k) => (w.hidden = k !== id));
   renderTabs();
   const b = active();
@@ -509,6 +514,7 @@ window.addEventListener("gideon:resume-in-console", (e) => {
 
 function goHome() {
   gideon?.hide();
+  lastBoard = state.active || lastBoard;
   (state.ui ??= {}).home = true;
   state.active = "";
   worlds.forEach((w) => (w.hidden = true));
@@ -839,8 +845,10 @@ const setVal = (f: HTMLFormElement, name: string, v: unknown) => ((f.elements.na
 // ---------- consoles ----------
 function openQuick() {
   const b = active();
-  if (!b) return;
   const cmd = (label: string, hint: string, run: () => void) => ({ label, hint, kind: "command" as const, run });
+  // Same list, labels and number keys as the sidebar (src/nav.ts).
+  const navItems = [...NAV, NAV_SETTINGS].map((n) => cmd(`Go to ${n.label}`, digitFor(n.id) ? `${digitFor(n.id)} · ${n.hint}` : n.hint, () => gideon?.nav(n.id)));
+  if (!b) return quickOpen(() => navItems, async () => []);
   quickOpen(() => [
     // Empty query: what needs you comes first (attention order), each row with its live dot and how long ago it changed.
     ...state.boards.filter((x) => x.cwd === b.cwd).flatMap((x) => consoles(x).map((n) => {
@@ -883,6 +891,7 @@ function openQuick() {
     cmd("Open GIDEON command center", "", () => gideon?.show()),
     cmd("Projects home", "Ctrl+Shift+H", goHome),
     cmd("Settings", "", () => $<HTMLButtonElement>("#settingsBtn").click()),
+    ...navItems,
   ], async () => (await invoke<string[]>("list_files", { root: b.cwd, ext: "*" })).map((f) => ({
     label: f, hint: "file", kind: "file" as const, run: () => { addNode({ kind: "file", title: f.split("/").pop()!, data: { path: `${b.cwd}/${f}` } }); } })));
 }
@@ -2552,10 +2561,12 @@ function renderSidebar() {
     nm.append(bell);
     paint(bell);
     head.append(nm, mk("small", "", branches.get(cwd) ? "⑂ " + branches.get(cwd) : ""));
-    head.title = (closed ? "Expand " : "Collapse ") + cwd;
+    head.title = newLayout() ? `Open ${cwd}. The arrow folds it` : (closed ? "Expand " : "Collapse ") + cwd;
     const toggle = () => { ((state.ui ??= {}) as any).sbClosed = { ...ui.sbClosed, [cwd]: !closed }; save(); renderSidebar(); };
-    head.onclick = toggle;
-    head.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle());
+    // New layout: this tree is the sidebar's project list, so the name opens the project's page and the chevron folds it.
+    const open = () => gideon?.openProject(cwd);
+    head.onclick = (e) => newLayout() && gideon && !(e.target as HTMLElement).closest(".chev") ? open() : toggle();
+    head.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), newLayout() && gideon && e.key === "Enter" ? open() : toggle());
     const rows = closed ? [] : pboards.map((b) => {
       const cons = consoles(b);
       const count = (s: Status) => cons.filter((n) => live.get(n.id)?.status === s).length;
@@ -2587,8 +2598,8 @@ function renderSidebar() {
     const add = mk("button", "sbAdd", "+ workspace");
     add.onclick = () => newWorkspace(cwd);
     return closed ? [head] : [head, ...rows, add];
-  }), (() => { const o = mk("button", "sbAdd", "＋ New project"); o.onclick = () => newProjectDialog(); return o; })(),
-  (() => { const o = mk("button", "sbAdd", "Open existing folder"); o.onclick = openProject; return o; })());
+  }), (() => { const o = mk("button", "sbAdd sbNew", "＋ New project"); o.onclick = () => newProjectDialog(); return o; })(),
+  (() => { const o = mk("button", "sbAdd sbNew", "Open existing folder"); o.onclick = openProject; return o; })());
 }
 
 // ---------- keyboard shortcuts (editable in Settings) ----------
@@ -2643,7 +2654,7 @@ function handleShortcut(e: KeyboardEvent) {
     if (list.length) jumpTo(list); else cmdOut.textContent = "Nobody needs you right now.";
   }
   if ((action === "splitRight" || action === "splitDown") && f) split(boardOf(f.id), f, action === "splitRight" ? "right" : "down");
-  if (action === "sidebar") toggleSidebar();
+  if (action === "sidebar") newLayout() ? toggleRail() : toggleSidebar();
   if (action === "notifications") toggleBell();
   if (action === "home") goHome();
   if (action === "fit") fitAll();
@@ -3651,8 +3662,8 @@ function renderInspector() {
   }
 }
 
-const DARK_TERM = { background: "#0e0e0e", foreground: "#e6e6e6", cursor: "#e8604d", cursorAccent: "#0e0e0e",
-  selectionBackground: "rgba(232, 96, 77, 0.35)", black: "#1a1a1a", brightBlack: "#555555", red: "#d94545",
+const DARK_TERM = { background: "#111113", foreground: "#e6e6e6", cursor: "#e8604d", cursorAccent: "#111113",
+  selectionBackground: "rgba(232, 96, 77, 0.35)", black: "#1a1a1a", brightBlack: "#7c7c85", red: "#d94545",
   green: "#6db86d", yellow: "#e8b048", blue: "#5a8fd4", magenta: "#a78bfa", cyan: "#2bbcb3", white: "#c0c0c0",
   brightWhite: "#f5f5f5" };
 const LIGHT_TERM = { background: "#fbfaf7", foreground: "#1f1d1a", cursor: "#c2432f", cursorAccent: "#fbfaf7",
@@ -3678,6 +3689,7 @@ function applyLook() {
   const fs = +settings().fontSize || 13;
   live.forEach((L, id) => { if (L.term.options.fontSize !== fs) { L.term.options.fontSize = fs; fitNode(id); } });
   document.body.classList.toggle("noVoice", !settings().voice);
+  applyShell();
 }
 
 // ---------- role library ----------
@@ -3981,10 +3993,13 @@ document.addEventListener("keydown", (e) => {
     archive: archiveProject, restore: restoreProject, remove: removeProject, rename: renameProject, move: moveProject, listRemoved, restoreRemoved, newProject: () => newProjectDialog(), openFolder: openProject,
     newWorkspace: (cwd) => { newWorkspace(cwd); }, closeWorkspace: async (id) => { const b = state.boards.find((x) => x.id === id); if (b && await closeBoard(b)) gideon?.show(); },
     openBoard: (id) => switchTo(id),
-    showText: (t, x) => showText(t, x), openSettings: () => $<HTMLButtonElement>("#settingsBtn").click(), goBoards: () => { goHome(); }, switchBoard: (id) => { switchTo(id); gideon?.show(); }, goTo, save,
+    showText: (t, x) => showText(t, x), openSettings: () => $<HTMLButtonElement>("#settingsBtn").click(),
+    // New layout: Boards returns to the last canvas (Home when there is none). Old layout: the projects home, as before.
+    goBoards: () => { const b = newLayout() && state.boards.find((x) => x.id === (state.active || lastBoard)); if (b) switchTo(b.id); else goHome(); }, switchBoard: (id) => { switchTo(id); gideon?.show(); }, goTo, save,
     mission: (cwd) => projectMission(cwd)?.control, missionBoard: (cwd) => projectMission(cwd)?.board,
   });
   $("#gideonBtn").onclick = () => gideon?.show();
+  mountShell({ ui: () => (state.ui ??= {}), save, enabled: () => settings().newLayout !== false, nav: (id) => gideon?.nav(id) });
   gideon.show(); // GIDEON is the landing view; "Boards" or Home returns to the projects
   if (settings().voice) greet();
   

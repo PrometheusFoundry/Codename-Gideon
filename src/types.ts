@@ -42,6 +42,7 @@ export interface Settings {
   background: "dots" | "grid" | "plain";
   theme: "system" | "light" | "dark"; // colour theme; "system" follows the OS
   reduceEffects: boolean; // no animations, shimmer or glows (also follows the OS reduced-motion setting)
+  newLayout: boolean;    // UI redesign: one sidebar and one top bar on every screen; off brings back the old layout
   fontSize: string;      // terminal font size in px
   voice: boolean;        // push-to-talk and spoken replies at all
   announce: boolean;     // speak "done" / "needs you" / failures
@@ -67,7 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoApprove: false, claudeApp: true, plannerEngine: "cli", plannerCli: "claude -p", plannerUrl: "https://api.groq.com/openai/v1",
   plannerModel: "openai/gpt-oss-120b", plannerKey: "", studioCli: "claude -p", voiceModel: "Xenova/whisper-base", speak: true,
   ttsVoice: "af_heart", dumpModel: "light", voiceBrain: "local:qwen3.5:0.8b", // free NVIDIA tier, then the local fallback: works when Claude is capped
-  gpu: true, desktopNotify: true, shell: "powershell", background: "dots", theme: "system", reduceEffects: false, fontSize: "13", voice: true, announce: true, maxWorkers: 4, maxRetries: 2, dailyTokens: 0, taskTokens: 0,
+  gpu: true, desktopNotify: true, shell: "powershell", background: "dots", theme: "system", reduceEffects: false, newLayout: true, fontSize: "13", voice: true, announce: true, maxWorkers: 4, maxRetries: 2, dailyTokens: 0, taskTokens: 0,
   // Matrix 2026-10-24 (docs/gideon-directive-assessment.md §5): bolt-e4b 0.2-0.5 s, minimax-m3.1-flash 0.2-0.7 s, lightning 2-5 s, all PASS
   // (text, classify, JSON, tools). super-vl answers as private/nvidia/nemotron-3.5-super-120b-a12b, gpt-oss-20b 7-13 s: kept as options only.
   // deepseek-v4.1-flash and glm-5.3-flash timed out at 60 s.
@@ -95,7 +96,7 @@ export interface AgileCard { id: string; title: string; notes: string; project: 
   priority: "P1" | "P2" | "P3"; status: "backlog" | "sent" | "done"; createdAt: number; sentAt?: number; missionNode?: string }
 export interface ChatMsg { from: "you" | "gideon"; text: string; at: number; error?: boolean; model?: string; note?: string; report?: boolean /* console output: never sent to the chat model */ }
 export interface Saved { version: 1; active: string; boards: Board[]; profiles?: Profile[]; presets?: Preset[];
-  settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; activity?: boolean; inspector?: boolean; sessionStart?: number; neuralProject?: string; chats?: Record<string, ChatMsg[]> /* by project folder; "" is the Overview chat */; chatFull?: boolean; langflow?: Record<string, { projectId: string; flowId: string; hash: string }> /* by project folder */; code?: Record<string, { model?: string; effort?: string; mode?: string; session?: string }> /* Code tab picks, by project folder */; vault?: { open?: string; view: "edit" | "preview" | "graph" } /* project Vault tab */ };
+  settings?: Partial<Settings>; memory?: string; ui?: { sidebar?: boolean; home?: boolean; shellW?: number /* new layout sidebar width */; shellRail?: boolean /* sidebar collapsed to icons */; activity?: boolean; inspector?: boolean; sessionStart?: number; neuralProject?: string; chats?: Record<string, ChatMsg[]> /* by project folder; "" is the Overview chat */; chatFull?: boolean; langflow?: Record<string, { projectId: string; flowId: string; hash: string }> /* by project folder */; code?: Record<string, { model?: string; effort?: string; mode?: string; session?: string }> /* Code tab picks, by project folder */; vault?: { open?: string; view: "edit" | "preview" | "graph" } /* project Vault tab */ };
   templates?: { name: string; nodes: Node[]; links: Link[] }[]; automations?: any[];
   projectNames?: Record<string, string> /* display name per project folder */;
   archived?: string[] /* project folders hidden from the lists; nothing about them is deleted */;

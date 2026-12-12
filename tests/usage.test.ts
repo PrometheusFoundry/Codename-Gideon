@@ -217,3 +217,28 @@ test("limitsView: written_at in seconds or ms gives the same age", () => {
   assert.equal((ms as any).ageMs, 60_000);
   assert.deepEqual(sec, ms);
 });
+
+// ----- 0.9.62: the page reads a Rust summary (usage_summary); these guard the TS side of that seam -----
+import { dayBounds, liveLimits } from "../src/usage.ts";
+import { readFileSync } from "node:fs";
+test("dayBounds: seven local days, oldest first, contiguous, the last one holds now", () => {
+  const now = new Date(2026, 10, 8, 9, 30).getTime(), d = dayBounds(now, 7);
+  assert.equal(d.length, 7); assert.equal(d[6].day, "2026-11-08"); assert.equal(d[0].day, "2026-11-02");
+  for (let i = 1; i < 7; i++) assert.equal(d[i].start, d[i - 1].end);
+  assert.ok(d[6].start <= now && now < d[6].end);
+  assert.deepEqual(dayBounds(now, 0), []);
+});
+test("liveLimits: ages the file view and drops a window whose reset has passed since the scan", () => {
+  const t0 = 1_800_000_000_000, v = limitsView(JSON.stringify({ written_at: t0 - 60_000, rate_limits: { five_hour: { used_percentage: 10, resets_at: (t0 + 30_000) / 1000 }, seven_day: { used_percentage: 5, resets_at: (t0 + 3600_000) / 1000 } } }), t0);
+  const a = liveLimits(v, t0, t0 + 10_000) as any; assert.equal(a.ageMs, 70_000); assert.ok(a.fiveHour && a.sevenDay);
+  const b = liveLimits(v, t0, t0 + 30_000) as any; assert.equal(b.fiveHour, undefined); assert.ok(b.sevenDay);
+  assert.deepEqual(liveLimits({ state: "none" }, t0, t0 + 5), { state: "none" });
+});
+test("the Usage page asks the Rust core for its numbers", () => {
+  const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const cmd = src("../src/command.ts");
+  assert.ok(cmd.includes('invoke<UsageSummary>("usage_summary"'));
+  for (const gone of ['invoke<unknown[]>("usage_scan"', '"usage_llm_log"', "claude-limits.json"]) assert.ok(!cmd.includes(gone), gone);
+  assert.ok(src("../src-tauri/src/lib.rs").includes("usage_cmd::usage_summary"));
+  assert.ok(src("../src-tauri/src/usage_cmd.rs").includes("pub async fn usage_summary"));
+});

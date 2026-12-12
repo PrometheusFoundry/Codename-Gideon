@@ -122,3 +122,19 @@ export function staleReport(lines: string[], at: number, summary: string, lastRa
 export const sendMark = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 30);
 
 export const verdictLabel =(v: Verdict) => v === "verified" ? "done" : v === "unverified" ? "done (unverified)" : "failed";
+
+const lastBlock = (lines: string[]) => lines.findLastIndex((l) => /^@@BLOCKED(?:[\s:]|$)/.test(l));
+
+/** Identifies the last @@BLOCKED on screen by the text leading up to it, so a later block with the same reason is a different one. Letters and digits only: wrapping does not change it. */
+export function blockedKey(lines: string[]): string | undefined {
+  const at = lastBlock(lines);
+  return at < 0 ? undefined : lines.slice(0, at + 1).join("").replace(/[^\p{L}\p{N}@]+/gu, "").slice(-200);
+}
+
+/** Index of the real @@BLOCKED line, or -1. Ignores a contract echo ("@@BLOCKED, then ..."), a line before the echo of the latest send, and the block already handled (`handled`, its blockedKey). lines are trimmed. */
+export function blockedAt(lines: string[], mark: string | undefined, handled: string | undefined): number {
+  const at = lastBlock(lines);
+  if (at < 0) return -1;
+  if (mark && lines.findLastIndex((l) => l.replace(/\s+/g, " ").includes(mark)) >= at) return -1;
+  return handled?.endsWith(blockedKey(lines)!) ? -1 : at; // endsWith: as the block scrolls up, less of the text before it is left
+}

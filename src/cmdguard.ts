@@ -13,10 +13,12 @@ function segments(cmd: string): Tok[][] {
   for (let i = 0; i < cmd.length; i++) {
     const ch = cmd[i];
     if (quote) { if (ch === quote) quote = ""; else cur += ch; continue; }
+    if (ch === "\\" && (cmd[i + 1] === "\n" || (cmd[i + 1] === "\r" && cmd[i + 2] === "\n"))) { i += cmd[i + 1] === "\n" ? 1 : 2; continue; } // line continuation: joined
+    if (ch === "#" && !has) { while (i + 1 < cmd.length && cmd[i + 1] !== "\n" && cmd[i + 1] !== "\r") i++; continue; } // a comment starts a word only; a#b and URL#frag stay
     if (ch === '"' || ch === "'") { if (!has) q = true; quote = ch; has = true; }
     else if (ch === "&" && cmd[i + 1] !== "&" && (cmd[i - 1] === ">" || cmd[i - 1] === "<" || cmd[i + 1] === ">")) { cur += ch; has = true; } // 2>&1, >&2, &>file are redirections
-    else if (ch === ";" || ch === "|" || ch === "&" || ch === "\n" || ch === "\r") { cut(); if (ch === "&" && cmd[i + 1] === "&") i++; }
-    else if (/\s/.test(ch)) word();
+    else if (ch === ";" || ch === "|" || ch === "&" || ch === "(" || ch === ")" || ch === "\n" || ch === "\r") { cut(); if (ch === "&" && cmd[i + 1] === "&") i++; }
+    else if (/[\s\u0085]/.test(ch)) word(); // U+0085 is white space in the Rust port too
     else { cur += ch; has = true; }
   }
   cut();
@@ -25,7 +27,8 @@ function segments(cmd: string): Tok[][] {
 
 const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase().replace(/%appdata%|\$\{?(env:)?appdata\}?/g, "~/appdata/roaming").replace(/%userprofile%|\$\{?(env:)?(home|userprofile)\}?/g, "~").replace(/\/{2,}/g, "/");
 const DANGER = new Set(["/", "/*", "~", "~/", "~/*", "*", "c:", "c:/", "c:/*", "./*"]);
-const isDanger = (p: string) => DANGER.has(norm(p));
+const DRIVE = /^(\/mnt)?(\/[a-z]|[a-z]:)(\/\*?)?$/, HOMEDIR = /^(\/mnt)?(\/[a-z]\/users|[a-z]:\/users|\/home|\/users)\/[^/]+(\/\*?)?$/; // /c, D:\, /c/Users/name, C:\Users\name\*, /home/name, /Users/name
+const isDanger = (p: string) => { const n = norm(p); return DANGER.has(n) || DRIVE.test(n) || HOMEDIR.test(n); };
 function inRoot(p: string, roots: string[]): boolean {
   const t = norm(p) + "/";
   return roots.some((raw) => {
@@ -58,11 +61,16 @@ export function checkCommand(cmd: unknown, protectedRoots: string[] = []): Findi
       seg.forEach((x, i) => { const m = !x.q && /^(\d*|&)>>?(?!&)(.*)$/.exec(x.t); if (m) { const p = m[2] || seg[i + 1]?.t; if (p && !p.startsWith("&")) targets.push(p); } });
       for (const p of targets) if (inRoot(p, roots)) add("protected-write", `redirect into protected path ${p}`);
       let k = 0;
-      while (k < raw.length && (/^[A-Za-z_]\w*=/.test(raw[k]) || /^(sudo|command|env|nohup)$/i.test(raw[k]))) k++;
+      for (;;) { // skip assignments, simple wrappers, shell keywords and `timeout [opts] N`
+        const w = raw[k] ?? "";
+        if (/^[A-Za-z_]\w*=/.test(w) || /^(sudo|command|env|nohup|then|do|else|elif|if|while|until|time|!|\{)$/i.test(w)) k++;
+        else if (w.toLowerCase() === "timeout") { k++; while (raw[k]?.startsWith("-")) k += /^(-[ks]|--(kill-after|signal))$/.test(raw[k]) ? 2 : 1; if (/^\d[\d.]*[smhd]?$/.test(raw[k] ?? "")) k++; }
+        else break;
+      }
       const name = (raw[k] ?? "").replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase();
       const args = raw.slice(k + 1);
       const flag = (re: RegExp) => args.some((a) => re.test(a));
-      const paths = args.filter((a) => !/^-/.test(a) && !/^\/[A-Za-z]$/.test(a) && !/^\d*>/.test(a));
+      const paths = args.filter((a) => !/^-/.test(a) && (name === "rm" || !/^\/[A-Za-z]$/.test(a)) && !/^\d*>/.test(a));
       const script = depth < 3 ? inner(name, args) : undefined;
       if (script) scan(script, depth + 1);
       if (name === "git") {

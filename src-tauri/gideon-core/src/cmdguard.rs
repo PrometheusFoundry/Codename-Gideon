@@ -13,7 +13,11 @@ static APPDATA: LazyLock<Regex> = LazyLock::new(|| re(r"%appdata%|\$\{?(env:)?ap
 static HOME: LazyLock<Regex> = LazyLock::new(|| re(r"%userprofile%|\$\{?(env:)?(home|userprofile)\}?"));
 static SLASHES: LazyLock<Regex> = LazyLock::new(|| re(r"/{2,}"));
 static ASSIGN: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z_][A-Za-z0-9_]*="));
-static PREFIX: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(sudo|command|env|nohup)$"));
+static PREFIX: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(sudo|command|env|nohup|then|do|else|elif|if|while|until|time|!|\{)$"));
+static TIMEOUT_OPT2: LazyLock<Regex> = LazyLock::new(|| re(r"^(-[ks]|--(kill-after|signal))$"));
+static DURATION: LazyLock<Regex> = LazyLock::new(|| re(r"^[0-9][0-9.]*[smhd]?$"));
+static DRIVE: LazyLock<Regex> = LazyLock::new(|| re(r"^(/mnt)?(/[a-z]|[a-z]:)(/\*?)?$"));
+static HOMEDIR: LazyLock<Regex> = LazyLock::new(|| re(r"^(/mnt)?(/[a-z]/users|[a-z]:/users|/home|/users)/[^/]+(/\*?)?$"));
 static RM_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^(--recursive|-[A-Za-z]*[rR][A-Za-z]*)$"));
 static WIN_RD: LazyLock<Regex> = LazyLock::new(|| re(r"^(rmdir|rd|del|erase)$"));
 static WIN_S: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^/s$"));
@@ -36,9 +40,11 @@ fn segments(cmd: &str) -> Vec<Vec<String>> {
     while i < c.len() {
         let ch = c[i];
         if let Some(q) = quote { if ch == q { quote = None } else { cur.push(ch) } i += 1; continue; }
+        if ch == '\\' && (c.get(i + 1) == Some(&'\n') || (c.get(i + 1) == Some(&'\r') && c.get(i + 2) == Some(&'\n'))) { i += if c[i + 1] == '\n' { 2 } else { 3 }; continue; } // line continuation: joined
+        if ch == '#' && !has { while i + 1 < c.len() && c[i + 1] != '\n' && c[i + 1] != '\r' { i += 1; } i += 1; continue; } // a comment starts a word only
         let dbl = ch == '&' && c.get(i + 1) == Some(&'&');
         let lit = ch == '&' && !dbl && ((i > 0 && matches!(c[i - 1], '>' | '<')) || c.get(i + 1) == Some(&'>'));
-        let sep = matches!(ch, ';' | '|' | '\n' | '\r') || dbl || (ch == '&' && !lit);
+        let sep = matches!(ch, ';' | '|' | '(' | ')' | '\n' | '\r') || dbl || (ch == '&' && !lit);
         if ch == '"' || ch == '\'' { quote = Some(ch); has = true; }
         else if sep || ch.is_whitespace() || ch == '\u{feff}' {
             if has { seg.push(std::mem::take(&mut cur)); has = false; }
@@ -58,7 +64,7 @@ fn norm(p: &str) -> String {
     let s = HOME.replace_all(&s, "~");
     SLASHES.replace_all(&s, "/").into_owned()
 }
-fn is_danger(p: &str) -> bool { DANGER.contains(&norm(p).as_str()) }
+fn is_danger(p: &str) -> bool { let n = norm(p); DANGER.contains(&n.as_str()) || DRIVE.is_match(&n) || HOMEDIR.is_match(&n) }
 fn in_root(p: &str) -> bool {
     let t = norm(p) + "/";
     DEFAULT_ROOTS.iter().any(|raw| {
@@ -85,8 +91,16 @@ pub fn block_reason(cmd: &str) -> Option<String> { scan(cmd, 0) }
 
 fn scan(cmd: &str, depth: u8) -> Option<String> {
     for raw in segments(cmd) {
-        let mut k = 0;
-        while k < raw.len() && (ASSIGN.is_match(&raw[k]) || PREFIX.is_match(&raw[k])) { k += 1; }
+        let mut k = 0; // skip assignments, simple wrappers, shell keywords and `timeout [opts] N`
+        loop {
+            let Some(w) = raw.get(k) else { break };
+            if ASSIGN.is_match(w) || PREFIX.is_match(w) { k += 1; }
+            else if w.eq_ignore_ascii_case("timeout") {
+                k += 1;
+                while raw.get(k).is_some_and(|a| a.starts_with('-')) { k += if TIMEOUT_OPT2.is_match(&raw[k]) { 2 } else { 1 }; }
+                if raw.get(k).is_some_and(|a| DURATION.is_match(a)) { k += 1; }
+            } else { break; }
+        }
         let Some(first) = raw.get(k) else { continue };
         let base = first.rsplit(['\\', '/']).next().unwrap_or(first).to_lowercase();
         let name = base.strip_suffix(".exe").unwrap_or(&base);
@@ -106,7 +120,7 @@ fn scan(cmd: &str, depth: u8) -> Option<String> {
                 _ => {}
             }
         } else if (name == "rm" && flag(&RM_FLAG)) || (WIN_RD.is_match(name) && (flag(&WIN_S) || flag(&PS_RECURSE))) || (PS_RM.is_match(name) && flag(&PS_RECURSE)) {
-            let hit = args.iter().filter(|a| !a.starts_with('-') && !SWITCH.is_match(a) && !REDIR.is_match(a)).find(|p| is_danger(p) || in_root(p));
+            let hit = args.iter().filter(|a| !a.starts_with('-') && (name == "rm" || !SWITCH.is_match(a)) && !REDIR.is_match(a)).find(|p| is_danger(p) || in_root(p));
             if let Some(p) = hit { return Some(format!("recursive delete of {p}")); }
         }
     }

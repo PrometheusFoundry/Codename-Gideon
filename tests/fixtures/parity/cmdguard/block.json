@@ -522,5 +522,125 @@
  {
   "cmd": "git clean -fdx",
   "block": true
+ },
+ {
+  "cmd": "rm -rf /c",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf /c/",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf D:\\",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf /c/Users/name",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf C:\\Users\\name",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf C:\\Users\\name\\*",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf /home/name",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf /Users/name",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf /mnt/c/Users/name/",
+  "block": true
+ },
+ {
+  "cmd": "if true; then git reset --hard; fi",
+  "block": true
+ },
+ {
+  "cmd": "{ git push --force; }",
+  "block": true
+ },
+ {
+  "cmd": "(git push --force)",
+  "block": true
+ },
+ {
+  "cmd": "timeout 60 git push --force",
+  "block": true
+ },
+ {
+  "cmd": "timeout -k 5 60s git push --force",
+  "block": true
+ },
+ {
+  "cmd": "git push \\\n --force",
+  "block": true
+ },
+ {
+  "cmd": "git push \\\r\n--force",
+  "block": true
+ },
+ {
+  "cmd": "# don't do this\ngit reset --hard",
+  "block": true
+ },
+ {
+  "cmd": "time git clean -fd",
+  "block": true
+ },
+ {
+  "cmd": "! git push -f",
+  "block": true
+ },
+ {
+  "cmd": "while true; do git push -f; done",
+  "block": true
+ },
+ {
+  "cmd": "gitpush--force",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf C:\\Users\\name\\project\\dist",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf /c/Users/name/project/dist",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf /home/name/project",
+  "block": false
+ },
+ {
+  "cmd": "echo a#b; git status",
+  "block": false
+ },
+ {
+  "cmd": "git fetch https://x/y#frag",
+  "block": false
+ },
+ {
+  "cmd": "# git reset --hard",
+  "block": false
+ },
+ {
+  "cmd": "git push origin main # --force",
+  "block": false
+ },
+ {
+  "cmd": "timeout 60 git push",
+  "block": false
+ },
+ {
+  "cmd": "if true; then git status; fi",
+  "block": false
  }
 ]

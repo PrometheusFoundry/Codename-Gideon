@@ -23,6 +23,7 @@ import { memoryUserAction, userApproveProposal, userRejectProposal, migratePatte
 import type { LProposal } from "./learning";
 import type { Memory } from "./memory";
 import { proposalView, actionsFor, bestSource, conflictGroups, filterNotes, projects as memProjects, scopeLabel, type MemAction } from "./memorytab.ts";
+import { NAV as NAV_ITEMS, SETTINGS as NAV_SETTINGS, digitFor, type NavId } from "./nav";
 import { COST_LABEL, byDay, claudeRows, limitsView, totals, window5h, window7d, type ClaudeRow, type Totals } from "./usage";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
@@ -63,7 +64,7 @@ export interface CommandCtx {
   kill(nodeId: string): void;
   save(): void;
 }
-export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean; openProject(cwd: string): void; openCode(cwd: string, sessionId: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void; runMigration(): Promise<void> }
+export interface CommandApi { show(page?: Page): void; nav(id: string): void; hide(): void; visible(): boolean; openProject(cwd: string): void; openCode(cwd: string, sessionId: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void; runMigration(): Promise<void> }
 export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "usage" | "project";
 type PTab = "overview" | "chat" | "code" | "git" | "threads" | "tasks" | "files" | "instructions" | "memory" | "vault" | "workflows" | "settings";
 const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["code", "Code"], ["git", "Git"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["vault", "Vault"], ["workflows", "Workflows"], ["settings", "Settings"]];
@@ -91,8 +92,9 @@ const I: Record<string, string> = {
   close: '<path d="M6 6l12 12M18 6L6 18"/>', chev: '<path d="M9 6l6 6-6 6"/>',
 };
 const svg = (n: string, s = 16) => `<svg class="gi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] ?? ""}</svg>`;
-const NAV: [Page | "settings" | "boards", string][] = [["overview", "Overview"], ["agile", "Agile"], ["tasks", "Tasks"], ["agents", "Agents"], ["models", "Models"], ["usage", "Usage"], ["workflows", "Workflows"],
-  ["knowledge", "Knowledge"], ["activity", "Activity & Logs"], ["settings", "Settings"], ["boards", "Boards"]];
+// Old layout's own nav order (Boards and Settings at the foot); labels come from the shared list in nav.ts.
+const label = (id: NavId) => [...NAV_ITEMS, NAV_SETTINGS].find((n) => n.id === id)!.label;
+const NAV: [Page | "settings" | "boards", string][] = (["overview", "agile", "tasks", "agents", "models", "usage", "workflows", "knowledge", "activity", "settings", "boards"] as NavId[]).map((id) => [id as Page | "settings" | "boards", label(id)]);
 
 const navBtn = ([id, label]: [Page | "settings" | "boards", string], page: Page) => `<button data-nav="${id}" class="${id === page ? "on" : ""}"${id === page ? ' aria-current="page"' : ""}>${svg(id)}<span>${label}</span><i class="gdBadge" data-badge="${id}" hidden></i></button>`;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -503,21 +505,26 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
 
   function topbar() {
+    const exited = [...ctx.live().values()].some((l) => l.status === "exited");
+    const errs = ctx.events().some((e) => e.kind === "error" && Date.now() - e.at < 600000);
+    const ring = errs ? "bad" : exited || needing().length ? "wait" : "ok";
+    return `<div class="gdBrand"><svg class="gdRing ${ring}" viewBox="0 0 40 40" width="28" height="28" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="78 22" stroke-linecap="round"/><circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/><circle cx="20" cy="20" r="3" fill="currentColor"/></svg><b>GIDEON</b></div>
+      <span class="grow"></span>${statusCells()}`;
+  }
+  function statusCells() {
     const live = ctx.live(), exited = [...live.values()].filter((l) => l.status === "exited").length;
     const errs = ctx.events().filter((e) => e.kind === "error" && Date.now() - e.at < 600000).length;
     const health = errs ? { c: "bad", t: "Errors", s: `${errs} in the last 10 min` } : exited ? { c: "wait", t: "Attention", s: `${exited} stopped` } : { c: "ok", t: "No errors", s: "nothing probed; last 10 min" };
     const claude = claudeFound === undefined ? { c: "dim", t: "Not checked", s: "" } : claudeFound ? { c: "ok", t: "CLI found", s: "sign-in not checked" } : { c: "bad", t: "Claude CLI not found", s: "" };
     const nv = nvKey === undefined ? { c: "dim", t: "Not checked", s: "" } : nvKey ? { c: "ok", t: "Key set", s: "not tested" } : { c: "dim", t: "No NVIDIA key", s: "" };
     const ts = tasks(), busy = ts.some((t) => t.status === "Running" || t.status === "Waiting for approval");
-    const ring = errs ? "bad" : exited || needing().length ? "wait" : "ok", ph = phase();
+    const ph = phase();
     const sess = ph === "none" ? `<span class="gdSLabel">No session</span><button data-act="start" class="gdMini">Start session</button>`
       : `<span class="gdVal"><span data-clock class="${ph === "low" || ph === "handoff" || ph === "over" ? "amber" : ""}">--:--:--</span>${ph === "low" || ph === "handoff" ? '<span class="gdPill wait">Low</span>' : ""}${ph === "over" ? '<span class="gdPill bad">Over</span>' : ""}</span>
          <button data-act="reset" class="gdMini" title="Restart the 4-hour session clock">Restart clock</button>`;
     const tip = (label: string, t: string, sub: string) => `${label}: ${t}${sub ? ` (${sub})` : ""}`;
     const cell = (icon: string, label: string, c: string, t: string, s: string) => `<div class="gdStat" tabindex="0" title="${esc(tip(label, t, s))}" aria-label="${esc(tip(label, t, s))}">${svg(icon, 15)}<span class="gdSLabel">${label}</span><i class="gdDot ${c}"></i><b>${esc(t)}</b></div>`;
-    return `<div class="gdBrand"><svg class="gdRing ${ring}" viewBox="0 0 40 40" width="28" height="28" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="78 22" stroke-linecap="round"/><circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5"/><circle cx="20" cy="20" r="3" fill="currentColor"/></svg><b>GIDEON</b></div>
-      <span class="grow"></span>
-      ${usagePill()}
+    return `${usagePill()}
       ${cell("agents", "GIDEON", busy ? "run" : "dim", busy ? "Active" : "Idle", "")}
       ${cell("heart", "Health", health.c, health.t, health.s)}
       ${cell("models", "Claude", claude.c, claude.t, claude.s)}${cell("models", "NVIDIA", nv.c, nv.t, nv.s)}
@@ -762,19 +769,38 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return head ? `<i class="gdColDot"></i><h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdColEmpty">${svg(id === "done" ? "check" : id === "needs" ? "hand" : "agile", 18)}<span>${EMPTY[id]}</span></div>`;
   };
   const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "tasksBar" ? tasksBar() : name === "tasksList" ? tasksList() : name === "budget" ? budgetCard() : name === "providers" ? providerCards() : name === "knowHead" ? knowHead() : name === "memBar" ? memBar() : name === "memList" ? memList() : name === "activityBar" ? activityBar() : name === "activityList" ? activityList() : name === "insp" ? inspector() : panel2(name);
-  const panel2 = (name: string) => (({ projNav, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: chatLog, queue: () => queue(false), queueFull: () => queue(true), models, usageClaude, usageModels, usageDaily, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+  const panel2 = (name: string) => (({ projNav, shellNav, shellFoot, projHead, projArch, crumb, status: statusCells, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: chatLog, queue: () => queue(false), queueFull: () => queue(true), models, usageClaude, usageModels, usageDaily, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
-  // ----- projects: the list in the left nav, and each project's own tabbed page -----
-  function projNav() {
+  function projHead() {
+    return `<div class="gdPHead"><small>Projects</small><span class="grow"></span><button data-act="pnew" title="New project">+</button><button data-act="popen" title="Open an existing folder">${svg("doc", 13)}</button></div>`;
+  }
+  function projRows() {
     const live = ctx.live();
     const dot = (cwd: string) => { const st = projBoards(cwd).flatMap((b) => b.nodes).map((n) => live.get(n.id)?.status); return st.includes("needs") ? "wait" : st.includes("working") ? "run" : ""; };
-    const rows = openProjects().map((c) => `<button class="gdPRow${page === "project" && projCwd === c ? " on" : ""}" data-proj="${esc(c)}" title="${esc(c)}"><i class="gdDot ${dot(c)}"></i><span>${esc(projLabel(c))}</span></button>`).join("");
+    return openProjects().map((c) => `<button class="gdPRow${page === "project" && projCwd === c ? " on" : ""}" data-proj="${esc(c)}" title="${esc(c)}"><i class="gdDot ${dot(c)}"></i><span>${esc(projLabel(c))}</span></button>`).join("");
+  }
+  function projArch() {
     const arch = archivedProjects();
     const list = showArchived ? arch.map((c) => `<div class="gdPArch"><span title="${esc(c)}">${esc(projLabel(c))}</span><button class="gdMini" data-act="prestore" data-cwd="${esc(c)}">Restore</button></div>`).join("") +
       removedList.map((f) => `<div class="gdPArch"><span title="Removed: a copy kept in .paddock/removed">${esc(f.replace(/\.json$/, ""))}</span><button class="gdMini" data-act="punremove" data-file="${esc(f)}">Bring back</button></div>`).join("") + (arch.length || removedList.length ? "" : `<small class="gdPNone">Nothing archived</small>`) : "";
-    return `<div class="gdPHead"><small>Projects</small><span class="grow"></span><button data-act="pnew" title="New project">+</button><button data-act="popen" title="Open an existing folder">${svg("doc", 13)}</button></div>${rows}
-      <button class="gdPToggle" data-act="parchived">${showArchived ? "Hide archived" : `Archived${arch.length ? ` (${arch.length})` : ""}`}</button>${list}`;
+    return `<button class="gdPToggle" data-act="parchived">${showArchived ? "Hide archived" : `Archived${arch.length ? ` (${arch.length})` : ""}`}</button>${list}`;
   }
+  // ----- projects: the list in the left nav, and each project's own tabbed page -----
+  const projNav = () => projHead() + projRows() + projArch();
+  // ----- the single sidebar of the new layout (#shell): same list as the palette and the number keys -----
+  /** Which item is lit: the command center's page, or Boards when the canvas or the projects home is showing. */
+  const navOn = (): string => root.hidden ? "boards" : page;
+  const shellBtn = (n: { id: NavId; label: string }) => {
+    const on = navOn() === n.id, k = digitFor(n.id);
+    return `<button data-nav="${n.id}" class="${on ? "on" : ""}"${on ? ' aria-current="page"' : ""} title="${esc(n.label)}${k ? ` (${k})` : ""}">${svg(n.id, 18)}<span class="shLabel">${esc(n.label)}</span><i class="gdBadge" data-badge="${n.id}" hidden></i>${k ? `<kbd>${k}</kbd>` : ""}</button>`;
+  };
+  function shellNav() {
+    let group = "";
+    return NAV_ITEMS.map((n) => { const head = n.group && n.group !== group ? `<div class="shGroup">${esc(n.group)}</div>` : ""; group = n.group; return head + shellBtn(n); }).join("");
+  }
+  const shellFoot = () => shellBtn(NAV_SETTINGS);
+  /** Where you are, for the top bar: "Gideon / Agile", or the project's name on its own page. */
+  const crumb = () => `<span>Gideon</span><span class="crSep">/</span><b>${esc(page === "project" ? projLabel(projCwd) : NAV.find((n) => n[0] === page)?.[1] ?? "")}</b>`;
   const pStat = (l: string, v: string, cls = "") => `<span class="gdSp ${cls}"><small>${esc(l)}</small><b>${esc(v)}</b></span>`;
   function pHead() {
     const c = projCwd;
@@ -950,8 +976,15 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     show("project");
     if (same) shell();
   }
+  /** Sidebar, breadcrumb and status of the new layout: patched on every refresh, and every few seconds while the canvas shows. */
+  function refreshShell() {
+    outside().flatMap((o) => [o, ...o.querySelectorAll<HTMLElement>("[data-panel]")]).filter((e) => e.dataset.panel).forEach((e) => patch(e, panel(e.dataset.panel!)));
+    badges();
+  }
   function refresh() {
-    if (root.hidden || dragging) return;
+    if (dragging) return;
+    refreshShell();
+    if (root.hidden) return;
     root.querySelectorAll<HTMLElement>("[data-panel]").forEach((e) => {
       const html = panel(e.dataset.panel!);
       if (e.dataset.panel === "chatlog") {
@@ -972,7 +1005,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   function badges() {
     const ts = tasks(), n: Record<string, number> = { overview: needing().length, tasks: ts.filter((t) => t.status === "Running").length, agile: ts.filter((t) => t.status === "Waiting for approval").length };
-    root.querySelectorAll<HTMLElement>("[data-badge]").forEach((e) => { const v = n[e.dataset.badge!] ?? 0, t = v ? String(v) : ""; e.hidden = !v; e.classList.toggle("wait", e.dataset.badge !== "tasks"); if (e.textContent !== t) e.textContent = t; });
+    [root, ...outside()].flatMap((r) => [...r.querySelectorAll<HTMLElement>("[data-badge]")]).forEach((e) => { const v = n[e.dataset.badge!] ?? 0, t = v ? String(v) : ""; e.hidden = !v; e.classList.toggle("wait", e.dataset.badge !== "tasks"); if (e.textContent !== t) e.textContent = t; });
   }
   function tick() {
     if (root.hidden) return;
@@ -1096,13 +1129,13 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     } else moveCard(movesStore(), card, c, Date.now());
     ctx.save(); refresh();
   });
-  root.addEventListener("click", async (e) => {
+  const onClick = async (e: MouseEvent) => {
     const t = e.target as HTMLElement, q = (s: string) => t.closest<HTMLElement>(s);
     // Links in a chat answer open in the browser; the app's own window must never navigate away.
     const link = q(".gdBubble a[href]");
     if (link) { e.preventDefault(); const h = link.getAttribute("href") ?? ""; if (/^https?:\/\//.test(h)) openInBrowser(h).catch(() => ctx.showText("Link", h)); return; }
     const nav = q("[data-nav]")?.dataset.nav;
-    if (nav) { if (nav === "settings") return ctx.openSettings(); if (nav === "boards") return ctx.goBoards(); if (page === "project") { fProj = ""; hiveProj = ""; } return show(nav as Page); }
+    if (nav) return goNav(nav);
     const prj = q("[data-proj]")?.dataset.proj;
     if (prj) return openProject(prj);
     const ptab = q("[data-ptab]")?.dataset.ptab;
@@ -1200,9 +1233,22 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "nrescan": nGraphs.delete(neuralProject()); return showGraph();
       case "nfit": return neural?.fit();
     }
-  });
+  };
+  root.addEventListener("click", onClick);
+  // The new layout's sidebar and top bar live outside #gideon, so they stay on the canvas too; their buttons use the same handler.
+  const outside = () => [document.getElementById("shell"), document.getElementById("barStatus"), document.getElementById("crumb")].filter((x): x is HTMLElement => !!x);
+  outside().forEach((x) => x.addEventListener("click", onClick));
 
+  /** Open a navigation item: a command-center page, the canvas (Boards) or Settings. Sidebar, palette and number keys all come here. */
+  function goNav(nav: string) {
+    if (nav === "settings") return ctx.openSettings();
+    if (nav === "boards") { ctx.goBoards(); return refreshShell(); }
+    if (page === "project") { fProj = ""; hiveProj = ""; }
+    show(nav as Page);
+  }
+  let shellTimer = 0;
   function show(p: Page = page) {
+    clearInterval(shellTimer); shellTimer = 0;
     const was = page;
     page = p;
     root.hidden = false;
@@ -1217,11 +1263,13 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     root.hidden = true;
     document.body.classList.remove("ongideon");
     clearInterval(timer); timer = 0;
+    refreshShell();
+    if (!shellTimer) shellTimer = window.setInterval(() => { if (!document.hidden) refreshShell(); }, 3000);
   }
   const heard = (you: string, reply: string) => { if (root.hidden) return; const m = chatMsgs(); m.push({ from: "you", text: you, at: Date.now() }); if (reply) m.push({ from: "gideon", text: reply, at: Date.now() }); ctx.save(); refresh(); };
   const viaGlobal = new Set<string>(); // projects the global chat acted on: their reports show there too
   const report = (cwd: string, text: string) => { const m = chatMsgs(cwd); m.push({ from: "gideon", text, at: Date.now(), report: true }); if (viaGlobal.delete(cwd)) { const g = chatMsgs(""); g.push({ from: "gideon", text: `**${cwd.split(/[\/]/).pop()}:** ${text}`, at: Date.now(), report: true }); g.splice(0, Math.max(0, g.length - 200)); } m.splice(0, Math.max(0, m.length - 200)); ctx.save(); refresh(); };
-  return { show, hide, visible: () => !root.hidden, openProject: (cwd) => openProject(cwd), openCode: (cwd, id) => { pickSession(cwd, id); openProject(cwd, "code"); }, heard, report,
+  return { show, hide, nav: goNav, visible: () => !root.hidden, openProject: (cwd) => openProject(cwd), openCode: (cwd, id) => { pickSession(cwd, id); openProject(cwd, "code"); }, heard, report,
     // Command palette "Migrate patterns": a dry run first, then the user decides whether to write.
     async runMigration() {
       const v = mVault();

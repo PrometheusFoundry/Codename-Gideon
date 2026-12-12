@@ -284,6 +284,11 @@ ${stat}${isLocal(model) ? `\n\n# Diff\n${clipped.text}` : ""}`;
     render();
     const stat = (await host.git(["diff", "--stat", `${run.base}..HEAD`], run.path)).stdout.trim();
     const last = run.rounds[run.rounds.length - 1];
+    let changedFiles: string[] | null = null; // null = listing failed: the gate sends it to a person
+    try {
+      const nf = await host.git(["-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", `${run.base}..HEAD`], run.path);
+      if (nf.code === 0) changedFiles = nf.stdout.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    } catch { /* changedFiles stays null */ }
     try {
       const out = await ask1(d.models.approver, run.path, `You are the approver. All four reviews passed. Decide whether this change can merge to the main branch without a human.
 Say "human" if anything is risky, unclear, beyond the spec, or touches security-sensitive areas in a way a person should see.
@@ -300,7 +305,7 @@ ${stat}
 # Reviews
 ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join("\n")}`);
       const j = lastJson(out);
-      const dec = mergeDecision({ approver: j, reviews: Object.fromEntries(REVIEWS.map((k) => [k, last[k]?.verdict ?? "missing"])) }); // no tester/gate exit code is recorded by the pipeline, so none is checked
+      const dec = mergeDecision({ approver: j, reviews: Object.fromEntries(REVIEWS.map((k) => [k, last[k]?.verdict ?? "missing"])) , changedFiles }); // no tester/gate exit code is recorded by the pipeline, so none is checked
       run.approver = { verdict: dec.action === "merge" ? "approve" : "human", reasons: dec.action === "merge" ? [] : dec.reasons };
     } catch (e) { run.approver = { verdict: "human", reasons: [`Approver failed: ${String(e).slice(0, 200)}`] }; }
     appendOutcome(run.repo, { kind: "approver", mission: run.id, role: "approver", model: d.models.approver, verdict: run.approver.verdict });

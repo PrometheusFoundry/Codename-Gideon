@@ -565,7 +565,7 @@ Gideon runs one local **Langflow** server on port **7861** (not 7860, because La
 The Workflows page runs the review pipeline in [`src/pipeline.ts`](src/pipeline.ts): spec writer, builder, four parallel reviews, an approver, at most two rounds, then merge or a human. The diagram is in [schematic 5](#5️⃣-the-review-pipeline-loop).
 
 - **Merge gate** ([`src/approval.ts`](src/approval.ts)): refuses an approver with confidence below 0.7, any failing review, or a non-zero build or test exit code.
-- **⚠️ Automatic merge is on by default.** The pipeline's data defaults to `autoMerge: true` (`src/pipeline.ts`). When the approver passes the gate, the merge can happen without a click. [`SECURITY.md`](SECURITY.md) lists this as a known gap (approval by a model). If you want a click on every merge, turn this off before running a pipeline. Merges from the Git and Code tabs are your own clicks.
+- **Automatic merge is off for new pipelines.** The pipeline's data defaults to `autoMerge: false` (`src/pipeline.ts`), so an approved run waits for your click. Pipelines saved before this change keep their old value, which was on by default: untick the box if you want a click on every merge. With it on, a model's approval can merge without you, which [`SECURITY.md`](SECURITY.md) lists as a known gap. Merges from the Git and Code tabs are your own clicks.
 
 ---
 

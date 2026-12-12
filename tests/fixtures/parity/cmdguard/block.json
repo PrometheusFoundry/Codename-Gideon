@@ -1,0 +1,682 @@
+[
+ {
+  "cmd": "rm -rf /",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf ~",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf $HOME",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf ${HOME}",
+  "block": true
+ },
+ {
+  "cmd": "rm -r *",
+  "block": true
+ },
+ {
+  "cmd": "rm --recursive ~/.claude/x",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf '/home/u/Obsidian Vault/notes'",
+  "block": true
+ },
+ {
+  "cmd": "rm -R ~/.paddock",
+  "block": true
+ },
+ {
+  "cmd": "cd x && rm -rf ~",
+  "block": true
+ },
+ {
+  "cmd": "git status\ngit push -f",
+  "block": true
+ },
+ {
+  "cmd": "sudo rm -rf /",
+  "block": true
+ },
+ {
+  "cmd": "FOO=1 rm -rf /",
+  "block": true
+ },
+ {
+  "cmd": "/usr/bin/rm -rf /",
+  "block": true
+ },
+ {
+  "cmd": "C:\\tools\\rm.exe -rf /",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf \"C:\\Users\\a\\.paddock\\x\"",
+  "block": true
+ },
+ {
+  "cmd": "rd /s /q C:\\",
+  "block": true
+ },
+ {
+  "cmd": "rmdir /s %USERPROFILE%",
+  "block": true
+ },
+ {
+  "cmd": "del /s %APPDATA%\\com.paddock.app\\x",
+  "block": true
+ },
+ {
+  "cmd": "Remove-Item -Recurse -Force C:\\Users\\a\\AppData\\Roaming\\com.paddock.app",
+  "block": true
+ },
+ {
+  "cmd": "remove-item -recurse C:\\",
+  "block": true
+ },
+ {
+  "cmd": "ri -Recurse -Force ~",
+  "block": true
+ },
+ {
+  "cmd": "git push --force",
+  "block": true
+ },
+ {
+  "cmd": "git push -f origin x",
+  "block": true
+ },
+ {
+  "cmd": "git push --force-with-lease",
+  "block": true
+ },
+ {
+  "cmd": "git push origin +main",
+  "block": true
+ },
+ {
+  "cmd": "git -C dir push -f",
+  "block": true
+ },
+ {
+  "cmd": "git -c core.x=y push -f",
+  "block": true
+ },
+ {
+  "cmd": "git reset --hard HEAD",
+  "block": true
+ },
+ {
+  "cmd": "git -C repo reset --hard",
+  "block": true
+ },
+ {
+  "cmd": "git clean -fd",
+  "block": true
+ },
+ {
+  "cmd": "git clean --force",
+  "block": true
+ },
+ {
+  "cmd": "git clean -xdf",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf node_modules",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf ./dist",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf /tmp/x",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf ~/projects/x",
+  "block": false
+ },
+ {
+  "cmd": "rm file.txt",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf ./build && git status",
+  "block": false
+ },
+ {
+  "cmd": "git push",
+  "block": false
+ },
+ {
+  "cmd": "git push origin branch",
+  "block": false
+ },
+ {
+  "cmd": "git push --tags",
+  "block": false
+ },
+ {
+  "cmd": "echo \"git reset --hard\"",
+  "block": false
+ },
+ {
+  "cmd": "echo 'rm -rf /'",
+  "block": false
+ },
+ {
+  "cmd": "git commit -m \"git push -f\"",
+  "block": false
+ },
+ {
+  "cmd": "git stash",
+  "block": false
+ },
+ {
+  "cmd": "git stash pop",
+  "block": false
+ },
+ {
+  "cmd": "git restore src/a.ts",
+  "block": false
+ },
+ {
+  "cmd": "git restore --staged x",
+  "block": false
+ },
+ {
+  "cmd": "git add -A",
+  "block": false
+ },
+ {
+  "cmd": "git checkout .",
+  "block": false
+ },
+ {
+  "cmd": "git clean -n",
+  "block": false
+ },
+ {
+  "cmd": "git reset --soft HEAD~1",
+  "block": false
+ },
+ {
+  "cmd": "git log -p",
+  "block": false
+ },
+ {
+  "cmd": "echo x > ~/.paddock/log",
+  "block": false
+ },
+ {
+  "cmd": "mv a.md \"Obsidian Vault/a.md\"",
+  "block": false
+ },
+ {
+  "cmd": "Remove-Item foo.txt",
+  "block": false
+ },
+ {
+  "cmd": "Remove-Item -Recurse ./dist",
+  "block": false
+ },
+ {
+  "cmd": "rd /s /q build",
+  "block": false
+ },
+ {
+  "cmd": "del /s %APPDATA%\\other\\x",
+  "block": false
+ },
+ {
+  "cmd": "",
+  "block": false
+ },
+ {
+  "cmd": "   ",
+  "block": false
+ },
+ {
+  "cmd": "'unterminated \"x",
+  "block": false
+ },
+ {
+  "cmd": "echo a & rm -rf /",
+  "block": true
+ },
+ {
+  "cmd": "git status & git push -f",
+  "block": true
+ },
+ {
+  "cmd": "sleep 1 &rm -rf ~",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf ~ 2>&1",
+  "block": true
+ },
+ {
+  "cmd": "git push -f 2>&1",
+  "block": true
+ },
+ {
+  "cmd": "git push -f &>/dev/null",
+  "block": true
+ },
+ {
+  "cmd": "git push origin 2>&1",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf ./dist 2>&1",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf node_modules &>/dev/null",
+  "block": false
+ },
+ {
+  "cmd": "echo hi >&2",
+  "block": false
+ },
+ {
+  "cmd": "git status & git log",
+  "block": false
+ },
+ {
+  "cmd": "bash -c 'rm -rf /'",
+  "block": true
+ },
+ {
+  "cmd": "sh -c \"git push -f\"",
+  "block": true
+ },
+ {
+  "cmd": "bash -lc 'echo; git reset --hard'",
+  "block": true
+ },
+ {
+  "cmd": "bash -c \"sh -c 'rm -rf ~'\"",
+  "block": true
+ },
+ {
+  "cmd": "cmd /c rd /s /q C:\\",
+  "block": true
+ },
+ {
+  "cmd": "cmd.exe /c \"rm -rf ~\"",
+  "block": true
+ },
+ {
+  "cmd": "cmd /c cmd /c cmd /c rm -rf /",
+  "block": true
+ },
+ {
+  "cmd": "powershell -Command \"Remove-Item -Recurse C:\\\"",
+  "block": true
+ },
+ {
+  "cmd": "pwsh -c 'git push -f'",
+  "block": true
+ },
+ {
+  "cmd": "powershell -NoProfile -Command rm -r ~",
+  "block": true
+ },
+ {
+  "cmd": "env bash -c 'git clean -fd'",
+  "block": true
+ },
+ {
+  "cmd": "bash -c 'echo hi'",
+  "block": false
+ },
+ {
+  "cmd": "bash script.sh",
+  "block": false
+ },
+ {
+  "cmd": "cmd /c dir",
+  "block": false
+ },
+ {
+  "cmd": "powershell -Command Get-ChildItem",
+  "block": false
+ },
+ {
+  "cmd": "bash -c 'rm -rf ./dist'",
+  "block": false
+ },
+ {
+  "cmd": "Remove-Item -r ~",
+  "block": true
+ },
+ {
+  "cmd": "Remove-Item -rec ~",
+  "block": true
+ },
+ {
+  "cmd": "Remove-Item -Recurse ~",
+  "block": true
+ },
+ {
+  "cmd": "ri -r ~",
+  "block": true
+ },
+ {
+  "cmd": "ri -rec ~",
+  "block": true
+ },
+ {
+  "cmd": "ri -Recurse ~",
+  "block": true
+ },
+ {
+  "cmd": "rd -r ~",
+  "block": true
+ },
+ {
+  "cmd": "rd -rec ~",
+  "block": true
+ },
+ {
+  "cmd": "rd -Recurse ~",
+  "block": true
+ },
+ {
+  "cmd": "rmdir -r ~",
+  "block": true
+ },
+ {
+  "cmd": "rmdir -rec ~",
+  "block": true
+ },
+ {
+  "cmd": "rmdir -Recurse ~",
+  "block": true
+ },
+ {
+  "cmd": "del -r ~",
+  "block": true
+ },
+ {
+  "cmd": "del -rec ~",
+  "block": true
+ },
+ {
+  "cmd": "del -Recurse ~",
+  "block": true
+ },
+ {
+  "cmd": "erase -r ~",
+  "block": true
+ },
+ {
+  "cmd": "erase -rec ~",
+  "block": true
+ },
+ {
+  "cmd": "erase -Recurse ~",
+  "block": true
+ },
+ {
+  "cmd": "rm -Recurse ~",
+  "block": true
+ },
+ {
+  "cmd": "Remove-Item -re -Force C:\\",
+  "block": true
+ },
+ {
+  "cmd": "Remove-Item -r ./dist",
+  "block": false
+ },
+ {
+  "cmd": "Remove-Item -Force ~",
+  "block": false
+ },
+ {
+  "cmd": "del -rx ~",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf $env:USERPROFILE",
+  "block": true
+ },
+ {
+  "cmd": "Remove-Item -Recurse $env:APPDATA\\com.paddock.app",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf $env:HOME",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf $env:USERPROFILE\\.paddock\\x",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf $env:APPDATA/com.paddock.app",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf $env:TEMP\\x",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf $env:USERPROFILE\\projects\\x",
+  "block": false
+ },
+ {
+  "cmd": "git --git-dir x push -f",
+  "block": true
+ },
+ {
+  "cmd": "git --work-tree x reset --hard",
+  "block": true
+ },
+ {
+  "cmd": "git --namespace n push --force",
+  "block": true
+ },
+ {
+  "cmd": "git --git-dir=x -C y clean -fd",
+  "block": true
+ },
+ {
+  "cmd": "git --git-dir x push",
+  "block": false
+ },
+ {
+  "cmd": "git --work-tree x status",
+  "block": false
+ },
+ {
+  "cmd": "git clean -nfd",
+  "block": false
+ },
+ {
+  "cmd": "git clean -fdn",
+  "block": false
+ },
+ {
+  "cmd": "git clean --dry-run -f",
+  "block": false
+ },
+ {
+  "cmd": "git clean -f --dry-run",
+  "block": false
+ },
+ {
+  "cmd": "git clean -nd",
+  "block": false
+ },
+ {
+  "cmd": "git clean -fdx",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf /c",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf /c/",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf D:\\",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf /c/Users/name",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf C:\\Users\\name",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf C:\\Users\\name\\*",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf /home/name",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf /Users/name",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf /mnt/c/Users/name/",
+  "block": true
+ },
+ {
+  "cmd": "if true; then git reset --hard; fi",
+  "block": true
+ },
+ {
+  "cmd": "{ git push --force; }",
+  "block": true
+ },
+ {
+  "cmd": "(git push --force)",
+  "block": true
+ },
+ {
+  "cmd": "timeout 60 git push --force",
+  "block": true
+ },
+ {
+  "cmd": "timeout -k 5 60s git push --force",
+  "block": true
+ },
+ {
+  "cmd": "git push \\\n --force",
+  "block": true
+ },
+ {
+  "cmd": "git push \\\r\n--force",
+  "block": true
+ },
+ {
+  "cmd": "# don't do this\ngit reset --hard",
+  "block": true
+ },
+ {
+  "cmd": "time git clean -fd",
+  "block": true
+ },
+ {
+  "cmd": "! git push -f",
+  "block": true
+ },
+ {
+  "cmd": "while true; do git push -f; done",
+  "block": true
+ },
+ {
+  "cmd": "gitpush--force",
+  "block": true
+ },
+ {
+  "cmd": "rm -rf C:\\Users\\name\\project\\dist",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf /c/Users/name/project/dist",
+  "block": false
+ },
+ {
+  "cmd": "rm -rf /home/name/project",
+  "block": false
+ },
+ {
+  "cmd": "echo a#b; git status",
+  "block": false
+ },
+ {
+  "cmd": "git fetch https://x/y#frag",
+  "block": false
+ },
+ {
+  "cmd": "# git reset --hard",
+  "block": false
+ },
+ {
+  "cmd": "git push origin main # --force",
+  "block": false
+ },
+ {
+  "cmd": "timeout 60 git push",
+  "block": false
+ },
+ {
+  "cmd": "if true; then git status; fi",
+  "block": false
+ },
+ {
+  "cmd": "cmd /c \"echo x #y & rd /s /q C:\\\"",
+  "block": true
+ },
+ {
+  "cmd": "bash -c \"echo x #y; rm -rf ~\"",
+  "block": false
+ },
+ {
+  "cmd": "sudo -n rm -rf ~",
+  "block": true
+ },
+ {
+  "cmd": "env -i rm -rf ~",
+  "block": true
+ },
+ {
+  "cmd": "sudo -u root git push --force",
+  "block": true
+ },
+ {
+  "cmd": "env -u FOO git reset --hard",
+  "block": true
+ },
+ {
+  "cmd": "sudo --user=root rm -rf /",
+  "block": true
+ },
+ {
+  "cmd": "sudo -u root git push",
+  "block": false
+ },
+ {
+  "cmd": "env -i rm -rf node_modules",
+  "block": false
+ }
+]

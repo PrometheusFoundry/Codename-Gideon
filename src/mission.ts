@@ -9,6 +9,8 @@ import { cleanPatterns, projectFolder, vaultProjectDir } from "./patterns";
 import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, countsAsWork, interruptedByRestart } from "./liveness";
 import { claudeDown } from "./router";
 import { classifyTask, routeFor } from "./classify";
+import { engineeringHint } from "./capabilities/select";
+import { missionGates, gateLine } from "./capabilities/facts";
 import { isAsking } from "./stall";
 import { budgetLevel, taskBudgetVerdict, budgetMessage, startOfLocalDay, claudeSpend, isFreeModelId } from "./budget";
 import { fromMission, withGit } from "./taskrecord";
@@ -163,7 +165,7 @@ interface Mission {
   status: "starting" | "running" | "needs-you" | "done" | "stopped" | "ready"; summary?: string; masterId?: string; subs: SubCard[];
   chat?: boolean /* a standing orchestrator console: tasks are messages to it; it goes back to "ready" after each */;
   base?: { fresh: number; cached?: number; byFamily: Record<string, number> } /* token totals when the current task was sent */;
-  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; capLevel?: "warn" | "stop" /* per-task token cap: highest level already announced */; wrote?: boolean /* the orchestrator itself used Edit/Write/MultiEdit/NotebookEdit this task */; lastRaw?: string /* the last accepted @@DONE report, unprefixed: to tell a stale one on screen */; lastBlocked?: string /* blockedKey of the last @@BLOCKED handled, or on screen at the last send: that one is never reported again */; mark?: string /* first words of the last send, to find its echo */; gitBefore?: GitSnap /* repo state when the task was first sent: catches edits made through shell commands */; acked?: boolean; sends?: number; checkedAt?: number;
+  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; capLevel?: "warn" | "stop" /* per-task token cap: highest level already announced */; wrote?: boolean /* the orchestrator itself used Edit/Write/MultiEdit/NotebookEdit this task */; lastRaw?: string /* the last accepted @@DONE report, unprefixed: to tell a stale one on screen */; lastBlocked?: string /* blockedKey of the last @@BLOCKED handled, or on screen at the last send: that one is never reported again */; mark?: string /* first words of the last send, to find its echo */; gitBefore?: GitSnap /* repo state when the task was first sent: catches edits made through shell commands */; acked?: boolean; gates?: string /* engineering layer: one-line completion gates result, information only */; sends?: number; checkedAt?: number;
   clock?: number /* session-clock steps already taken: 1 assess (3h), 2 handoff (3h15), 3 handoff-missed told (3h30), 4 stopped (3h45) */;
   sessionAt?: number /* wall-clock start of this orchestrator session (startedAt moves with each task) */;
   capped?: boolean /* the 4-hour limit was reached: nothing more goes into this console until the user confirms a new session */;
@@ -213,6 +215,8 @@ export interface MissionHost {
   freeReason(): string;       // why claude processes run on free models now ("" = on Claude)
   failover(why: string): Promise<boolean>; // Claude is unavailable: move to free models, unless the user turned that off
   setFree(on: boolean): Promise<void>;     // the user's switch: free models only, or back to Claude
+  engineeringOff?(): string[]; // ids of the briefs that are off
+  engineering?(): boolean;    // Settings → engineering layer: append capability briefs to dispatches
   routes(): string;           // which free model serves which tier, for the orchestrator
   taskTokens?(): number;      // Settings → per-task Claude token cap (0 or missing = none)
   dailyTokens(): number;      // Settings → daily token budget (0 = none)
@@ -388,7 +392,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     const lim = task === CONTINUE_TASK ? "" : limitsLine({ elapsedMs: Date.now() - (c.sessionAt ?? c.startedAt), sessionCapMs: STOP_MS, taskCap: Number(host.taskTokens?.()) || 0, dailyLimit: host.dailyTokens(), dailyUsed: host.spentToday(startOfLocalDay(Date.now())) });
     const pending = (d.pack ? `${task}\n\n${d.pack}` : task) + (lim ? `\n\n${lim}` : "");
     d.pack = undefined;
-    Object.assign(c, { task, pending, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], wrote: false, acs: undefined, gitBefore: undefined, capLevel: undefined, sends: 0, acked: false,
+    Object.assign(c, { task, pending, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], wrote: false, acs: undefined, gates: undefined, gitBefore: undefined, capLevel: undefined, sends: 0, acked: false,
       base: { fresh: t.fresh, cached: t.cached, byFamily: { ...t.byFamily } } });
     d.task = "";
     host.save(); render(); host.edges();
@@ -471,7 +475,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       c.sentAt = Date.now();
       c.sends = (c.sends ?? 0) + 1;
       c.acked = false;
-      host.send(id, `${c.pending} | Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}`);
+      host.send(id, `${c.pending} | Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}${host.engineering?.() ? engineeringHint(c.task || c.pending, undefined, host.engineeringOff?.()) : ""}`);
       render();
       return;
     }
@@ -568,6 +572,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
         const [num, log] = await Promise.all([git(host.cwd, ["diff", "--numstat", c.gitBefore.head, "--"]), git(host.cwd, ["log", "--oneline", `${c.gitBefore.head}..HEAD`, "--"])]).catch(() => [undefined, undefined]);
         if (num && log && !num.code && !log.code) rec = withGit(rec, num.stdout, log.stdout);
       }
+      if (c.gates) rec = { ...rec, gates: c.gates };
       rec = { ...rec, links: [...rec.links, `.paddock/runs/mission-${c.id}-${c.startedAt.toString(36)}.md`] };
       // Phase 4: each criterion with the verifier's row, and the ones nobody else confirmed.
       const acs = c.acs ?? {}, rows = evidenceRows(c.subs);
@@ -584,7 +589,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     const text = [
       `# Mission ${c.id} — ${new Date(c.startedAt).toISOString().slice(0, 10)}`, "",
       `- Task: ${c.task || "(chat)"}`, `- Orchestrator: ${c.model}`, `- Time: ${hm(c.startedAt)}–${hm(c.endedAt ?? Date.now())} (${Math.round(((c.endedAt ?? Date.now()) - c.startedAt) / 60000)} min)`,
-      `- Outcome: ${outcome}`, ...(c.warnings ? [`- Dispatch warnings: ${c.warnings} (see .paddock/gideon-outcomes.jsonl)`] : []), ...(c.guard ? [`- Command guard warnings: ${c.guard}`] : []), `- Tokens: ${Object.entries(byModel).filter(([, v]) => v).map(([k, v]) => `${k} ${fmt(v)}`).join(", ") || "unknown"}`, "",
+      `- Outcome: ${outcome}`, ...(c.gates ? [`- ${c.gates}`] : []), ...(c.warnings ? [`- Dispatch warnings: ${c.warnings} (see .paddock/gideon-outcomes.jsonl)`] : []), ...(c.guard ? [`- Command guard warnings: ${c.guard}`] : []), `- Tokens: ${Object.entries(byModel).filter(([, v]) => v).map(([k, v]) => `${k} ${fmt(v)}`).join(", ") || "unknown"}`, "",
       "## Sub-agents", ...(c.subs.length ? c.subs.map((s) => `- **${s.type}** (${s.model}${s.tokens ? `, ${fmt(s.tokens)} tokens` : ""}): ${s.description}${s.result ? `\n  - Result: ${s.result.replace(/\s+/g, " ")}` : ""}`) : ["- none"]),
       "", "## Report", c.summary ?? "(none)", "",
     ].join("\n");
@@ -716,6 +721,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     // Done counts only with evidence: a tester pass and, when code changed, a reviewer SPEC pass (audit C3). No sub-agents = a chat answer.
     const acIds = Object.keys(c.acs ?? {}).sort((a, b) => +a.slice(3) - +b.slice(3));
     const verdict = missionVerdict(c.subs, c.wrote, acIds);
+    c.gates = host.engineering?.() ? gateLine(missionGates({ task: c.task, subs: c.subs, wrote: c.wrote, covered: !!c.gitBefore, acIds })) : undefined; // information only: the verdict above is not changed
     const missing = verdict === "unverified" && acIds.length ? missingAcs(c.subs, acIds) : []; // no sub-agents: a plain answer unless the orchestrator itself wrote files
     if (verdict !== "verified") c.summary = `${verdictLabel(verdict)}${missing.length ? ` (no verifier PASS for ${missing.join(", ")})` : ""}: ${c.summary || answerBefore(lines, at)}`;
     c.status = c.chat ? "ready" : "done";
@@ -886,6 +892,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     box.append(engine);
     if (missingSkills.length) box.append(el("p", "wnote", `Not found in ~/.claude/skills: ${missingSkills.join(", ")}`));
     if (c.summary) box.append(el("p", "wsummary", c.summary));
+    if (c.gates) box.append(el("p", "wnote", c.gates));
 
     const t = totals(c.tokens ?? []);
     const meter = el("div", "meter");

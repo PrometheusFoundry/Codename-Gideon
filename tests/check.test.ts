@@ -100,3 +100,20 @@ test("invalid JSON message does not echo file contents", () => {
   assert.equal(fails(r).filter((x: F) => x.area === "json").length, 1);
   assert.ok(!format(r).text.includes("nvapi-"));
 });
+
+// manifests against the licence document
+import { checkManifests } from "../scripts/check.mjs";
+const DOC = "| Repo | Commit | Licence file | Copyright line |\n|---|---|---|---|\n| gstack | c5ac3d0d | `LICENSE` MIT | x |\n| mstack | 843dd94e | `LICENSE` Apache-2.0 | x |\n";
+const man = (commit: string, licence = "MIT") => `export default { source: "gstack", url: "u", commit: "${commit}", licence: "${licence}", copyright: "c", capabilities: [] };\n`;
+const cm = (ts: string, doc: string | null = DOC) => { const d = tmp(); put(d, "src/capabilities/gstack.ts", ts); if (doc !== null) put(d, "docs/integrations/LICENCE_AND_ATTRIBUTION.md", doc); return checkManifests(d) as F[]; };
+test("manifest check: matching commit and licence pass; no capabilities folder is skipped", () => {
+  assert.deepEqual(cm(man("c5ac3d0d" + "0".repeat(32))), []);
+  assert.deepEqual(checkManifests(tmp()), []);
+});
+test("manifest check: a wrong commit, a wrong licence, a missing row or a missing document fails", () => {
+  assert.equal(fails(cm(man("d5ac3d0d" + "0".repeat(32)))).length, 1);
+  assert.equal(fails(cm(man("c5ac3d0d" + "0".repeat(32), "Apache-2.0"))).length, 1);
+  assert.equal(fails(cm(man("c5ac3d0d" + "0".repeat(32)), "| other | 12345678 | `LICENSE` MIT |\n")).length, 1);
+  assert.equal(fails(cm(man("c5ac3d0d" + "0".repeat(32)), null)).length, 1);
+});
+test("manifest check passes on this repo", () => assert.deepEqual(checkManifests(path.resolve(import.meta.dirname, "..")), []));

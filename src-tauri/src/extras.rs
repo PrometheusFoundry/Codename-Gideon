@@ -85,6 +85,15 @@ fn serve(s: TcpStream, token: &str, app: &AppHandle, pending: &Pending) -> Optio
             s.write_all(head.as_bytes()).ok()?;
             s.write_all(reply.as_bytes()).ok()
         }
+        // Blocking command guard (Claude's HTTP PreToolUse hook): decided here, no UI round trip.
+        [t, id, "guard"] if t == token => {
+            let (reply, blocked) = gideon_core::cmdguard::guard_response(&body);
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", reply.len());
+            s.write_all(head.as_bytes()).ok()?;
+            s.write_all(reply.as_bytes()).ok()?;
+            if let Some(why) = blocked { let _ = app.emit("agent-hook", HookEvent { id: id.into(), event: "guard-block".into(), body: why }); }
+            Some(())
+        }
         [t, id, event] if t == token => {
             let _ = s.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             let _ = app.emit("agent-hook", HookEvent { id: id.into(), event: event.into(), body: String::from_utf8_lossy(&body).into() });
@@ -568,32 +577,62 @@ pub fn app_dir(app: AppHandle, sub: String) -> Result<String, String> {
     Ok(app_subdir(&app, &sub)?.to_string_lossy().into())
 }
 
+/// Claude Code's version supports `onFailure: "block"` (2.1.295+). Blocking: run it on a worker.
+/// Gives up after 3 s and kills the child. Only a completed check is cached; a failed or slow one is asked again next time.
+fn claude_can_block() -> bool {
+    static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if let Some(v) = OK.get() { return *v; }
+    let mut c = if cfg!(windows) { let mut c = std::process::Command::new("cmd.exe"); c.args(["/C", "claude", "--version"]); c } else { let mut c = std::process::Command::new("claude"); c.arg("--version"); c };
+    c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    let Ok(mut child) = c.spawn() else { return false };
+    let Some(mut out) = child.stdout.take() else { return false };
+    let reader = std::thread::spawn(move || { let mut s = String::new(); let _ = out.read_to_string(&mut s); s });
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) if st.success() => {
+                let Ok(text) = reader.join() else { return false };
+                let v = gideon_core::cmdguard::version_supports_block(&text);
+                let _ = OK.set(v);
+                return v;
+            }
+            Ok(Some(_)) | Err(_) => return false,
+            Ok(None) if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(25)),
+            Ok(None) => { let _ = child.kill(); let _ = child.wait(); return false; }
+        }
+    }
+}
+
+/// What `claude_hook_settings` hands back: the settings file, and why the guard was left off (None when it is on, or was not asked for).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HookSettings { path: String, guard_off: Option<String> }
+
 /// Writes a Claude Code settings file (loaded with `--settings`) whose hooks report this console's
 /// state and session id. The user's own ~/.claude settings are never touched.
+/// `guard` adds the blocking command guard, only when Claude Code is new enough to fail closed; otherwise `guardOff` says why.
+/// Async so the version check (a child process) never blocks the UI thread.
 #[tauri::command]
-pub fn claude_hook_settings(app: AppHandle, hooks: State<HookServer>, id: String) -> Result<String, String> {
+pub async fn claude_hook_settings(app: AppHandle, hooks: State<'_, HookServer>, id: String, guard: Option<bool>) -> Result<HookSettings, String> {
     if !scope::valid_id(&id) {
         return Err(format!("invalid console id: {id}"));
     }
     let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
-    let cmd = |ev: &str| {
-        serde_json::json!([{ "matcher": "", "hooks": [{ "type": "command", "timeout": 5,
-            "command": format!("{curl} -s -m 2 -X POST --data-binary @- http://127.0.0.1:{}/{}/{id}/{ev}", hooks.port, hooks.token) }] }])
-    };
-    let settings = serde_json::json!({ "hooks": {
-        "SessionStart": cmd("start"),
-        "UserPromptSubmit": cmd("working"),
-        "PreToolUse": cmd("working"),
-        "Notification": cmd("needs"),
-        "Stop": cmd("done"),
-        "SessionEnd": cmd("end"),
-        // Sub-agents Claude spawns, so Gideon can draw them live under their orchestrator.
-        "SubagentStart": cmd("sub-start"),
-        "SubagentStop": cmd("sub-stop"),
-    }});
+    let mut guard = guard.unwrap_or(false);
+    let mut guard_off = None;
+    if guard && !tauri::async_runtime::spawn_blocking(claude_can_block).await.unwrap_or(false) {
+        guard_off = Some("Command guard is off: it needs Claude Code 2.1.295 or later and the version could not be confirmed.".to_string());
+        guard = false;
+    }
+    let settings = gideon_core::cmdguard::hook_settings(curl, hooks.port, &hooks.token, &id, guard);
     let path = app_subdir(&app, "hooks")?.join(format!("{id}.json"));
     std::fs::write(&path, settings.to_string()).map_err(|e| e.to_string())?;
-    Ok(path.to_string_lossy().into())
+    Ok(HookSettings { path: path.to_string_lossy().into(), guard_off })
 }
 
 /// URL a CLI's notify hook can POST to for this console (used for Codex's `notify`).

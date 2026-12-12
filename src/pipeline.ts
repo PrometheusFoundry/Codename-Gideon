@@ -7,6 +7,7 @@ import { vaultProjectDir, projectFolder } from "./patterns";
 import { fromPipeline } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
 import { mergeDecision } from "./approval";
+import { parseVerdictLine } from "./modelout";
 import { overLimit, startOrNow } from "./sessionclock";
 import { isAsking } from "./stall";
 import { clipDiff, diffNeedsHuman } from "./taskstate";
@@ -71,12 +72,6 @@ export async function loadLocalModels() {
   return localModels;
 }
 export const isLocal = isExternal; // local Ollama or NVIDIA: text-only, fed the spec and diff in the prompt
-
-const lastJson = (text: string) => {
-  const all = [...text.matchAll(/\{[^{}]*"verdict"[^{}]*(\[[^\]]*\][^{}]*)?\}/g)].map((m) => m[0]);
-  for (const s of all.reverse()) { try { return JSON.parse(s); } catch { /* next */ } }
-  return null;
-};
 
 export function mountPipeline(body: HTMLElement, n: Node, host: PipelineHost) {
   const d: Data = (n.data ??= { request: "", models: { ...DEFAULT_MODELS }, autoMerge: true, maxRounds: 2, history: [] });
@@ -253,9 +248,9 @@ ${run.spec}
 ${stat}${isLocal(model) ? `\n\n# Diff\n${clipped.text}` : ""}`;
       try {
         const out = await ask1(model, run.path, prompt);
-        const j = lastJson(out);
-        results[k] = j ? { verdict: j.verdict === "pass" ? "pass" : "changes", issues: (j.issues ?? []).map(String), model, raw: out.slice(-1500) }
-          : { verdict: "changes", issues: ["Reviewer gave no verdict line; treat as needing a look."], model, raw: out.slice(-1500) };
+        const j = parseVerdictLine(out, { labels: ["pass", "changes"], keys: ["verdict", "issues"] });
+        results[k] = j.ok ? { verdict: j.value.verdict === "pass" ? "pass" : "changes", issues: (j.value.issues as string[] | undefined) ?? [], model, raw: out.slice(-1500) }
+          : { verdict: "changes", issues: [`Reviewer verdict refused (${j.reason}); treat as needing a look.`], model, raw: out.slice(-1500) };
       } catch (e) { results[k] = { verdict: "changes", issues: [`Review failed to run: ${String(e).slice(0, 200)}`], model }; }
       const rv = results[k];
       appendOutcome(run.repo, { kind: "review", mission: run.id, role: k, persona: k === "security" ? "CRITIC" : "SENTINEL", model, verdict: rv.verdict, findings: rv.verdict === "changes" ? { blocking: rv.issues.length, important: 0, minor: 0 } : { blocking: 0, important: 0, minor: rv.issues.length }, review_rounds: run.round + 1 });
@@ -304,9 +299,9 @@ ${stat}
 
 # Reviews
 ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join("\n")}`);
-      const j = lastJson(out);
-      const dec = mergeDecision({ approver: j, reviews: Object.fromEntries(REVIEWS.map((k) => [k, last[k]?.verdict ?? "missing"])) , changedFiles }); // no tester/gate exit code is recorded by the pipeline, so none is checked
-      run.approver = { verdict: dec.action === "merge" ? "approve" : "human", reasons: dec.action === "merge" ? [] : dec.reasons };
+      const j = parseVerdictLine(out, { labels: ["approve", "human"], keys: ["verdict", "confidence", "issues"] });
+      const dec = mergeDecision({ approver: j.ok ? j.value : null, reviews: Object.fromEntries(REVIEWS.map((k) => [k, last[k]?.verdict ?? "missing"])), changedFiles }); // no tester/gate exit code is recorded by the pipeline, so none is checked
+      run.approver = { verdict: dec.action === "merge" ? "approve" : "human", reasons: dec.action === "merge" ? [] : [...(j.ok ? [] : [`approver output refused (${j.reason})`]), ...dec.reasons] };
     } catch (e) { run.approver = { verdict: "human", reasons: [`Approver failed: ${String(e).slice(0, 200)}`] }; }
     appendOutcome(run.repo, { kind: "approver", mission: run.id, role: "approver", model: d.models.approver, verdict: run.approver.verdict });
     if (run.approver.verdict === "approve") {

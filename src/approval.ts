@@ -6,19 +6,18 @@ export interface MergeInput {
   reviews: Record<string, string>;
   /** Builder/tester exit code if one was recorded; undefined means none recorded (not checked). */
   gateExit?: number | null;
-  /** Files changed on the branch (git diff --name-only); when given, human-required paths force a person. */
-  /** Files changed on the branch. undefined = caller did not check; null = the listing failed (goes to a person). */
+  /** Files changed on the branch. Human-required paths force a person. undefined = caller did not check; null = the listing failed (goes to a person). */
   changedFiles?: string[] | null;
 }
 
 /** Paths that always need a person (matched lowercase, at any depth). */
 const HUMAN_PATH_RES: RegExp[] = [
   /(^|\/)src-tauri\//, /(^|\/)\.claude\//, /(^|\/)\.github\//,
-  /(^|\/)(claude|agents|review|security)\.md$/, /(^|\/)\.mcp\.json$/, /(^|\/)package\.json$/,
+  /(^|\/)(claude|agents|review|security)\.md$/, /(^|\/)\.mcp\.json$/, /(^|\/)(package\.json|cargo\.toml)$/,
   /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb|cargo\.lock)$/,
-  /(^|\/)\.env/, /^scripts\/install/,
+  /(^|\/)\.env/, /(^|\/)scripts\/install/, /secret|credential/,
 ];
-const SENSITIVE_WORDS = new Set(["secret", "secrets", "credential", "credentials", "token", "tokens", "auth", "key", "keys", "password", "passwords", "oauth", "apikey", "apikeys"]);
+const SENSITIVE_WORDS = new Set(["secret", "secrets", "credential", "credentials", "token", "tokens", "auth", "authn", "authz", "authentication", "authorization", "permission", "permissions", "key", "keys", "password", "passwords", "oauth", "apikey", "apikeys"]);
 
 /** True when a path has a sensitive word: camelCase is split first (authToken.ts = auth token), then whole words are matched. */
 function sensitiveWord(f: string): boolean {

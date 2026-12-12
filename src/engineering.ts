@@ -7,13 +7,10 @@ export const disabledOf = (s: { disabledCaps?: unknown }): string[] => Array.isA
 
 export function engineeringHtml(manifests: Manifest[], o: { on: boolean; off: string[]; gates?: string }): string {
   const src = manifests.map((m) => `<li><b>${esc(m.source)}</b> ${esc(m.licence)}, commit <code>${esc(m.commit.slice(0, 8))}</code>${/^https:\/\//.test(m.url) ? ` <a href="${esc(m.url)}" rel="noreferrer">${esc(m.url.replace(/^https:\/\//, ""))}</a>` : ""}</li>`).join("");
-  const caps = manifests.flatMap((m) => m.capabilities).map((c) => {
-    const state = c.status === "planned" ? "planned" : !c.enabled || o.off.includes(c.id) ? "off" : "ready";
-    const text = `${esc(c.id)}: ${esc(c.description)} (${esc(c.roles.join(", ") || "no agent role")}; ${state})`;
-    return c.status === "ready" && c.enabled
-      ? `<label class="check"><input type="checkbox" data-cap="${esc(c.id)}"${state === "ready" ? " checked" : ""} /> ${text}</label>`
-      : `<small class="hint">${text}</small>`;
-  }).join("");
-  return `<small>The layer is <b>${o.on ? "on" : "off"}</b> (the checkbox above). Switch single capabilities off here; they apply when the layer is on.</small>`
-    + `<ul class="hint">${src}</ul>${caps}<small class="hint">Last mission: ${esc(o.gates || "no gate line yet")}</small>`;
+  const all = manifests.flatMap((m) => m.capabilities), line = (c: Manifest["capabilities"][number]) => `${esc(c.id)}: ${esc(c.description)}${c.roles.length ? ` (${esc(c.roles.join(", "))})` : ""}`;
+  const briefs = all.filter((c) => c.status === "ready" && c.enabled && c.roles.length), rest = all.filter((c) => !briefs.includes(c)); // only a brief for an agent has a switch that does something
+  const caps = briefs.map((c) => `<label class="check"><input type="checkbox" data-cap="${esc(c.id)}"${o.off.includes(c.id) ? "" : " checked"} /> ${line(c)}</label>`).join("")
+    + `<details><summary><small>${rest.length} without a switch: built into the app, covered by another entry, or left out</small></summary><ul class="hint">${rest.map((c) => `<li>${line(c)}</li>`).join("")}</ul></details>`;
+  return `<small>The layer is <b>${o.on ? "on" : "off"}</b> (the checkbox above). Switch single agent briefs off here. The command guard and the gates have no switch of their own.</small>`
+    + `<ul class="hint">${src}</ul>${caps}<p class="hint"><small>Last mission: ${esc(o.gates || "no gate line yet")}</small></p>`;
 }

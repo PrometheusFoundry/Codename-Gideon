@@ -17,7 +17,7 @@ test("panel lists every upstream and capability with its state and a checkbox fo
   assert.match(h, /data-cap="gstack\.design-review" \/>/); // switched off: unchecked
   assert.match(h, /data-cap="gstack\.plan-eng-review" checked/);
   assert.ok(!h.includes('data-cap="gstack.code-review"')); // planned: no checkbox
-  assert.ok(h.includes("gstack.code-review") && h.includes("planned"));
+  assert.ok(h.includes("gstack.code-review") && h.includes("without a switch")); assert.ok(!h.includes('data-cap="mstack.plan-check"')); // runs in the app, so a switch would do nothing
   assert.ok(engineeringHtml(MANIFESTS, { on: false, off: [] }).includes("no gate line yet"));
 });
 

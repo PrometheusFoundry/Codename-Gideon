@@ -36,11 +36,11 @@ Read this first when resuming. Update it at the end of every phase.
 - The seeded-defect checks for D4 are NOT RUN. They need live model runs.
 - The D2 test "kill a session, resume from the handoff alone" is NOT RUN.
 - `classifyTask` reads "address the feedback" as a question, so that wording gets no brief.
-- The guard has never run in a live Claude console. The version check's 3 second timeout was not exercised.
+- The guard worked against a live Claude Code session through a temporary server (see SECURITY_AUDIT). Its route inside the app is not tested. The version check's 3 second timeout was not exercised.
 - SkillSpector coverage was partial for all four upstreams.
 
 ## Next actions
-1. Live check of the guard in a real console (needs a dev run of the app).
+1. Check the guard, the gate line and the Settings section in the running app.
 2. Optional: a better benchmark, see the last section of BENCHMARK_RESULTS. It runs in a normal terminal only.
 3. D4 seeded-defect runs and the D2 resume test.
 4. G: final review, IMPLEMENTATION_REPORT and the pull request, on the user's word.

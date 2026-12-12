@@ -1,6 +1,6 @@
 # Security audit: engineering layer
 
-Status: PARTIALLY VERIFIED. Code and tests are reviewed. Nothing has run in a live Claude console yet.
+Status: PARTIALLY VERIFIED. Code and tests are reviewed, and the guard was tested against a live Claude Code session. The Gideon app itself was not run.
 Date: 2026-12-12. Scope: the command guard, the completion gates, the briefs and the plan and handoff checks. All are active only with the `engineeringLayer` setting, which is off by default. The briefs also need their own switch.
 
 ## Reviews
@@ -15,9 +15,17 @@ Date: 2026-12-12. Scope: the command guard, the completion gates, the briefs and
 ## What was checked
 
 - Merge authority: the second review simulated 84 automatic decisions and none merged. The gates can only add a reason for a person. Only the user's click counts as merge approval.
-- Guard: fails closed on a malformed request, checks the token before the body, and leaves normal permission prompts in place when it allows a command. The last point is inferred from the hook documentation.
+- Guard: fails closed on a malformed request, checks the token before the body, and leaves normal permission prompts in place when it allows a command. The live test below confirms the last point.
 - Upstream text: all briefs are written for Gideon. No upstream code, installer or hook was copied or run.
 - An older pipeline bug was found and fixed, also with the setting off: an approval that finished after "Start again" could merge the newer, unreviewed run. There is no automated test for this fix, because the pipeline code needs the running app.
+
+## Live guard test, 2026-12-12
+
+A temporary program served the real Rust guard rules and the real generated hook settings to Claude Code (Haiku) in a throwaway repository.
+- `git status --short` ran.
+- `git reset --hard` was refused with the guard's message, although the session's own allowlist permitted it. The changed file was intact.
+- `touch b.txt` passed the guard and still needed the normal approval. The guard does not grant permission.
+- With the server stopped, `git status --short` was refused, because the hook fails closed.
 
 ## Known limits
 
@@ -29,6 +37,6 @@ Date: 2026-12-12. Scope: the command guard, the completion gates, the briefs and
 
 ## Not verified
 
-- The guard, the gate lines and the 3 second version check in the running app.
+- The guard's route in `extras.rs`, the gate lines, the Settings section and the 3 second version check in the running app.
 - Settings that restrict HTTP hook addresses (`allowedHttpHookUrls`).
 - Full SkillSpector coverage of the four upstream repositories.

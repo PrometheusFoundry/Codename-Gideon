@@ -16,6 +16,7 @@ const HUMAN_PATH_RES: RegExp[] = [
   /(^|\/)(claude|agents|review|security)\.md$/, /(^|\/)\.mcp\.json$/, /(^|\/)(package\.json|cargo\.toml)$/,
   /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb|cargo\.lock)$/,
   /(^|\/)\.env/, /(^|\/)scripts\/install/, /secret|credential/,
+  /(^|\/)codeowners$/, /(^|\/)docs\/invariants\.md$/, /(^|\/)src\/(approval|pipeline)\.ts$/, // the merge gate itself
 ];
 const SENSITIVE_WORDS = new Set(["secret", "secrets", "credential", "credentials", "token", "tokens", "auth", "authn", "authz", "authentication", "authorization", "permission", "permissions", "key", "keys", "password", "passwords", "oauth", "apikey", "apikeys"]);
 

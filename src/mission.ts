@@ -215,6 +215,7 @@ export interface MissionHost {
   freeReason(): string;       // why claude processes run on free models now ("" = on Claude)
   failover(why: string): Promise<boolean>; // Claude is unavailable: move to free models, unless the user turned that off
   setFree(on: boolean): Promise<void>;     // the user's switch: free models only, or back to Claude
+  engineeringOff?(): string[]; // capability ids the user switched off
   engineering?(): boolean;    // Settings → engineering layer: append capability briefs to dispatches
   routes(): string;           // which free model serves which tier, for the orchestrator
   taskTokens?(): number;      // Settings → per-task Claude token cap (0 or missing = none)
@@ -474,7 +475,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       c.sentAt = Date.now();
       c.sends = (c.sends ?? 0) + 1;
       c.acked = false;
-      host.send(id, `${c.pending} | Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}${host.engineering?.() ? engineeringHint(c.task || c.pending) : ""}`);
+      host.send(id, `${c.pending} | Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}${host.engineering?.() ? engineeringHint(c.task || c.pending, undefined, host.engineeringOff?.()) : ""}`);
       render();
       return;
     }
@@ -571,6 +572,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
         const [num, log] = await Promise.all([git(host.cwd, ["diff", "--numstat", c.gitBefore.head, "--"]), git(host.cwd, ["log", "--oneline", `${c.gitBefore.head}..HEAD`, "--"])]).catch(() => [undefined, undefined]);
         if (num && log && !num.code && !log.code) rec = withGit(rec, num.stdout, log.stdout);
       }
+      if (c.gates) rec = { ...rec, gates: c.gates };
       rec = { ...rec, links: [...rec.links, `.paddock/runs/mission-${c.id}-${c.startedAt.toString(36)}.md`] };
       // Phase 4: each criterion with the verifier's row, and the ones nobody else confirmed.
       const acs = c.acs ?? {}, rows = evidenceRows(c.subs);

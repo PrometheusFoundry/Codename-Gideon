@@ -219,7 +219,7 @@ test("R0 docs tasks get no mstack brief", () => {
 });
 test("with the layer off the dispatch text is unchanged: mission only appends the hint behind the setting", () => {
   const m = text("../src/mission.ts");
-  assert.ok(m.includes('Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}${host.engineering?.() ? engineeringHint(c.task || c.pending) : ""}`'));
+  assert.ok(m.includes('Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}${host.engineering?.() ? engineeringHint(c.task || c.pending, undefined, host.engineeringOff?.()) : ""}`'));
   assert.equal(DEFAULT_SETTINGS.engineeringLayer, false);
 });
 
@@ -374,4 +374,15 @@ test("mission: red-green is a note on gate 4 evidence only and never changes a r
   assert.deepEqual(withNote.gates.map((x) => x.result), plain.gates.map((x) => x.result));
   const claim = missionGates({ task: "fix the typo in a.ts", subs: [sub("coder", "a.ts"), sub("tester", "pass, did TDD red-green")], wrote: true, acIds: [] });
   assert.match(claim.gates[3].evidence, /claimed without both runs/);
+});
+
+test("a capability switched off is not selected; none off changes nothing", () => {
+  const ids = (t: string, d: string[]) => candidates(t, d).map((c) => c.id);
+  const t = "review the plan and the architecture design";
+  assert.ok(ids(t, []).includes("gstack.plan-eng-review"));
+  assert.ok(!ids(t, ["gstack.plan-eng-review"]).includes("gstack.plan-eng-review"));
+  assert.equal(engineeringHint("implement the new feature across several files", undefined, []), engineeringHint("implement the new feature across several files"));
+  const all = candidates("implement the new feature across several files").map((c) => c.id);
+  assert.notEqual(engineeringHint("implement the new feature across several files", undefined, all), engineeringHint("implement the new feature across several files"));
+  assert.equal(engineeringHint("implement the new feature across several files", undefined, all), "");
 });

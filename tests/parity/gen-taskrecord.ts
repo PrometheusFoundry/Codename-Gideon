@@ -50,6 +50,9 @@ add("markdown and obsidian characters", mk({ request: "Fix [[Home]] #tag ^block 
 add("front matter lookalike request", mk({ request: "---\ntitle: x\n---", id: 'q"uote\\slash', project: 'p"q', state: "paused" }));
 add("empty record", mk({ id: "", project: "", request: "", state: "received", startedAt: "", history: [], next: "" }));
 add("undated and odd started", mk({ startedAt: "2026-1-2", state: "paused" }));
+add("gates line", mk({ state: "completed", verdict: "verified", gates: "Gates R2: 5 pass, 1 fail (Tests), 2 blocked (Regression, PR readiness)" }));
+add("gates line hostile", mk({ state: "paused", gates: `Gates R3: [[x]] | #t ${FAKE.nv}\nnext ${long(400)}` }));
+add("gates empty string", mk({ state: "paused", gates: "" }));
 add("started with time", mk({ startedAt: "2026-11-22T10:00:00.000Z", state: "paused" }));
 add("unsorted request", mk({ request: "Unsorted", state: "paused" }));
 add("request without a title", mk({ request: "[]#^|", state: "paused" }));

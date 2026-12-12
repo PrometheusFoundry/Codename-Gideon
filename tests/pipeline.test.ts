@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mergeDecision, humanPathHits } from "../src/approval.ts";
-import { blockedAt } from "../src/evidence.ts";
+import { blockedAt, blockedKey } from "../src/evidence.ts";
 import { buildRow } from "../src/outcomes.ts";
 
 const pass = { security: "pass", ux: "pass", ui: "pass", code: "pass" };
@@ -88,11 +88,37 @@ test("humanPathHits: case, depth, lockfiles, camelCase words", () => {
   for (const f of ["keyboard.ts", "monkey.ts", "hotkeys.ts", "tokenizer.ts", "author.ts", "src/foo.ts"]) assert.deepEqual(humanPathHits([f]), [], f);
 });
 
-test("blockedAt: stale, repeat and contract echo are ignored", () => {
-  const why = (i: number) => "reason";
-  assert.equal(blockedAt(["@@BLOCKED", "reason", "my task text"], "my task text", undefined, why), -1);
-  assert.equal(blockedAt(["my task text", "@@BLOCKED", "reason"], "my task text", undefined, why), 1);
-  assert.equal(blockedAt(["my task text", "@@BLOCKED", "reason"], "my task text", "reason", why), -1);
-  assert.equal(blockedAt(["my task text", "@@BLOCKED, then the problem"], "my task text", undefined, why), -1);
-  assert.equal(blockedAt(["x", "@@BLOCKED: no access"], "x", undefined, why), 1);
+test("blockedAt: a block before the echo and a contract echo are ignored", () => {
+  assert.equal(blockedAt(["@@BLOCKED", "reason", "my task text"], "my task text", undefined), -1);
+  assert.equal(blockedAt(["my task text", "@@BLOCKED", "reason"], "my task text", undefined), 1);
+  assert.equal(blockedAt(["my task text", "@@BLOCKED, then the problem"], "my task text", undefined), -1);
+  assert.equal(blockedAt(["x", "@@BLOCKED: no access"], "x", undefined), 1);
+});
+
+test("blockedAt: the previous task's block stays ignored when the echo is wrapped or missing", () => {
+  const before = ["task one", "I tried the deploy", "@@BLOCKED", "no access"];
+  const key = blockedKey(before); // taken when task two is sent
+  const after = [...before, "task two with a lo", "ng first line", "thinking"];
+  assert.equal(blockedAt(after, "task two with a long first line", key), -1);
+  assert.equal(blockedAt(after.slice(1), "task two with a long first line", key), -1); // partly scrolled out
+  assert.equal(blockedAt(after.slice(2), "task two with a long first line", key), -1); // nothing left above it
+  assert.equal(blockedAt(["task one", "I tried the", "deploy", ...after.slice(2)], "absent", key), -1); // re-wrapped by a resize
+  assert.equal(blockedAt([...after, "@@BLOCKED", "no access"], "absent", key), after.length); // task two's own block
+});
+
+test("blockedAt: the same reason again after the user answered is a new block", () => {
+  const first = ["my task", "@@BLOCKED", "missing credential"];
+  const key = blockedKey(first);
+  const resumed = [...first, "try again", "Trying once more"];
+  assert.equal(blockedAt(resumed, "my task", key), -1);
+  const again = [...resumed, "@@BLOCKED", "missing credential"];
+  assert.equal(blockedAt(again, "my task", key), 5);
+  assert.equal(blockedAt(again.slice(3), "my task", key), 2); // the first one scrolled out
+  assert.equal(blockedAt(again, "my task", blockedKey(again)), -1);
+});
+
+test("human paths cover auth, secret store and Cargo.toml names", () => {
+  const f = ["src/authentication.ts", "src/authz.ts", "src/secretstore.ts", "src/permissions.ts", "src-core/Cargo.toml", "tools/scripts/install.ps1"];
+  assert.deepEqual(humanPathHits(f), f);
+  assert.deepEqual(humanPathHits(["src/author.ts"]), []);
 });

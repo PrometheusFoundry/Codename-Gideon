@@ -24,8 +24,8 @@ import { mountAgents } from "./agents";
 import { mountOrchestrator, type OrchHost } from "./orchestrator";
 import { mountMission, mountSubagent, missionControl, type MissionHost } from "./mission";
 import { runCli } from "./studios";
-import { memoryCommand, MEMORY_HELP } from "./memorycli";
-import { memoryIo, memoryPackFor } from "./memoryio";
+import { MEMORY_HELP } from "./memorycli";
+import { memoryCommand, memoryPackFor } from "./memoryio";
 import { projectFolder } from "./patterns";
 import { mountPipeline, loadLocalModels, type PipelineHost } from "./pipeline";
 import { askTier, testModels, initFree, syncFree, failover, backToClaude, freeReason } from "./router";
@@ -851,6 +851,7 @@ function openQuick() {
     })).sort(byAttention).map((x) => x.item),
     cmd("Open inbox", "what needs you", () => toggleInbox(true)),
     cmd("Home", "control center: every project at a glance", () => toggleControl(true)),
+    cmd("Migrate patterns", "Patterns.md entries become pattern memories (asks before writing)", () => void gideon?.runMigration()),
     cmd("Verify run log", "tamper check of gideon-outcomes.jsonl", async () => {
       const txt = await invoke<string>("read_text", { path: `${b.cwd}/.paddock/gideon-outcomes.jsonl` }).catch(() => "");
       if (!txt.trim()) return message("No run log in this project yet.", { kind: "info" });
@@ -2388,7 +2389,7 @@ function renderControl() {
       e.preventDefault();
       const t = inp.value.trim(); if (!t) return;
       send.disabled = true;
-      // Same give() as the Chat box (no fromUser: only the Chat feeds correction learning, see learningio.test): it refuses when GIDEON is waiting at a prompt, and never types into a console itself.
+      // Same give() as the Chat box (no fromUser: only the Chat feeds correction learning, see src-tauri/gideon-core/tests/parity_learning.rs): it refuses when GIDEON is waiting at a prompt, and never types into a console itself.
       const mc = projectMission(c.cwd)?.control, tone = mc?.view().tone;
       // From here you cannot see GIDEON's console, so a busy or waiting GIDEON gets nothing typed into it.
       ctrlMsg[c.cwd] = tone === "run" || tone === "wait" ? "GIDEON is busy or waiting for you. Open the project to add to its task."
@@ -2810,7 +2811,7 @@ async function api(cmd: string, args: string[], callerId: string) {
     }
     case "memory": {
       const vault = String(settings().vaultPath ?? "").trim();
-      return memoryCommand(memoryIo, { vault, project: board ? projectFolder(board.name) : "", by: caller?.title ?? "gideon", session: caller?.sessionId }, pos, flags);
+      return memoryCommand({ vault, project: board ? projectFolder(board.name) : "", by: caller?.title ?? "gideon", session: caller?.sessionId }, pos, flags);
     }
     case "spawn": {
       const a = findAgent(pos[0] ?? "");
@@ -3650,8 +3651,8 @@ function renderInspector() {
   }
 }
 
-const DARK_TERM = { background: "#0e0e0e", foreground: "#e6e6e6", cursor: "#e8604d", cursorAccent: "#0e0e0e",
-  selectionBackground: "rgba(232, 96, 77, 0.35)", black: "#1a1a1a", brightBlack: "#555555", red: "#d94545",
+const DARK_TERM = { background: "#111113", foreground: "#e6e6e6", cursor: "#e8604d", cursorAccent: "#111113",
+  selectionBackground: "rgba(232, 96, 77, 0.35)", black: "#1a1a1a", brightBlack: "#7c7c85", red: "#d94545",
   green: "#6db86d", yellow: "#e8b048", blue: "#5a8fd4", magenta: "#a78bfa", cyan: "#2bbcb3", white: "#c0c0c0",
   brightWhite: "#f5f5f5" };
 const LIGHT_TERM = { background: "#fbfaf7", foreground: "#1f1d1a", cursor: "#c2432f", cursorAccent: "#fbfaf7",

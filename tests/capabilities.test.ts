@@ -283,3 +283,95 @@ test("redGreen: lines marked SKIP or TODO never count", () => {
 test("redGreen: no claim and no runs reads as not claimed, never as proven", () => {
   for (const r of ["Added the export button. All tests pass.", "", "ok 1 - x\n# pass 1", undefined as unknown as string]) assert.equal(redGreen(r), "not claimed");
 });
+
+// ---- D1: fact building and wiring (src/capabilities/facts.ts) ----
+import { pipelineGates, missionGates, gateReasons, withGates, gateLine } from "../src/capabilities/facts.ts";
+import { mergeDecision } from "../src/approval.ts";
+const pass4 = { security: "pass", ux: "pass", ui: "pass", code: "pass" };
+const pg = (o: Partial<Parameters<typeof pipelineGates>[0]> = {}) => pipelineGates({ request: "add a settings toggle for dark mode", branch: "paddock/pipe-1", reviews: pass4, files: ["src/a.ts", "src/b.ts"], merging: false, byUser: false, ...o });
+const g = (r: ReturnType<typeof pg>, n: number) => r.gates.find((x) => x.n === n)!;
+
+test("pipeline facts: only what the run records; tests, regression, tree, approvals stay unrecorded (BLOCKED)", () => {
+  const r = pg();
+  assert.equal(g(r, 3).result, "PASS"); assert.match(g(r, 3).evidence, /worktree/);
+  assert.equal(g(r, 6).result, "PASS"); assert.equal(g(r, 8).result, "BLOCKED");
+  for (const n of [1, 2, 4, 7, 9]) assert.notEqual(g(r, n).result, "PASS", `gate ${n}`);
+  assert.equal(g(r, 4).result, "BLOCKED");
+});
+test("pipeline: a failing review or security verdict is a FAIL; a missing one is BLOCKED", () => {
+  assert.equal(g(pg({ reviews: { ...pass4, ux: "changes" } }), 6).result, "FAIL");
+  assert.equal(g(pg({ files: ["src-tauri/x.rs"], reviews: { ...pass4, security: "changes" } }), 5).result, "FAIL");
+  assert.equal(g(pg({ files: ["src-tauri/x.rs"], reviews: { ux: "pass", ui: "pass", code: "pass" } }), 5).result, "BLOCKED");
+});
+test("riskPathChanged: an R2 feature that touches package.json makes gate 5 mandatory", () => {
+  const plain = pg({ files: ["src/a.ts", "src/b.ts"] }), risky = pg({ files: ["src/a.ts", "package.json"], request: "tidy two files" });
+  assert.equal(g(plain, 5).result, "NOT APPLICABLE");
+  assert.notEqual(g(risky, 5).result, "NOT APPLICABLE");
+});
+test("gate 10: only the user's click passes it; an agent merge (auto) stays BLOCKED", () => {
+  assert.equal(g(pg({ merging: true, byUser: false }), 10).result, "BLOCKED");
+  assert.equal(g(pg({ merging: true, byUser: true }), 10).result, "PASS");
+  assert.equal(g(pg({ merging: false }), 10).result, "NOT APPLICABLE");
+});
+test("withGates: failing or missing gates send an approved decision to a person, with a reason per open gate", () => {
+  const dec = mergeDecision({ approver: { verdict: "approve" }, reviews: pass4, changedFiles: ["src/a.ts"] });
+  assert.equal(dec.action, "merge");
+  const out = withGates(dec, pg().gates);
+  assert.equal(out.action, "human"); assert.ok(out.reasons.some((x) => /Tests/.test(x)));
+});
+test("withGates never upgrades: a human decision stays human and keeps its reasons, even when every gate passes", () => {
+  const human = { action: "human" as const, reasons: ["approver unsure"] };
+  const allPass = evaluateGates(1, { ...good, merging: false });
+  assert.deepEqual(gateReasons(allPass), []);
+  assert.deepEqual(withGates(human, allPass), human);
+  assert.equal(withGates({ action: "merge", reasons: [] }, allPass).action, "merge");
+});
+test("with the setting off nothing in pipeline.ts or mission.ts runs the gates", () => {
+  for (const f of ["src/pipeline.ts", "src/mission.ts"]) {
+    const src = readFileSync(f, "utf8");
+    for (const m of src.matchAll(/(pipelineGates|missionGates)\(/g)) {
+      const before = src.slice(Math.max(0, m.index! - 220), m.index!);
+      assert.match(before, /engineering/, `${f}: ${m[1]} call must sit behind the engineering setting`);
+    }
+  }
+});
+const sub = (type: string, result: string) => ({ type, status: "done", result });
+test("mission line: verified R1 with a tester and no branch", () => {
+  const r = missionGates({ task: "fix the typo in a.ts", subs: [sub("coder", "edited a.ts"), sub("tester", "pass"), sub("reviewer", "SPEC: pass QUALITY: pass")], wrote: false, acIds: [] });
+  const line = gateLine(r);
+  assert.match(line, /^Gates R\d: \d+ pass/); assert.match(line, /blocked \(.*Isolated branch/);
+});
+test("mission line: a failing tester shows as fail (Tests); information only", () => {
+  const r = missionGates({ task: "fix the typo in a.ts", subs: [sub("coder", "edited a.ts"), sub("tester", "fail")], wrote: true, acIds: [] });
+  assert.match(gateLine(r), /fail \(Tests/);
+});
+test("mission: no sub-agents means no recorded evidence: Evidence is BLOCKED, never PASS", () => {
+  const r = missionGates({ task: "what does x do", subs: [], wrote: false, acIds: [] });
+  assert.equal(r.gates.find((x) => x.n === 8)!.result, "BLOCKED");
+  assert.equal(r.gates.find((x) => x.n === 3)!.result, "BLOCKED");
+});
+test("mission: 'no code changed' passes gate 6 only when the git snapshot covers every agent", () => {
+  const subs = [sub("researcher", "found it"), sub("tester", "pass")], t = { task: "add a settings toggle for dark mode", subs, wrote: false, acIds: [] };
+  assert.equal(missionGates({ ...t, covered: true }).gates.find((x) => x.n === 6)!.result, "PASS");
+  assert.equal(missionGates(t).gates.find((x) => x.n === 6)!.result, "BLOCKED");
+});
+test("mission: a reviewer that never reported reads 'reviewer did not run', not a fail", () => {
+  const g6 = missionGates({ task: "add a settings toggle for dark mode", subs: [sub("coder", "a.ts"), { type: "reviewer", status: "running" }], wrote: true, acIds: [] }).gates.find((x) => x.n === 6)!;
+  assert.equal(g6.result, "BLOCKED"); assert.match(g6.evidence, /reviewer did not run/);
+});
+import { redGreen as rg, checkHandoff as ch } from "../src/capabilities/checks.ts";
+test("checks: a 100,000-character line finishes quickly (redGreen and the handoff check)", () => {
+  const t0 = Date.now(), long = "a".repeat(100000);
+  rg(`${long}\nok 1 - x`); ch(`goal ${long}`); ch("goal done left files a.ts " + "x".repeat(100) + "\n" + "b".repeat(100000) + "\n" + "a".repeat(50000) + " sk-ant-api03-" + "A".repeat(40));
+  assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0} ms`);
+});
+test("mission: red-green is a note on gate 4 evidence only and never changes a result", () => {
+  const rep = "not ok 1 - parses\nok 1 - parses";
+  const withNote = missionGates({ task: "fix the typo in a.ts", subs: [sub("coder", "a.ts"), sub("tester", `pass\n${rep}`)], wrote: true, acIds: [] });
+  const plain = missionGates({ task: "fix the typo in a.ts", subs: [sub("coder", "a.ts"), sub("tester", "pass")], wrote: true, acIds: [] });
+  assert.match(withNote.gates[3].evidence, /red-green shown/);
+  assert.doesNotMatch(plain.gates[3].evidence, /red-green/);
+  assert.deepEqual(withNote.gates.map((x) => x.result), plain.gates.map((x) => x.result));
+  const claim = missionGates({ task: "fix the typo in a.ts", subs: [sub("coder", "a.ts"), sub("tester", "pass, did TDD red-green")], wrote: true, acIds: [] });
+  assert.match(claim.gates[3].evidence, /claimed without both runs/);
+});

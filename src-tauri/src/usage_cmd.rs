@@ -1,0 +1,54 @@
+//! The `usage_summary` Tauri command: the Usage page's scan, LLM log read, limits-file read and aggregation (gideon-core `usage`) in one call.
+//! Files are read through the same functions as before: `usage_scan` (default ~/.claude only), `usage_llm_log`, and `read_text` (scope-checked).
+use gideon_core::usage::{self, ClaudeRow, DayBound};
+use serde::Deserialize;
+use serde_json::Value;
+use std::sync::Mutex;
+use tauri::AppHandle;
+
+/// Last good scan: a failed scan shows the previous rows (as before the Rust move). Empty until the first success.
+static LAST_ROWS: Mutex<Vec<ClaudeRow>> = Mutex::new(Vec::new());
+
+/// Ok stores and returns the rows; Err returns the stored ones. The bool is "the scan failed".
+fn rows_or_last(cache: &mut Vec<ClaudeRow>, scan: Result<Vec<ClaudeRow>, String>) -> (Vec<ClaudeRow>, bool) {
+    match scan { Ok(r) => { *cache = r.clone(); (r, false) } Err(_) => (cache.clone(), true) }
+}
+
+#[derive(Deserialize)]
+pub struct Day { day: String, start: f64, end: f64 }
+
+#[tauri::command]
+pub async fn usage_summary(app: AppHandle, now_ms: f64, today_start_ms: f64, days: Vec<Day>) -> Result<Value, String> {
+    // The old page asked for 8 days of transcripts; a failed scan still shows the LLM log (scanFailed tells the page).
+    let scan = crate::extras::usage_scan((now_ms - 8.0 * 86_400_000.0).max(0.0) as u64, String::new()).await;
+    let roots = crate::extras::allowed_roots(&app);
+    let log_app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let fresh = scan.map(|v| v.into_iter().map(|r| ClaudeRow {
+            at: r.at as f64, model: r.model, input: r.input as f64, output: r.output as f64, cache_read: r.cache_read as f64, cache_write_5m: r.cache_write_5m as f64, cache_write_1h: r.cache_write_1h as f64,
+        }).collect::<Vec<_>>());
+        let (rows, scan_failed) = rows_or_last(&mut LAST_ROWS.lock().unwrap_or_else(|e| e.into_inner()), fresh);
+        let log = usage::parse_usage_log(&crate::extras::usage_llm_log(log_app));
+        let home = crate::extras::home_dir();
+        let limits = if home.is_empty() { String::new() } else { crate::extras::read_text_in(&roots, &format!("{home}/.paddock/claude-limits.json")).unwrap_or_default() };
+        let days: Vec<DayBound> = days.into_iter().take(31).map(|d| DayBound { day: d.day, start: d.start, end: d.end }).collect();
+        let mut v = usage::summarize(&rows, &log, &limits, now_ms, today_start_ms, &days);
+        v["scanFailed"] = scan_failed.into();
+        v
+    }).await.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn row(at: f64) -> ClaudeRow { ClaudeRow { at, model: "m".into(), input: 1.0, output: 1.0, cache_read: 0.0, cache_write_5m: 0.0, cache_write_1h: 0.0 } }
+    #[test]
+    fn ok_stores_err_reuses_first_err_is_empty() {
+        let mut c = vec![];
+        assert_eq!(rows_or_last(&mut c, Err("x".into())), (vec![], true));
+        assert_eq!(rows_or_last(&mut c, Ok(vec![row(1.0)])), (vec![row(1.0)], false));
+        assert_eq!(rows_or_last(&mut c, Err("x".into())), (vec![row(1.0)], true));
+        assert_eq!(rows_or_last(&mut c, Ok(vec![])), (vec![], false));
+        assert_eq!(rows_or_last(&mut c, Err("x".into())), (vec![], true));
+    }
+}

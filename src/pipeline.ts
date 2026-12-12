@@ -79,7 +79,7 @@ const lastJson = (text: string) => {
 };
 
 export function mountPipeline(body: HTMLElement, n: Node, host: PipelineHost) {
-  const d: Data = (n.data ??= { request: "", models: { ...DEFAULT_MODELS }, autoMerge: true, maxRounds: 2, history: [] });
+  const d: Data = (n.data ??= { request: "", models: { ...DEFAULT_MODELS }, autoMerge: false, maxRounds: 2, history: [] });
   d.models = { ...DEFAULT_MODELS, ...d.models };
   if (d.run?.builderId && ["building", "fixing"].includes(d.run.stage)) d.run.startedAt = startOrNow(d.run.startedAt, Date.now()); // saved before the cap: start the clock now
   const root = el("div", "pipe");

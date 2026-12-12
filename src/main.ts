@@ -3153,6 +3153,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     dailyTokens: () => Number(settings().dailyTokens) || 0,
     taskTokens: () => Number(settings().taskTokens) || 0,
     spentToday: (day) => state.boards.flatMap((x) => x.nodes).reduce((a, x) => { const sp = x.kind === "mission" ? (x.data as any)?.spent : undefined; return a + (sp?.day === day ? sp.tokens : 0); }, 0),
+    engineering: () => !!settings().engineeringLayer,
     routes: () => { const s = settings(); return `${s.routeFallback} first; if it fails, haiku → ${s.routeLight}, sonnet → ${s.routeGeneral}, opus and fable → ${s.routeStrong}`; },
   };
 }

@@ -10,8 +10,9 @@ import mstack from "../src/capabilities/mstack.ts";
 import pstack from "../src/capabilities/pstack.ts";
 import gstack from "../src/capabilities/gstack.ts";
 import astack from "../src/capabilities/astack.ts";
-import { checkPlan, checkHandoff } from "../src/capabilities/checks.ts";
+import { checkPlan, checkHandoff, redGreen } from "../src/capabilities/checks.ts";
 
+const MAX3 = 3;
 const text = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 // mission.ts imports Tauri and the DOM, so the roster is read as text, like tests/mission-contract.test.ts.
 const roster = [...text("../src/mission.ts").slice(text("../src/mission.ts").indexOf("export const ROSTER")).matchAll(/^  "?([A-Za-z-]+)"?: \{$/gm)].map((m) => m[1]).slice(0, 10);
@@ -23,11 +24,15 @@ const man = (caps: Capability[], o: Partial<Manifest> = {}): Manifest => ({ sour
 test("roster has the ten runtime roles", () => assert.deepEqual(roster.sort(), ["Explore", "architect", "coder", "debugger", "docs", "quick-edit", "researcher", "reviewer", "security", "tester"].sort()));
 
 test("the four real manifests validate", () => assert.deepEqual(validate(REAL, roster), []));
-test("only mstack capabilities with a brief are ready; the rest are planned with no brief", () => {
+const READY = ["gstack.design-review", "gstack.plan-eng-review", "gstack.qa-taxonomy", "gstack.release-review", "gstack.security-review", "mstack.brainstorm-spec", "mstack.code-review", "mstack.diagnose", "mstack.handoff-check", "mstack.plan-check", "mstack.receive-review", "mstack.verify", "pstack.blast-radius", "pstack.interrogate", "pstack.tdd"];
+test("capabilities with a brief are ready; astack and the three that mstack and the native guard already cover stay planned", () => {
   const all = REAL.flatMap((m) => m.capabilities);
   assert.ok(all.length >= 15);
-  assert.ok(all.every((c) => (c.status === "ready") === (c.source === "mstack" && !!c.brief)));
-  assert.deepEqual(active(REAL, []).map((c) => c.id).sort(), ["mstack.brainstorm-spec", "mstack.code-review", "mstack.diagnose", "mstack.handoff-check", "mstack.plan-check", "mstack.receive-review", "mstack.verify"]);
+  assert.ok(all.every((c) => (c.status === "ready") === !!c.brief));
+  assert.deepEqual(active(REAL, []).map((c) => c.id).sort(), READY);
+  for (const id of ["pstack.prove-it-works", "pstack.subtract-first", "gstack.code-review", "gstack.destructive-guard"]) assert.equal(all.find((c) => c.id === id)!.status, "planned", id);
+  assert.deepEqual(pstack.capabilities.find((c) => c.id === "pstack.tdd")!.roles, ["coder"]); // the ROSTER debugger never edits, and the tester must not write the test
+  assert.ok(astack.capabilities.every((c) => c.status === "planned"));
 });
 test("every ready brief is one plain line within 1200 characters, under 500 for the five task briefs, with no model, routing or git-write words", () => {
   for (const c of active(REAL, [])) {
@@ -93,7 +98,8 @@ test("hint is empty when nothing is selected and one line otherwise", () => {
   const t = classifyTask("add an export button to the report page");
   assert.equal(hint(t, 2, []), "");
   const h = hint(t, 2, [cap({ brief: "line one\nline two" })]);
-  assert.ok(h.startsWith(" | ") && !h.includes("\n") && h.includes("x.one"));
+  assert.ok(h.startsWith(" | ") && !h.includes("\n") && h.includes("[coder] x.one: line one line two"));
+  assert.ok(h.includes("Pass each brief to the named sub-agent in its dispatch; do not do it yourself") && /dropped/.test(h));
   assert.equal(engineeringHint("update the readme"), ""); // R0 docs: no brief
 });
 
@@ -175,14 +181,36 @@ test("a review task at R0 still gets its checklist; a docs task gets nothing", (
   assert.equal(pick("docs for the canvas layout"), 0);
 });
 
-const picked = (t: string, files?: string[]) => { const k = classifyTask(t); return selectCapabilities(k, riskLevel(k, files, t), candidates(t)).map((c) => c.id.replace("mstack.", "")); };
-test("realistic tasks select the expected mstack briefs, at most three", () => {
-  assert.deepEqual(picked("add an export button to the report page"), ["verify"]);
-  assert.deepEqual(picked("fix the crash when saving a board"), ["diagnose", "verify"]);
-  assert.deepEqual(picked("review the canvas layout code"), ["code-review"]);
-  assert.ok(picked("fix the review findings in the export button").includes("receive-review")); // only when the task mentions a review
-  assert.deepEqual(picked("add a new export pipeline with " + "many steps ".repeat(70)), ["brainstorm-spec", "verify"]);
-  for (const t of ["update the readme", "add an export button to the report page", "refactor the board loader", "fix the login password check"]) assert.ok(picked(t).length <= 3, t);
+const picked = (t: string, files?: string[]) => { const k = classifyTask(t); return selectCapabilities(k, riskLevel(k, files, t), candidates(t)).map((c) => c.id); };
+const CASES: [string, string[]][] = [
+  ["add an export button to the report page", ["mstack.verify", "pstack.tdd"]], // plain feature: coder gets tdd, tester gets verify
+  ["fix the crash when saving a board", ["mstack.diagnose", "mstack.verify"]], // the debugger does not edit, so no tdd here
+  ["review the canvas layout code", ["gstack.design-review", "mstack.code-review"]],
+  ["review the settings panel layout and css", ["gstack.design-review", "mstack.code-review"]],
+  ["fix the login password check", ["gstack.security-review", "mstack.diagnose", "mstack.verify"]],
+  ["fix the path traversal bug in the exporter", ["gstack.security-review", "mstack.verify", "mstack.diagnose"]], // no router "security" agent, still reached
+  ["review the path handling for injection", ["gstack.security-review", "mstack.code-review"]],
+  ["add a browser test for the board page", ["gstack.qa-taxonomy", "pstack.tdd", "mstack.verify"]],
+  ["ship the new version with the installer", ["gstack.release-review"]], // ops: no tdd
+  ["refactor the board loader and rename the load function", ["pstack.blast-radius", "mstack.code-review", "pstack.tdd"]],
+  ["fix the review findings in the export button", ["mstack.receive-review", "mstack.verify", "mstack.diagnose"]],
+  ["review the assumptions behind the retry logic", ["pstack.interrogate", "mstack.code-review"]],
+  ["add a new export pipeline with " + "many steps ".repeat(70), ["mstack.brainstorm-spec", "mstack.verify", "pstack.tdd"]],
+  ["update the readme", []],
+  ["Update the CSS spacing of the sidebar", ["gstack.design-review"]],
+  ["add a settings panel to the sidebar", ["gstack.design-review", "mstack.verify", "pstack.tdd"]],
+  ["Review the diff for the token budget", ["mstack.code-review"]],
+  ["Rename the path helper across the codebase", ["pstack.blast-radius", "mstack.code-review", "pstack.tdd"]],
+];
+test("realistic tasks select the expected briefs, at most three, a plain feature gets tdd and verify", () => {
+  for (const [t, want] of CASES) { const got = picked(t); assert.deepEqual(got, want, t.slice(0, 60)); assert.ok(got.length <= MAX3); }
+});
+test("each routed agent gets a brief before any agent gets a second; capabilities whose when matched come first", () => {
+  const t = classifyTask("add an export button to the report page");
+  const [a, b, c] = [cap({ id: "x.a", roles: ["coder"] }), cap({ id: "x.b", roles: ["coder"] }), cap({ id: "x.c", roles: ["tester"] })];
+  assert.deepEqual(selectCapabilities(t, 2, [a, b, c]).map((x) => x.id), ["x.a", "x.c", "x.b"]);
+  const w = cap({ id: "x.w", roles: ["coder"], when: /export/ });
+  assert.deepEqual(selectCapabilities(t, 2, [a, c, w, b]).map((x) => x.id), ["x.w", "x.c", "x.a"]);
 });
 test("R0 docs tasks get no mstack brief", () => {
   assert.deepEqual(picked("update the readme"), []);
@@ -206,11 +234,16 @@ test("checkPlan reports bad JSON, empty workers, missing fields, duplicate ids, 
   assert.ok(checkPlan("{ nope }")[0].includes("not valid JSON"));
   assert.deepEqual(checkPlan(PLAN([])), ["plan has no workers"]);
   const p = checkPlan(PLAN([W({ acceptance: [], verify: " " }), W({ task: "", title: "" }), W({ depends_on: ["w1", "zzz"] })])).join("|");
-  for (const s of ["no acceptance criteria", "no verify step", "no task or title", "duplicate id", "unknown worker zzz"]) assert.ok(p.includes(s), s);
+  for (const s of ["no acceptance criteria", "no task or title", "duplicate id", "unknown worker zzz"]) assert.ok(p.includes(s), s);
   assert.ok(checkPlan(PLAN([W({ depends_on: ["w1"] })]))[0].includes("itself"));
   assert.ok(checkPlan(PLAN([W({ depends_on: ["w2"] }), W({ id: "w2", depends_on: ["w1"] })])).some((x) => x.includes("cycle")));
 });
 const HAND = "Goal: add the export button. Done: the button and its click handler in src/report.ts. Left: the test for the empty report and the docs line. Gotchas: the report page loads lazily.";
+test("checkPlan compares ids the way parsePlan does and allows an empty verify", () => {
+  assert.deepEqual(checkPlan(PLAN([W({ id: 1, verify: "" }), W({ id: "W 2", depends_on: [1] }), W({ id: "w3", depends_on: ["w-2"] })])), []);
+  assert.ok(checkPlan(PLAN([W({ id: "W 1" }), W({ id: "w-1" })])).some((x) => x.includes("duplicate")));
+  assert.ok(checkPlan(PLAN([W({ id: "a", depends_on: ["B"] })])).some((x) => x.includes("unknown worker b")));
+});
 test("checkHandoff passes a full brief and reports empty, short, missing parts, placeholders and secrets without echoing them", () => {
   assert.deepEqual(checkHandoff(HAND), []);
   assert.deepEqual(checkHandoff("  "), ["handoff is empty"]);
@@ -220,7 +253,33 @@ test("checkHandoff passes a full brief and reports empty, short, missing parts, 
   const bad = checkHandoff(HAND + "\nkey is " + "sk-ant-" + "a".repeat(20));
   assert.ok(bad.some((x) => x.includes("line 2")) && !bad.join().includes("sk-ant"));
 });
+test("checkHandoff allows <name> in prose but still flags <path>, <goal>, <what ...> and TBD", () => {
+  assert.deepEqual(checkHandoff(HAND + " Pass the <name> prop to the card."), []);
+  for (const p of ["<path>", "<goal>", "<what is left>", "TBD"]) assert.ok(checkHandoff(HAND + " Next: " + p).some((x) => x.includes("placeholder")), p);
+});
 test("checkHandoff is wired into main.ts only behind the engineeringLayer setting, as a warning", () => {
   const m = text("../src/main.ts");
   assert.ok(m.includes('if (settings().engineeringLayer) for (const p of handoffProblems(brief)) logEvent(`Handoff check: ${p}`, fromId, "warn");'));
+});
+
+const RUNS = (fail: string, pass: string) => `${fail}\n# fail 1\n...fix...\n${pass}\n# pass 1\n`;
+test("redGreen: proven only when the same named test fails and later passes", () => {
+  assert.equal(redGreen("red-green:\n" + RUNS("not ok 1 - export button renders", "ok 1 - export button renders")), "proven");
+  assert.equal(redGreen(RUNS("  \u2716 export renders (3.1ms)", "  \u2714 export renders (2.0ms)")), "proven");
+  assert.equal(redGreen(RUNS("FAIL: export renders", "PASS: Export Renders")), "proven");
+});
+test("redGreen: a claim without both runs, with different tests, or in the wrong order is unproven", () => {
+  assert.equal(redGreen("Followed red-green: I wrote the test first, watched it fail, then it passed."), "unproven");
+  assert.equal(redGreen("TDD done.\nok 1 - export renders\n# pass 1"), "unproven");
+  assert.equal(redGreen("test first.\n" + RUNS("not ok 1 - a", "ok 1 - b")), "unproven");
+  assert.equal(redGreen("failing-first\nok 1 - x\nnot ok 2 - x\n"), "unproven");
+  assert.equal(redGreen("tdd\nnot ok 1 - x\n# fail 1"), "unproven");
+});
+test("redGreen: lines marked SKIP or TODO never count", () => {
+  assert.equal(redGreen("tdd\nnot ok 1 - x # SKIP later\nok 2 - x\n"), "unproven");
+  assert.equal(redGreen("tdd\nnot ok 1 - x\nok 2 - x # TODO not yet\n"), "unproven");
+  assert.equal(redGreen("tdd\nnot ok 1 - x\nok 2 - x # skip\n"), "unproven");
+});
+test("redGreen: no claim and no runs reads as not claimed, never as proven", () => {
+  for (const r of ["Added the export button. All tests pass.", "", "ok 1 - x\n# pass 1", undefined as unknown as string]) assert.equal(redGreen(r), "not claimed");
 });

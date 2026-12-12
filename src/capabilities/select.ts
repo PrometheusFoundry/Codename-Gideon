@@ -26,17 +26,25 @@ export function riskLevel(task: TaskClass, files: string[] = [], text = ""): Lev
   return l;
 }
 
-/** At most MAX_SELECTED capabilities that have a brief and a role the router already sends this task to. None at R0, except that a review task still gets its review checklist. */
+/** At most MAX_SELECTED capabilities that have a brief and a role the router already sends this task to. None at R0, except that a review task still gets its review checklist.
+ *  Order: capabilities with a `when` first (candidates() has already checked it against the text), then each routed agent gets one brief before any gets a second, ties in manifest order.
+ *  A capability belongs to the first of its roles the router routes to. */
 export function selectCapabilities(task: TaskClass, level: Level, caps: Capability[]): Capability[] {
+  return owned(task, level, caps).map((x) => x.c);
+}
+function owned(task: TaskClass, level: Level, caps: Capability[]) {
   if (level === 0 && task.kind !== "review") return [];
-  const agents = routeFor(task).agents;
-  return caps.filter((c) => c.brief && c.roles.some((r) => agents.includes(r))).slice(0, MAX_SELECTED);
+  const agents = routeFor(task).agents, seen: Record<string, number> = {};
+  return caps.map((c, i) => ({ c, i, own: c.roles.find((r) => agents.includes(r)) })).filter((x) => x.c.brief && x.own && !x.c.skipKinds?.includes(task.kind))
+    .sort((a, b) => Number(!a.c.when) - Number(!b.c.when) || a.i - b.i)
+    .map((x) => ({ ...x, w: Number(!x.c.when), rank: seen[x.own!] = (seen[x.own!] ?? -1) + 1 }))
+    .sort((a, b) => a.w - b.w || a.rank - b.rank || a.i - b.i).slice(0, MAX_SELECTED);
 }
 
-/** Text to append to a dispatch, or "" when nothing is selected. One line: the brief goes into a console. */
+/** Text to append to a dispatch, or "" when nothing is selected. One line: the brief goes into a console. Each brief names the role that owns it. */
 export function hint(task: TaskClass, level: Level, caps: Capability[]): string {
-  const s = selectCapabilities(task, level, caps);
-  return s.length ? ` | Capability briefs (R${level}): ${s.map((c) => `${c.id}: ${c.brief}`).join(" ").replace(/\s+/g, " ")}` : "";
+  const s = owned(task, level, caps);
+  return s.length ? ` | Capability briefs (R${level}): Pass each brief to the named sub-agent in its dispatch; do not do it yourself (a brief for an agent you do not dispatch is dropped): ${s.map((x) => `[${x.own}] ${x.c.id}: ${x.c.brief}`).join(" ").replace(/\s+/g, " ")}` : "";
 }
 
 /** Active capabilities whose `when` pattern, if any, matches the task text. */

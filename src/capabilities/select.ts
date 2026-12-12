@@ -39,7 +39,10 @@ export function hint(task: TaskClass, level: Level, caps: Capability[]): string 
   return s.length ? ` | Capability briefs (R${level}): ${s.map((c) => `${c.id}: ${c.brief}`).join(" ").replace(/\s+/g, " ")}` : "";
 }
 
+/** Active capabilities whose `when` pattern, if any, matches the task text. */
+export const candidates = (text: string): Capability[] => active(MANIFESTS, []).filter((c) => !c.when || c.when.test(text));
+
 export const engineeringHint = (text: string, files?: string[]): string => {
   const t = classifyTask(text);
-  return hint(t, riskLevel(t, files, text), active(MANIFESTS, []));
+  return hint(t, riskLevel(t, files, text), candidates(text));
 };

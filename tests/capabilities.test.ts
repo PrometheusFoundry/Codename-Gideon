@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { validate, active, type Capability, type Manifest } from "../src/capabilities/registry.ts";
-import { riskLevel, selectCapabilities, hint, engineeringHint, MANIFESTS } from "../src/capabilities/select.ts";
+import { candidates, riskLevel, selectCapabilities, hint, engineeringHint, MANIFESTS } from "../src/capabilities/select.ts";
 import { evaluateGates, gatesVerdict, type GateFacts } from "../src/capabilities/gates.ts";
 import { classifyTask } from "../src/classify.ts";
 import { DEFAULT_SETTINGS } from "../src/types.ts";
@@ -10,6 +10,7 @@ import mstack from "../src/capabilities/mstack.ts";
 import pstack from "../src/capabilities/pstack.ts";
 import gstack from "../src/capabilities/gstack.ts";
 import astack from "../src/capabilities/astack.ts";
+import { checkPlan, checkHandoff } from "../src/capabilities/checks.ts";
 
 const text = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 // mission.ts imports Tauri and the DOM, so the roster is read as text, like tests/mission-contract.test.ts.
@@ -22,11 +23,18 @@ const man = (caps: Capability[], o: Partial<Manifest> = {}): Manifest => ({ sour
 test("roster has the ten runtime roles", () => assert.deepEqual(roster.sort(), ["Explore", "architect", "coder", "debugger", "docs", "quick-edit", "researcher", "reviewer", "security", "tester"].sort()));
 
 test("the four real manifests validate", () => assert.deepEqual(validate(REAL, roster), []));
-test("every real capability is planned with an empty brief, so nothing is active", () => {
+test("only mstack capabilities with a brief are ready; the rest are planned with no brief", () => {
   const all = REAL.flatMap((m) => m.capabilities);
   assert.ok(all.length >= 15);
-  assert.ok(all.every((c) => c.status === "planned" && c.brief === ""));
-  assert.deepEqual(active(REAL, []), []);
+  assert.ok(all.every((c) => (c.status === "ready") === (c.source === "mstack" && !!c.brief)));
+  assert.deepEqual(active(REAL, []).map((c) => c.id).sort(), ["mstack.brainstorm-spec", "mstack.code-review", "mstack.diagnose", "mstack.handoff-check", "mstack.plan-check", "mstack.receive-review", "mstack.verify"]);
+});
+test("every ready brief is one plain line within 1200 characters, under 500 for the five task briefs, with no model, routing or git-write words", () => {
+  for (const c of active(REAL, [])) {
+    assert.ok(c.brief.length <= 1200 && !/[\r\n]/.test(c.brief), c.id);
+    if (c.roles.length) assert.ok(c.brief.length < 500, `${c.id} ${c.brief.length}`);
+    assert.ok(!/\b(opus|sonnet|haiku|nvidia|qwen|budget|approv\w*|commit|push|merge|spawn|delegate)\b/i.test(c.brief), c.id);
+  }
 });
 test("validate reports a bad commit, unknown role, duplicate id and a ready capability with no brief", () => {
   const p = validate([man([cap({ roles: ["wizard"] }), cap({ brief: "" })], { commit: "abc" })], roster);
@@ -86,7 +94,7 @@ test("hint is empty when nothing is selected and one line otherwise", () => {
   assert.equal(hint(t, 2, []), "");
   const h = hint(t, 2, [cap({ brief: "line one\nline two" })]);
   assert.ok(h.startsWith(" | ") && !h.includes("\n") && h.includes("x.one"));
-  assert.equal(engineeringHint("add an export button to the report page"), ""); // all real capabilities are planned
+  assert.equal(engineeringHint("update the readme"), ""); // R0 docs: no brief
 });
 
 const evidence = { tests: "pass", review: "pass", codeChanged: true } as const;
@@ -165,4 +173,54 @@ test("a review task at R0 still gets its checklist; a docs task gets nothing", (
   const pick = (t: string) => { const k = classifyTask(t); return selectCapabilities(k, riskLevel(k), [cap]).length; };
   assert.equal(pick("review the canvas layout"), 1);
   assert.equal(pick("docs for the canvas layout"), 0);
+});
+
+const picked = (t: string, files?: string[]) => { const k = classifyTask(t); return selectCapabilities(k, riskLevel(k, files, t), candidates(t)).map((c) => c.id.replace("mstack.", "")); };
+test("realistic tasks select the expected mstack briefs, at most three", () => {
+  assert.deepEqual(picked("add an export button to the report page"), ["verify"]);
+  assert.deepEqual(picked("fix the crash when saving a board"), ["diagnose", "verify"]);
+  assert.deepEqual(picked("review the canvas layout code"), ["code-review"]);
+  assert.ok(picked("fix the review findings in the export button").includes("receive-review")); // only when the task mentions a review
+  assert.deepEqual(picked("add a new export pipeline with " + "many steps ".repeat(70)), ["brainstorm-spec", "verify"]);
+  for (const t of ["update the readme", "add an export button to the report page", "refactor the board loader", "fix the login password check"]) assert.ok(picked(t).length <= 3, t);
+});
+test("R0 docs tasks get no mstack brief", () => {
+  assert.deepEqual(picked("update the readme"), []);
+  assert.deepEqual(picked("tweak the label", ["docs/a.md"]), []);
+  assert.equal(engineeringHint("update the readme"), "");
+});
+test("with the layer off the dispatch text is unchanged: mission only appends the hint behind the setting", () => {
+  const m = text("../src/mission.ts");
+  assert.ok(m.includes('Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}${host.engineering?.() ? engineeringHint(c.task || c.pending) : ""}`'));
+  assert.equal(DEFAULT_SETTINGS.engineeringLayer, false);
+});
+
+const PLAN = (w: object[]) => JSON.stringify({ summary: "s", workers: w });
+const W = (o: object = {}) => ({ id: "w1", title: "t", task: "do it", acceptance: ["AC-1 works"], verify: "npm test", depends_on: [], ...o });
+test("checkPlan passes a complete plan, also with text around the JSON", () => {
+  assert.deepEqual(checkPlan(PLAN([W(), W({ id: "w2", depends_on: ["w1"] })])), []);
+  assert.deepEqual(checkPlan("Here is the plan:\n" + PLAN([W()]) + "\nDone."), []);
+});
+test("checkPlan reports bad JSON, empty workers, missing fields, duplicate ids, unknown, self and cyclic dependencies", () => {
+  assert.ok(checkPlan("no plan here")[0].includes("no JSON"));
+  assert.ok(checkPlan("{ nope }")[0].includes("not valid JSON"));
+  assert.deepEqual(checkPlan(PLAN([])), ["plan has no workers"]);
+  const p = checkPlan(PLAN([W({ acceptance: [], verify: " " }), W({ task: "", title: "" }), W({ depends_on: ["w1", "zzz"] })])).join("|");
+  for (const s of ["no acceptance criteria", "no verify step", "no task or title", "duplicate id", "unknown worker zzz"]) assert.ok(p.includes(s), s);
+  assert.ok(checkPlan(PLAN([W({ depends_on: ["w1"] })]))[0].includes("itself"));
+  assert.ok(checkPlan(PLAN([W({ depends_on: ["w2"] }), W({ id: "w2", depends_on: ["w1"] })])).some((x) => x.includes("cycle")));
+});
+const HAND = "Goal: add the export button. Done: the button and its click handler in src/report.ts. Left: the test for the empty report and the docs line. Gotchas: the report page loads lazily.";
+test("checkHandoff passes a full brief and reports empty, short, missing parts, placeholders and secrets without echoing them", () => {
+  assert.deepEqual(checkHandoff(HAND), []);
+  assert.deepEqual(checkHandoff("  "), ["handoff is empty"]);
+  assert.ok(checkHandoff("fix it").some((x) => x.includes("too short")));
+  assert.ok(checkHandoff("x".repeat(100)).length >= 3);
+  assert.ok(checkHandoff(HAND + " Next: <path> TBD").some((x) => x.includes("placeholder")));
+  const bad = checkHandoff(HAND + "\nkey is " + "sk-ant-" + "a".repeat(20));
+  assert.ok(bad.some((x) => x.includes("line 2")) && !bad.join().includes("sk-ant"));
+});
+test("checkHandoff is wired into main.ts only behind the engineeringLayer setting, as a warning", () => {
+  const m = text("../src/main.ts");
+  assert.ok(m.includes('if (settings().engineeringLayer) for (const p of handoffProblems(brief)) logEvent(`Handoff check: ${p}`, fromId, "warn");'));
 });

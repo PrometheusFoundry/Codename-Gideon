@@ -3,7 +3,7 @@
 ## Provenance
 - URL: https://github.com/garrytan/gstack
 - Commit: c5ac3d0d4d1ccd24a6eaded0444a679b89c989c5, 2026-12-10T17:19:30Z, VERSION 1.110.2.0 (`VERSION`, `package.json`)
-- Clone (untrusted, read-only): C:/Users/m.ahmed/AppData/Local/Temp/claude/s/476596437816/scratchpad/upstream/gstack
+- Clone (untrusted, read-only): <scratchpad>/upstream/gstack
 - 5737 tracked files, 66 skill templates (`*/SKILL.md.tmpl`, ~65 generated `SKILL.md`). Nothing from the clone was run.
 
 ## 1 Architecture summary

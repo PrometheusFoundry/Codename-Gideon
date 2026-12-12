@@ -12,7 +12,6 @@ export type TaskRecord = {
   id: string; engine: Engine; project: string; request: string; state: TaskState;
   history: { at: string; state: TaskState; note?: string }[];
   agents: AgentLine[]; verdict?: string; summary?: string; gates?: string; // engineering layer: one-line completion gate result, only when the layer ran
-
   files: string[]; commits: string[]; tests: string[];
   incomplete: string[]; failures: string[]; handoffs: string[];
   next: string; links: string[];

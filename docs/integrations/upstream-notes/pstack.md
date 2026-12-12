@@ -3,7 +3,7 @@
 ## Provenance
 - URL: https://github.com/backnotprop/pstack, a mirror of https://github.com/cursor/plugins/tree/main/pstack plus mirror edits (MIRROR.md:1-3).
 - Commit: 9fa04c93a927f6e2adf50803acd227bfb55d77af, 2026-12-10T10:11:23-05:00 (git log). Upstream version 0.15.51 (plugin.json:4); SYNC-LOG.md says cursor/plugins @ aa9d1df.
-- Clone: C:/Users/m.ahmed/AppData/Local/Temp/claude/s/476596437816/scratchpad/upstream/pstack (depth 1, 713 files). No upstream script was run.
+- Clone: <scratchpad>/upstream/pstack (depth 1, 713 files). No upstream script was run.
 - Local install status: PARTIALLY INSTALLED, older revision (VERIFIED by listing ~/.claude/skills, all dated 2026-10-16).
   - Present as dirs: poteto-mode, setup-pstack, the 24 principle-* skills, and 33 of 43 other upstream skill names (swarm, interrogate, blast-radius, show-me-your-work, no-comments, correct, reflect, how, why, teach, unslop, technical-writing, typescript-best-practices, architect/arena/tdd also as pstack-architect/pstack-arena/pstack-tdd, and so on).
   - Missing locally: create-formal-verification-skill, maintain-formal-verification-skill, statechart, in-your-own-words, ketchup, ketchup-video, no-prose, poteto-help, reframe, sharpen. Agents poteto-agent and comment-sicko are not in ~/.claude/agents.

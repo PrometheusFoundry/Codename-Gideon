@@ -3,7 +3,7 @@
 ## Provenance
 - URL: https://github.com/vahaah/astack
 - Commit: e4c4553701ac6d4499b11221c360086b7e0bfbb6 (2026-12-02T08:02:41Z), shallow clone, 2049 tracked files
-- Clone (untrusted): C:/Users/m.ahmed/AppData/Local/Temp/claude/s/476596437816/scratchpad/upstream/astack
+- Clone (untrusted): <scratchpad>/upstream/astack
 - Version 0.4.0 (package.json). Nothing from the repo was executed; all findings are static reads. Paths below are relative to the clone.
 
 ## 1 Architecture summary

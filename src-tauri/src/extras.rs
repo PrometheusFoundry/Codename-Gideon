@@ -777,13 +777,13 @@ pub async fn claude_usage(dirs: Vec<String>, since: String) -> Vec<UsageRow> {
 // ---------- usage page: Claude Code transcripts as numbers only (no message text leaves the parser) ----------
 #[derive(Clone, Default, serde::Serialize)]
 pub struct ClaudeRow {
-    at: u64,
-    model: String,
-    input: u64,
-    output: u64,
-    cache_read: u64,
-    cache_write_5m: u64,
-    cache_write_1h: u64,
+    pub(crate) at: u64,
+    pub(crate) model: String,
+    pub(crate) input: u64,
+    pub(crate) output: u64,
+    pub(crate) cache_read: u64,
+    pub(crate) cache_write_5m: u64,
+    pub(crate) cache_write_1h: u64,
 }
 
 /// RFC3339 ("2026-11-07T12:34:56.789Z", or with +hh:mm) to unix ms. None when it does not parse.

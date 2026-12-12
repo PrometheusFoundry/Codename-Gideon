@@ -16,14 +16,14 @@ import { sprite, orbHtml, orbState } from "./sprites";
 import { mountCode, pickSession } from "./codesession";
 import { mountGit } from "./panels";
 import { mountFileEdit } from "./fileedit";
-import { budgetLevel, startOfLocalDay, parseUsageLog, type UsageRow } from "./budget";
+import { budgetLevel, startOfLocalDay } from "./budget";
 import { MODELS } from "./models";
 import { memoryAll, openProposals } from "./memoryio";
 import { memoryUserAction, userApproveProposal, userRejectProposal, migratePatterns } from "./memoryadmin";
 import type { LProposal } from "./learning";
 import type { Memory } from "./memory";
 import { proposalView, actionsFor, bestSource, conflictGroups, filterNotes, projects as memProjects, scopeLabel, type MemAction } from "./memorytab.ts";
-import { COST_LABEL, byDay, claudeRows, limitsView, totals, window5h, window7d, type ClaudeRow, type Totals } from "./usage";
+import { COST_LABEL, dayBounds, liveLimits, type Totals, type UsageSummary } from "./usage";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
 // every value shown comes from that state, and anything not known is said plainly ("Not checked", "Unknown", ...).
@@ -120,7 +120,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   let props: LProposal[] = [], propEdit = "";
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
   // Usage (wave 4): rows come from the Rust scan of Claude transcripts plus llm-usage.jsonl; everything is derived in usage.ts.
-  let uRows: ClaudeRow[] = [], uLlm: UsageRow[] = [], uLimits = "", uAt = 0, uBusy = false, uTried = false;
+  let uS: UsageSummary | undefined, uAt = 0, uBusy = false, uTried = false; // uAt is set only together with uS
   const dismissed = new Set<string>();
   let tFilter = "all", tQuery = "", aFilter = "all", outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false, hiveProj = "";
   // Knowledge: one neural graph per project (a project = a board folder). Built on demand, kept until Rescan.
@@ -427,35 +427,29 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (uBusy) return;
     uBusy = true;
     try {
-      const home = await invoke<string>("home_dir").catch(() => "");
-      const [raw, log, lim] = await Promise.all([
-        invoke<unknown[]>("usage_scan", { sinceMs: Date.now() - 8 * 86400000, configDir: "" }).catch(() => null),
-        invoke<string>("usage_llm_log").catch(() => ""),
-        home ? invoke<string>("read_text", { path: `${home}/.paddock/claude-limits.json` }).catch(() => "") : Promise.resolve(""),
-      ]);
-      uFail = raw === null;
-      if (raw) uRows = claudeRows(raw);
-      uLlm = parseUsageLog(log); uLimits = lim; uAt = Date.now();
+      const now = Date.now(); // the scan, the LLM log, the limits file and all sums run in the Rust core (usage_summary)
+      const r = await invoke<UsageSummary>("usage_summary", { nowMs: now, todayStartMs: startOfLocalDay(now), days: dayBounds(now, 7) }).catch(() => null);
+      uFail = r === null || r.scanFailed;
+      if (r) { uS = r; uAt = Date.now(); }
     } finally { uBusy = false; uTried = true; refresh(); }
   }
   const CLAUDE_ID = /claude|opus|sonnet|haiku/i, FAMILY = /opus|sonnet|haiku|fable/i;
   const sumT = (l: Totals[]): Totals => l.reduce((a, t) => ({ calls: a.calls + t.calls, fresh: a.fresh + t.fresh, cached: a.cached + t.cached, costUsd: a.costUsd + t.costUsd, unpriced: a.unpriced + t.unpriced }), { calls: 0, fresh: 0, cached: 0, costUsd: 0, unpriced: 0 });
-  const claudeOf = (r: Record<string, Totals>) => sumT(Object.entries(r).filter(([k]) => CLAUDE_ID.test(k)).map(([, t]) => t));
   const nTok = (n: number) => n.toLocaleString("en-US");
   const kTok = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
   const usd = (t: Totals) => `${t.costUsd > 0 && t.costUsd < 0.01 ? "<$0.01" : "$" + t.costUsd.toFixed(2)}${t.unpriced ? ` + ${t.unpriced} unpriced` : ""}`;
-  const claudeToday = () => claudeOf(totals(uRows, uLlm, startOfLocalDay(Date.now())));
+  const claudeToday = () => uS!.claudeToday;
   const limPct = (n: unknown) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
   const usagePending = () => `<p class="mut">${uFail || (uTried && !uBusy) ? "Usage scan unavailable." : "Scanning…"}</p>`;
   function usagePill() {
-    const now = Date.now(), lv = uAt ? limitsView(uLimits, now) : undefined, w = lv?.state === "ok" && lv.ageMs < 15 * 60000 ? (lv.fiveHour ?? lv.sevenDay) : undefined; // a stale file shows no live %
+    const now = Date.now(), lv = uS ? liveLimits(uS.limits, uS.nowMs, now) : undefined, w = lv?.state === "ok" && lv.ageMs < 15 * 60000 ? (lv.fiveHour ?? lv.sevenDay) : undefined; // a stale file shows no live %
     const t = uAt ? claudeToday() : undefined, txt = t ? `${kTok(t.fresh)} · ~${usd(t)}${w ? ` · ${limPct(w.pct)}%` : ""}` : uFail ? "Unavailable" : "Scanning…";
     const tip = `Usage today: Claude fresh tokens and ${COST_LABEL}${w ? `; 5-hour plan limit from the status line, ${Math.round((lv as any).ageMs / 60000)} min old` : ""}. Click for details.`;
     return `<button class="gdStat gdUsePill" data-nav="usage" title="${esc(tip)}" aria-label="${esc(tip)}">${svg("usage", 15)}<span class="gdSLabel">Usage</span><b>${esc(txt)}</b></button>`;
   }
   function usageClaude() {
     if (!uAt) return `<section class="gdCard gdUsage">${card("Claude", "", usagePending())}</section>`;
-    const now = Date.now(), tot = totals(uRows, uLlm, now - 7 * 86400000), td = claudeToday(), w7 = window7d(uRows, now), w5 = window5h(uRows, now), lv = limitsView(uLimits, now);
+    const now = Date.now(), tot = uS!.tot7, td = claudeToday(), w7 = uS!.w7, w5 = uS!.w5 && { ...uS!.w5, live: now < uS!.w5.endMs }, lv = liveLimits(uS!.limits, uS!.nowMs, now);
     const stat = (label: string, t: Totals | undefined, note = "") => `<div class="gdUStat"><small>${label}</small><b>${t ? nTok(t.fresh) : "No activity"}</b><span>${t ? esc(usd(t)) : ""}</span><small>${t ? `+ ${nTok(t.cached)} cached` : ""}${note ? ` · ${note}` : ""}</small></div>`;
     const fam = (n: string) => sumT(Object.entries(tot).filter(([k]) => /^claude-/i.test(k) && k.toLowerCase().includes(n)).map(([, t]) => t)), fams = ["opus", "sonnet", "haiku", "fable"].map((n) => [n, fam(n)] as const), max = Math.max(1, ...fams.map(([, t]) => t.fresh));
     const bars = fams.map(([n, t]) => `<div class="gdUBar"><span>${n[0].toUpperCase() + n.slice(1)}</span><div class="gdMeter"><i style="width:${Math.round((t.fresh / max) * 100)}%"></i></div><small>${nTok(t.fresh)} · ${esc(usd(t))}</small></div>`).join("");
@@ -479,24 +473,24 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   function usageModels() {
     if (!uAt) return card("Every model", "", usagePending());
-    const now = Date.now(), since = now - 7 * 86400000, tot = totals(uRows, uLlm, since), used = new Set<string>();
+    const F = uS!.facts, tot = uS!.tot7, used = new Set<string>();
     const fl = (id: string) => FAMILY.exec(id)![0].toLowerCase();
-    const lastOf = (m: { id: string; provider: string }) => m.provider === "claude" ? Math.max(0, ...uRows.filter((r) => r.at >= since && r.model.toLowerCase().includes(fl(m.id))).map((r) => r.at)) : Math.max(0, ...uLlm.filter((r) => r.at >= since && r.model === m.id).map((r) => r.at));
+    const lastOf = (m: { id: string; provider: string }) => m.provider === "claude" ? Math.max(0, ...Object.entries(F).filter(([k]) => k.toLowerCase().includes(fl(m.id))).map(([, f]) => f.claudeLast7)) : F[m.id]?.llmLast7 ?? 0;
     type R = { name: string; provider: string; t: Totals; fail: number | undefined; free: boolean; last: number; active: string[]; reg: boolean };
     const rows: R[] = MODELS.map((m) => {
       const keys = Object.keys(tot).filter((k) => m.provider === "claude" ? k.toLowerCase().includes(fl(m.id)) : k === m.id);
       keys.forEach((k) => used.add(k));
-      return { name: m.id, provider: m.provider, t: sumT(keys.map((k) => tot[k])), fail: m.provider === "claude" ? undefined : uLlm.filter((r) => r.at >= since && r.model === m.id && !r.ok).length, free: m.free, last: lastOf(m), active: activeFor(m), reg: true };
+      return { name: m.id, provider: m.provider, t: sumT(keys.map((k) => tot[k])), fail: m.provider === "claude" ? undefined : (F[m.id]?.llmFail7 ?? 0), free: m.free, last: lastOf(m), active: activeFor(m), reg: true };
     });
-    for (const k of Object.keys(tot)) if (!used.has(k)) rows.push({ name: k, provider: CLAUDE_ID.test(k) ? "claude" : "unregistered", t: tot[k], fail: undefined, free: !CLAUDE_ID.test(k), last: Math.max(0, ...uRows.filter((r) => r.model === k).map((r) => r.at), ...uLlm.filter((r) => r.model === k).map((r) => r.at)), active: [], reg: false });
+    for (const k of Object.keys(tot)) if (!used.has(k)) rows.push({ name: k, provider: CLAUDE_ID.test(k) ? "claude" : "unregistered", t: tot[k], fail: undefined, free: !CLAUDE_ID.test(k), last: Math.max(0, F[k]?.claudeLastAll ?? 0, F[k]?.llmLastAll ?? 0), active: [], reg: false });
     const PROV: Record<string, string> = { claude: "Claude", nvidia: "NVIDIA", ollama: "Ollama", antigravity: "Antigravity", unregistered: "Unregistered" };
     const body = rows.map((r) => `<div class="gdTr gdUseT"><span class="mut">${esc(PROV[r.provider] ?? r.provider)}${r.reg ? "" : " · unregistered"}</span><span class="gdCell"><b title="${esc(r.name)}">${esc(r.name)}</b></span><span>${r.active.length ? `<span class="gdPill ok">${esc(r.active.join(", "))}</span>` : '<span class="mut">No</span>'}</span><span>${r.t.calls}</span><span title="${nTok(r.t.cached)} cached">${nTok(r.t.fresh)}</span><span>${r.free ? "Free" : esc(usd(r.t))}</span><span class="${r.fail ? "gdBadTxt" : "mut"}">${r.fail === undefined ? "Not recorded" : r.fail}</span><span class="mut">Not recorded</span><span class="mut">${r.last ? esc(ago(r.last)) : "Never"}</span></div>`).join("");
     return card("Every model", "last 7 days", `<div class="gdTable gdUseTbl"><div class="gdTr gdTh gdUseT"><span>Provider</span><span>Model</span><span>Active now</span><span>Calls</span><span>Tokens</span><span>Cost</span><span>Failures</span><span>Fallbacks</span><span>Last used</span></div>${body}</div><p class="mut gdUNote">Claude cost is an ${esc(COST_LABEL)}; NVIDIA and Ollama are free; Antigravity calls are counted, but it reports no tokens or cost. Claude failures are not tracked and fallbacks are not recorded yet.</p>`);
   }
   function usageDaily() {
     if (!uAt) return card("Daily tokens", "", usagePending());
-    const now = Date.now(), nv = uLlm.filter((r) => r.provider === "nvidia"), ol = uLlm.filter((r) => r.provider === "ollama");
-    const c = byDay(uRows, [], now, 7), n = byDay([], nv, now, 7), o = byDay([], ol, now, 7), sum = (i: number) => c[i].total.fresh + (n[i]?.total.fresh ?? 0) + (o[i]?.total.fresh ?? 0), max = Math.max(1, ...c.map((_, i) => sum(i)));
+    const { claude: c, nvidia: n, ollama: o } = uS!.days;
+    const sum = (i: number) => c[i].total.fresh + (n[i]?.total.fresh ?? 0) + (o[i]?.total.fresh ?? 0), max = Math.max(1, ...c.map((_, i) => sum(i)));
     const seg = (cls: string, v: number, name: string) => v ? `<i class="${cls}" style="height:${(v / max) * 100}%" title="${name}: ${nTok(v)}"></i>` : "";
     const cols = c.map((d, i) => `<div class="gdUCol"><div class="gdUStack">${seg("o", o[i]?.total.fresh ?? 0, "Ollama")}${seg("n", n[i]?.total.fresh ?? 0, "NVIDIA")}${seg("c", d.total.fresh, "Claude")}</div><small>${esc(d.day.slice(5))}</small><small class="mut">${kTok(sum(i))}</small></div>`).join("");
     return card("Daily tokens", "last 7 days", `<div class="gdUChart">${cols}</div><div class="gdULegend"><span><i class="c"></i>Claude</span><span><i class="n"></i>NVIDIA</span><span><i class="o"></i>Ollama</span></div>`);
@@ -1208,7 +1202,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     root.hidden = false;
     document.body.classList.add("ongideon");
     if (!root.firstElementChild || was !== p) shell(); else refresh();
-    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if (Date.now() - uAt > 60000 && !uBusy) void usageScan(); if (Date.now() - wPolled > 5000 && !wBusy && ["overview", "agile", "tasks", "workflows", "project"].includes(page)) { wPolled = Date.now(); wBusy = true; void loadOutcomes().then(refresh).finally(() => { wBusy = false; }); } /* the work ledger and outcomes change outside Gideon: re-read them every 5 s */ if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > pollEveryMs(true)) void lfTick().then(refresh); }, 1000);
+    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if ((Date.now() - uAt > 60000 || (uS && startOfLocalDay(Date.now()) !== startOfLocalDay(uS.nowMs))) && !uBusy) void usageScan(); if (Date.now() - wPolled > 5000 && !wBusy && ["overview", "agile", "tasks", "workflows", "project"].includes(page)) { wPolled = Date.now(); wBusy = true; void loadOutcomes().then(refresh).finally(() => { wBusy = false; }); } /* the work ledger and outcomes change outside Gideon: re-read them every 5 s */ if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > pollEveryMs(true)) void lfTick().then(refresh); }, 1000);
     poll();
     if (p === "knowledge" && was !== p) { memMsg = ""; void loadMem(); }
     if (p === "usage" || !uTried) void usageScan();

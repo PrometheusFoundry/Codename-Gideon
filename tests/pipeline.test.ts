@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergeDecision } from "../src/approval.ts";
+import { mergeDecision, humanPathHits } from "../src/approval.ts";
+import { blockedAt } from "../src/evidence.ts";
 import { buildRow } from "../src/outcomes.ts";
 
 const pass = { security: "pass", ux: "pass", ui: "pass", code: "pass" };
@@ -60,4 +61,38 @@ test("approval verdict is a fixed set", () => {
   for (const v of ["approve", "human", "merged", "discarded"]) assert.equal(buildRow({ ...base, verdict: v }).ok, true, v);
   for (const v of ["approved", "merge", "", undefined]) assert.equal(buildRow({ ...base, verdict: v }).ok, false, String(v));
   assert.equal(buildRow({ kind: "review", role: "x", model: "y", verdict: "pass" }).ok, true);
+});
+
+test("human-required paths force a person", () => {
+  const ap = { verdict: "approve", issues: [] };
+  assert.equal(mergeDecision({ approver: ap, reviews: pass, changedFiles: ["src/foo.ts"] }).action, "merge");
+  const d = mergeDecision({ approver: ap, reviews: pass, changedFiles: ["src/foo.ts", "src-tauri/src/main.rs"] });
+  assert.equal(d.action, "human"); assert.deepEqual(d.reasons, ["touches human-required path src-tauri/src/main.rs"]);
+  assert.equal(mergeDecision({ approver: ap, reviews: pass, changedFiles: ["src\\auth\\login.ts"] }).action, "human");
+  const many = mergeDecision({ approver: ap, reviews: pass, changedFiles: Array.from({ length: 8 }, (_, i) => `.github/w${i}.yml`) });
+  assert.equal(many.reasons.length, 6); assert.equal(many.reasons[5], "touches human-required path +3 more");
+  assert.deepEqual(humanPathHits(["author.ts", "src/keyboard.ts", "package.json", ".env.local", "docs/CLAUDE.md"]), ["package.json", ".env.local", "docs/CLAUDE.md"]);
+});
+
+test("merge gate: failed or empty file listing goes to a person", () => {
+  const ap = { verdict: "approve", issues: [] };
+  const n = mergeDecision({ approver: ap, reviews: pass, changedFiles: null });
+  assert.equal(n.action, "human"); assert.ok(n.reasons.includes("could not list changed files"));
+  const e = mergeDecision({ approver: ap, reviews: pass, changedFiles: [] });
+  assert.equal(e.action, "human"); assert.ok(e.reasons[0].startsWith("could not list changed files"));
+  assert.equal(mergeDecision({ approver: ap, reviews: pass }).action, "merge");
+});
+
+test("humanPathHits: case, depth, lockfiles, camelCase words", () => {
+  for (const f of ["claude.md", "sub/.github/x.yml", ".Github/w.yml", "yarn.lock", "Cargo.lock", "a/pnpm-lock.yaml", "src/authToken.ts", "privateKey.ts", "oauth.ts", "AuthService.ts", "x/.claude/y.json"]) assert.deepEqual(humanPathHits([f]), [f], f);
+  for (const f of ["keyboard.ts", "monkey.ts", "hotkeys.ts", "tokenizer.ts", "author.ts", "src/foo.ts"]) assert.deepEqual(humanPathHits([f]), [], f);
+});
+
+test("blockedAt: stale, repeat and contract echo are ignored", () => {
+  const why = (i: number) => "reason";
+  assert.equal(blockedAt(["@@BLOCKED", "reason", "my task text"], "my task text", undefined, why), -1);
+  assert.equal(blockedAt(["my task text", "@@BLOCKED", "reason"], "my task text", undefined, why), 1);
+  assert.equal(blockedAt(["my task text", "@@BLOCKED", "reason"], "my task text", "reason", why), -1);
+  assert.equal(blockedAt(["my task text", "@@BLOCKED, then the problem"], "my task text", undefined, why), -1);
+  assert.equal(blockedAt(["x", "@@BLOCKED: no access"], "x", undefined, why), 1);
 });

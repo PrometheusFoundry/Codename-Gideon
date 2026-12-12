@@ -10,7 +10,7 @@
 
 **Une tâche en entrée. Un résultat planifié, délégué, vérifié et contrôlé en budget en sortie. Votre code ne quitte votre machine que par les fournisseurs de modèles que vous choisissez.**
 
-[![Version](https://img.shields.io/badge/version-0.9.59-2bbcb3?style=for-the-badge)](package.json)
+[![Version](https://img.shields.io/badge/version-0.9.60-2bbcb3?style=for-the-badge)](package.json)
 [![Platform](https://img.shields.io/badge/Windows-11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#-installation-compilation-et-tests)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-core-000000?style=for-the-badge&logo=rust&logoColor=white)](src-tauri)
@@ -622,11 +622,11 @@ Fichiers clés : [`src/mission.ts`](src/mission.ts) (roster et contrat), [`src/r
 
 | Chemin | Contenu |
 |---|---|
-| [`src/`](src) | Le front-end TypeScript : environ 75 modules, une seule préoccupation chacun. Tableau et pages (`main.ts`, `command.ts`), orchestration (`mission.ts`, `pipeline.ts`, `approval.ts`, `evidence.ts`), routage et coût (`router.ts`, `budget.ts`, `usage.ts`, `models.ts`), mémoire (`memory*.ts`, `recall.ts`, `learning*.ts`), travail et tâches (`agile.ts`, `taskstate.ts`, `taskrecord.ts`), voix (`voice*.ts`), vues (`hive.ts`, `matrix.ts`, `neural*.ts`), intégrations (`langflow.ts`, `graphify.ts`, `github.ts`, `claudeapp.ts`) |
+| [`src/`](src) | Le front-end TypeScript : environ 75 modules, une seule préoccupation chacun. Tableau et pages (`main.ts`, `command.ts`), orchestration (`mission.ts`, `pipeline.ts`, `approval.ts`, `evidence.ts`), routage et coût (`router.ts`, `budget.ts`, `usage.ts`, `models.ts`), mémoire (`memory*.ts` et `learning.ts` côté interface ; la logique est dans la crate Rust `gideon-core`), travail et tâches (`agile.ts`, `taskstate.ts`, `taskrecord.ts`), voix (`voice*.ts`), vues (`hive.ts`, `matrix.ts`, `neural*.ts`), intégrations (`langflow.ts`, `graphify.ts`, `github.ts`, `claudeapp.ts`) |
 | [`src/assets/`](src/assets) | Images de l'équipage et autres ressources embarquées |
 | [`src-tauri/`](src-tauri) | Cœur Rust et configuration Tauri 2 : `src/lib.rs`, `src/extras.rs`, `src/freeproxy.rs`, `src/scope.rs`, `tauri.conf.json`, `capabilities/`, `icons/` |
 | [`tests/`](tests) | Tests unitaires Node (`*.test.ts`) et fixtures, y compris une fixture de coffre pour le rappel |
-| [`scripts/`](scripts) | `check.mjs` (contrôles du dépôt et du coffre), `backup.mjs` (bundle de tout l'historique), `perf.mjs` et `perflib.mjs` (rapport de latence LLM), `migrate-patterns.mjs` |
+| [`scripts/`](scripts) | `check.mjs` (contrôles du dépôt et du coffre), `backup.mjs` (bundle de tout l'historique), `perf.mjs` et `perflib.mjs` (rapport de latence LLM) |
 | [`docs/`](docs) | Notes de conception, décisions, notes de version, recherche, évaluations d'intégrations et notes tierces |
 | [`.github/workflows/`](.github/workflows) | `rust.yml` (CI Windows) ; `datadog-synthetics.yml` |
 | `index.html`, `vite.config.ts`, `tsconfig.json`, `package.json` | Point d'entrée du front-end, configuration de build et de types, scripts |
@@ -662,7 +662,7 @@ Dernières exécutions enregistrées, sur l'arbre de travail de ce README : `npx
 
 ## 🗺️ Feuille de route et état honnête
 
-- ✅ **Livré (0.9.59 dans `package.json`)** : le tableau et les onglets de projet (dont Git, Code, Vault, Memory et l'éditeur de fichiers), l'orchestrateur et l'équipage, Ruche et Matrice de commandement, tableau Agile, Tasks, Models, page Usage, budget quotidien, routage des modèles (Claude, NVIDIA, Ollama Qwen, Antigravity), mode gratuit et proxy hybride, pipeline de revue avec porte de fusion, voix, Langflow par projet, Graphify, mémoire « second cerveau » des phases 0 à 6, Floorplan, interface inspirée d'Orca, une boîte « Pour vous », un centre de contrôle Home, un garde-fou anti-boucle, une pause des fournisseurs en échec, un journal infalsifiable, un plafond de jetons par tâche, et la CLI `gideon`.
+- ✅ **Livré (0.9.60 dans `package.json`)** : le tableau et les onglets de projet (dont Git, Code, Vault, Memory et l'éditeur de fichiers), l'orchestrateur et l'équipage, Ruche et Matrice de commandement, tableau Agile, Tasks, Models, page Usage, budget quotidien, routage des modèles (Claude, NVIDIA, Ollama Qwen, Antigravity), mode gratuit et proxy hybride, pipeline de revue avec porte de fusion, voix, Langflow par projet, Graphify, mémoire « second cerveau » des phases 0 à 6, Floorplan, interface inspirée d'Orca, une boîte « Pour vous », un centre de contrôle Home, un garde-fou anti-boucle, une pause des fournisseurs en échec, un journal infalsifiable, un plafond de jetons par tâche, la mémoire durable dans le cœur Rust (`gideon-core`), et la CLI `gideon`.
 - 🟡 **PROPOSED** : INTEGRATOR et EVOLVE comme agents nommés complets (les fichiers d'agents existent ; ils ne sont pas dans le `ROSTER` d'exécution). La passe d'apprentissage est implémentée ; la persona EVOLVE n'est pas branchée comme sous-agent.
 - 🟡 **PARTIEL** : le routeur déterministe de DISPATCH et ses avertissements existent ; un classifieur LLM n'est pas branché.
 - 🟡 **Points ouverts** : les lacunes de sécurité de [`SECURITY.md`](SECURITY.md), et le point 8 d'Orca (terminal rapide flottant), reporté.

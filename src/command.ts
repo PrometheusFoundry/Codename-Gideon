@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { esc, uid, type AgileCard, type ChatMsg, type Ctx, type Node, type Saved, type Settings } from "./types";
 import { md, mountVault } from "./studios";
 import { PORT as LF_PORT, startProgress, pollEveryMs, flowUrl, isUp as lfIsUp, projectUrl, start as lfStart, stop as lfStop, dataDir as lfDataDir, freeGb, NEEDS_GB, syncProject, type Run } from "./langflow";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
 import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, moveCard, parseOutcomes, parseWork, fmtAge, shortModel, toolSummary, type Card, type Col, type ExecState, type Input, type OutcomeIn, type WorkIn } from "./agile";
 import { ROSTER, type MissionControl } from "./mission";
 import { openInBrowser } from "./nodes";
@@ -18,9 +18,8 @@ import { mountGit } from "./panels";
 import { mountFileEdit } from "./fileedit";
 import { budgetLevel, startOfLocalDay, parseUsageLog, type UsageRow } from "./budget";
 import { MODELS } from "./models";
-import { memoryIo } from "./memoryio";
-import { memoryAll, memoryUserAction } from "./memorycli";
-import { openProposals, userApproveProposal, userRejectProposal } from "./learningio";
+import { memoryAll, openProposals } from "./memoryio";
+import { memoryUserAction, userApproveProposal, userRejectProposal, migratePatterns } from "./memoryadmin";
 import type { LProposal } from "./learning";
 import type { Memory } from "./memory";
 import { proposalView, actionsFor, bestSource, conflictGroups, filterNotes, projects as memProjects, scopeLabel, type MemAction } from "./memorytab.ts";
@@ -64,7 +63,7 @@ export interface CommandCtx {
   kill(nodeId: string): void;
   save(): void;
 }
-export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean; openProject(cwd: string): void; openCode(cwd: string, sessionId: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void }
+export interface CommandApi { show(page?: Page): void; hide(): void; visible(): boolean; openProject(cwd: string): void; openCode(cwd: string, sessionId: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void; runMigration(): Promise<void> }
 export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "usage" | "project";
 type PTab = "overview" | "chat" | "code" | "git" | "threads" | "tasks" | "files" | "instructions" | "memory" | "vault" | "workflows" | "settings";
 const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["code", "Code"], ["git", "Git"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["vault", "Vault"], ["workflows", "Workflows"], ["settings", "Settings"]];
@@ -357,8 +356,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const mVault = () => String(ctx.settings().vaultPath ?? "").trim();
   async function loadMem() {
     const v = mVault();
-    props = v ? await openProposals(memoryIo, v).catch(() => []) : [];
-    try { const r = await memoryAll(memoryIo, v); mem = r; memVault = v; } catch (e) { mem = { notes: [], unreadable: 0 }; memVault = v; memMsg = `Could not read memory: ${e instanceof Error ? e.message : String(e)}`; memBad = true; }
+    props = v ? await openProposals(v).catch(() => []) : [];
+    try { const r = await memoryAll(v); mem = r; memVault = v; } catch (e) { mem = { notes: [], unreadable: 0 }; memVault = v; memMsg = `Could not read memory: ${e instanceof Error ? e.message : String(e)}`; memBad = true; }
     refresh();
   }
   async function memAct(action: MemAction, id: string) {
@@ -366,7 +365,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const n = mem?.notes.find((x) => x.id === id);
     if ((action === "retract" || action === "undo") && !(await ask(`${action === "retract" ? "Retract" : "Undo the replacement by"} "${n?.subject ?? id}"? ${action === "retract" ? "Gideon will stop using it." : "The notes it replaced come back."}`, { title: "Memory", kind: "warning", okLabel: action === "retract" ? "Retract" : "Undo" }))) return;
     memBusy = true;
-    try { memMsg = await memoryUserAction(memoryIo, mVault(), action, id, "user"); memBad = false; } catch (e) { memMsg = e instanceof Error ? e.message : String(e); memBad = true; }
+    try { memMsg = await memoryUserAction(mVault(), action, id, "user"); memBad = false; } catch (e) { memMsg = e instanceof Error ? e.message : String(e); memBad = true; }
     memBusy = false;
     await loadMem();
   }
@@ -377,7 +376,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     memBusy = true;
     try {
       const edited = act === "save" ? (document.querySelector<HTMLTextAreaElement>("#gdPropEdit"))?.value : undefined;
-      memMsg = act === "reject" ? await userRejectProposal(memoryIo, mVault(), id) : await userApproveProposal(memoryIo, mVault(), id, edited); memBad = false; propEdit = "";
+      memMsg = act === "reject" ? await userRejectProposal(mVault(), id) : await userApproveProposal(mVault(), id, edited); memBad = false; propEdit = "";
     } catch (e) { memMsg = e instanceof Error ? e.message : String(e); memBad = true; }
     memBusy = false;
     await loadMem();
@@ -1222,5 +1221,18 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const heard = (you: string, reply: string) => { if (root.hidden) return; const m = chatMsgs(); m.push({ from: "you", text: you, at: Date.now() }); if (reply) m.push({ from: "gideon", text: reply, at: Date.now() }); ctx.save(); refresh(); };
   const viaGlobal = new Set<string>(); // projects the global chat acted on: their reports show there too
   const report = (cwd: string, text: string) => { const m = chatMsgs(cwd); m.push({ from: "gideon", text, at: Date.now(), report: true }); if (viaGlobal.delete(cwd)) { const g = chatMsgs(""); g.push({ from: "gideon", text: `**${cwd.split(/[\/]/).pop()}:** ${text}`, at: Date.now(), report: true }); g.splice(0, Math.max(0, g.length - 200)); } m.splice(0, Math.max(0, m.length - 200)); ctx.save(); refresh(); };
-  return { show, hide, visible: () => !root.hidden, openProject: (cwd) => openProject(cwd), openCode: (cwd, id) => { pickSession(cwd, id); openProject(cwd, "code"); }, heard, report };
+  return { show, hide, visible: () => !root.hidden, openProject: (cwd) => openProject(cwd), openCode: (cwd, id) => { pickSession(cwd, id); openProject(cwd, "code"); }, heard, report,
+    // Command palette "Migrate patterns": a dry run first, then the user decides whether to write.
+    async runMigration() {
+      const v = mVault();
+      if (!v) return void (await message("No Obsidian vault is set (Settings).", { kind: "warning" }));
+      try {
+        const dry = await migratePatterns(v, false);
+        if (!(await ask(`${dry}
+
+Write these as pattern memories?`, { title: "Migrate patterns", kind: "info", okLabel: "Write" }))) return;
+        await message(await migratePatterns(v, true), { title: "Migrate patterns", kind: "info" });
+        await loadMem();
+      } catch (e) { await message(e instanceof Error ? e.message : String(e), { title: "Migrate patterns", kind: "error" }); }
+    } };
 }

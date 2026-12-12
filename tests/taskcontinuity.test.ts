@@ -28,8 +28,10 @@ test("Continue from handoff reads the open task note first, then HANDOFF.md", ()
 test("Team run and the pipeline write task records through the same writer", () => {
   assert.ok(src("orchestrator.ts").includes("writeTaskFiles(run.repo") && src("orchestrator.ts").includes("fromTeamRun("));
   assert.ok(src("pipeline.ts").includes("writeTaskFiles(run.repo") && src("pipeline.ts").includes("fromPipeline("));
-  const io = src("taskio.ts");
-  for (const s of ["tasks/CURRENT.md", "taskNotePath(rec)", "mergeHandoff(handoff, currentStateBlock(rec))", "if (opts.gideon)"]) assert.ok(io.includes(s), s);
+  // The file work moved to Rust (0.9.61): the wrapper passes `gideon`, and the Rust writer holds the rule and the sequence (its parity test is tests/parity_taskrecord.rs).
+  assert.ok(src("taskio.ts").includes('invoke("task_files", { cwd, vault, record: rec, gideon: !!opts.gideon })'));
+  const rs = readFileSync(new URL("../src-tauri/gideon-core/src/taskrecord.rs", import.meta.url), "utf8");
+  for (const s of ["tasks/CURRENT.md", "task_note_path(&rec)", "merge_handoff(&handoff, &current_state_block(&rec))", "if gideon {"]) assert.ok(rs.includes(s), s);
   assert.ok(src("mission.ts").includes("{ gideon: true }") && !src("pipeline.ts").includes("gideon: true") && !src("orchestrator.ts").includes("gideon: true"), "only GIDEON writes CURRENT.md and HANDOFF.md");
   assert.ok(src("pipeline.ts").includes("recordedStage.get(run.id) !== run.stage"), "pipeline records on stage change only");
 });

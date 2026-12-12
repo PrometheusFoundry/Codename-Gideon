@@ -65,4 +65,9 @@ test("limitsLine states real limits and omits unknown parts", () => {
 
 test("contract has no every-agent mandate", () => {
   assert.match(mission, /Involve agents by need/);
+  assert.doesNotMatch(mission, /all 17 agents|every agent (on|in) every/i);
+});
+test("contract carries the ChiefGyk3D-suite rules (done means verified, shared tree, targeted tests)", () => {
+  for (const s of ["Done means verified:", "Several sessions share this working tree", "npm run impacted --"]) assert.ok(mission.includes(s), s);
+  assert.ok(mission.includes('import { checkCommand } from "./cmdguard"'));
 });

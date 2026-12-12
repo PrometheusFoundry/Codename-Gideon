@@ -10,7 +10,7 @@
 
 **One task in. A planned, delegated, verified, budget-checked result out. Your code leaves your machine only through the model providers you choose.**
 
-[![Version](https://img.shields.io/badge/version-0.9.59-2bbcb3?style=for-the-badge)](package.json)
+[![Version](https://img.shields.io/badge/version-0.9.60-2bbcb3?style=for-the-badge)](package.json)
 [![Platform](https://img.shields.io/badge/Windows-11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#-install-build-and-test)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-core-000000?style=for-the-badge&logo=rust&logoColor=white)](src-tauri)
@@ -622,11 +622,11 @@ Key files: [`src/mission.ts`](src/mission.ts) (roster and contract), [`src/route
 
 | Path | What's there |
 |---|---|
-| [`src/`](src) | The TypeScript front end: about 75 modules, one concern each. Board and pages (`main.ts`, `command.ts`), orchestration (`mission.ts`, `pipeline.ts`, `approval.ts`, `evidence.ts`), routing and cost (`router.ts`, `budget.ts`, `usage.ts`, `models.ts`), memory (`memory*.ts`, `recall.ts`, `learning*.ts`), work and tasks (`agile.ts`, `taskstate.ts`, `taskrecord.ts`), voice (`voice*.ts`), views (`hive.ts`, `matrix.ts`, `neural*.ts`), integrations (`langflow.ts`, `graphify.ts`, `github.ts`, `claudeapp.ts`) |
+| [`src/`](src) | The TypeScript front end: about 75 modules, one concern each. Board and pages (`main.ts`, `command.ts`), orchestration (`mission.ts`, `pipeline.ts`, `approval.ts`, `evidence.ts`), routing and cost (`router.ts`, `budget.ts`, `usage.ts`, `models.ts`), memory (`memory*.ts` and `learning.ts` front end; the logic is in the `gideon-core` Rust crate), work and tasks (`agile.ts`, `taskstate.ts`, `taskrecord.ts`), voice (`voice*.ts`), views (`hive.ts`, `matrix.ts`, `neural*.ts`), integrations (`langflow.ts`, `graphify.ts`, `github.ts`, `claudeapp.ts`) |
 | [`src/assets/`](src/assets) | Crew images and other bundled assets |
 | [`src-tauri/`](src-tauri) | Rust core and Tauri 2 config: `src/lib.rs`, `src/extras.rs`, `src/freeproxy.rs`, `src/scope.rs`, `tauri.conf.json`, `capabilities/`, `icons/` |
 | [`tests/`](tests) | Node unit tests (`*.test.ts`) and fixtures, including a recall vault fixture |
-| [`scripts/`](scripts) | `check.mjs` (repo and vault checks), `backup.mjs` (full-history bundle), `perf.mjs` and `perflib.mjs` (LLM latency report), `migrate-patterns.mjs` |
+| [`scripts/`](scripts) | `check.mjs` (repo and vault checks), `backup.mjs` (full-history bundle), `perf.mjs` and `perflib.mjs` (LLM latency report) |
 | [`docs/`](docs) | Design notes, decisions, release notes, research, integration assessments and third-party notices |
 | [`.github/workflows/`](.github/workflows) | `rust.yml` (Windows CI); `datadog-synthetics.yml` |
 | `index.html`, `vite.config.ts`, `tsconfig.json`, `package.json` | Front-end entry, build and type configuration, scripts |
@@ -662,7 +662,7 @@ Last recorded runs, on the working tree for this README: `npx tsc --noEmit` pass
 
 ## 🗺️ Roadmap and honest status
 
-- ✅ **Shipped (0.9.59 in `package.json`)**: the board and project tabs (including Git, Code, Vault, Memory and the file editor), the orchestrator and crew, Hive and Command Matrix, Agile board, Tasks, Models, Usage page, daily budget, model routing (Claude, NVIDIA, Ollama Qwen, Antigravity), free mode and hybrid proxy, review pipeline with merge gate, voice, Langflow per project, Graphify, second-brain memory phases 0 to 6, Floorplan, Orca-inspired UI, a Needs-you inbox, a Home control center, a loop guard, provider cooldown, a tamper-evident run log, a per-task token cap, and the `gideon` CLI.
+- ✅ **Shipped (0.9.60 in `package.json`)**: the board and project tabs (including Git, Code, Vault, Memory and the file editor), the orchestrator and crew, Hive and Command Matrix, Agile board, Tasks, Models, Usage page, daily budget, model routing (Claude, NVIDIA, Ollama Qwen, Antigravity), free mode and hybrid proxy, review pipeline with merge gate, voice, Langflow per project, Graphify, second-brain memory phases 0 to 6, Floorplan, Orca-inspired UI, a Needs-you inbox, a Home control center, a loop guard, provider cooldown, a tamper-evident run log, a per-task token cap, durable memory running in the Rust core (`gideon-core`), and the `gideon` CLI.
 - 🟡 **PROPOSED**: INTEGRATOR and EVOLVE as full named agents (agent files exist; not in the runtime `ROSTER`). The learning pass is implemented; the EVOLVE persona is not wired as a sub-agent.
 - 🟡 **PARTIALLY**: DISPATCH's deterministic router and warnings exist; an LLM classifier is not wired in.
 - 🟡 **Open items**: the security gaps in [`SECURITY.md`](SECURITY.md), and the Orca item 8 (floating quick terminal), deferred.

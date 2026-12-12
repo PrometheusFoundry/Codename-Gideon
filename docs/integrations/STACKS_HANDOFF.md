@@ -3,7 +3,7 @@
 Read this first when resuming. Update it at the end of every phase.
 
 - Task: integrate four upstream stacks into Gideon. Project: Codename Gideon.
-- Status: **Stages A, C and D are built and reviewed. B lacks the benchmark. D has not been tested live.** Nothing pushed or installed.
+- Status: **Stages A, C, D and E are built. B and F wait for the benchmark results. Nothing has been tested in the running app.** Nothing pushed or installed.
 - Branch: `claude/project-thread-j3k6gv`. Worktree: `.claude/worktrees/stacks`. Merged with `origin/main` at `b0a3fa8`.
 - Updated: 2026-12-12.
 
@@ -18,8 +18,10 @@ Read this first when resuming. Update it at the end of every phase.
 - D1: the ten gates run before a pipeline's merge decision and when a mission's verdict settles (`src/capabilities/facts.ts`). They only add caution. Review results: [SECURITY_AUDIT](SECURITY_AUDIT.md).
 - D3 and D4: eight briefs. Each dispatch names the sub-agent for each brief and carries three at most. `subtract-first`, `prove-it-works` and the duplicate review and guard entries stay `planned`.
 
+- E: section "Engineering capabilities" in Settings (`src/engineering.ts`), a switch per agent brief (`disabledCaps`), the gate line in task records, and a manifest check in `npm run check`. The layout was checked in a static page, not in the app.
+
 ## Verified
-- `npm run gate` on the merged tree, 2026-12-12: type-check, 681 TypeScript tests, vite build and the gideon-core Rust tests all pass.
+- `npm run gate` on the merged tree, 2026-12-12: type-check, 690 TypeScript tests, vite build and the gideon-core Rust tests all pass.
 
 ## Decisions (user, 2026-12-11)
 1. Native reimplementation, one manifest per upstream.
@@ -39,7 +41,7 @@ Read this first when resuming. Update it at the end of every phase.
 1. Live check of the guard in a real console (needs a dev run of the app).
 2. Benchmark, in a normal terminal: `node scripts/bench/run.mjs --label before`, then the same with `--label after --layer`. Compare with `scripts/bench/compare.mjs`.
 3. D4 seeded-defect runs and the D2 resume test.
-4. E: Engineering panel, vault notes, manifest check in `npm run check`. Then F and G.
+4. F: compare the benchmark, write MODEL_ROUTING_IMPACT and BENCHMARK_RESULTS. Then G: final review, IMPLEMENTATION_REPORT and the pull request.
 
 ## Constraints that carry over
 - GIDEON is the only orchestrator. No new agents. Sub-agents run on Haiku or Sonnet.

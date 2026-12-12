@@ -9,7 +9,7 @@ Read this first when resuming. Update it at the end of every phase.
 
 ## Done
 - A: audit, matrix, licences, architecture, roadmap. Upstream commits: mstack `843dd94`, pstack `9fa04c9`, gstack `c5ac3d0`, astack `e4c4553`.
-- C: `src/capabilities/` (registry, four manifests, selector, ten gates), setting `engineeringLayer` (off). All capabilities are `planned` with no brief, so nothing is sent even with it on.
+- C: `src/capabilities/` (registry, four manifests, selector, ten gates), setting `engineeringLayer` (off).
 - C: pipeline `autoMerge` is off for new pipelines. Pipelines saved earlier keep the old value, which is usually on.
 - B: benchmark in `scripts/bench/` (eight tasks, caps of 0.50 per task and 4 USD per run).
 - CRITIC reviewed the code and found seven issues. All are fixed with tests.

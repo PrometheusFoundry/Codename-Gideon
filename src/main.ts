@@ -15,7 +15,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import { mountGit, mountUsage } from "./panels";
-import { mountKanban, mountChecklist, mountText, mountCalendar, mountWeb, mountImage, mountMemory } from "./nodes";
+import { mountKanban, mountChecklist, mountText, mountCalendar, mountWeb, mountImage, mountMemory, openInBrowser } from "./nodes";
+import { engineeringHtml, disabledOf } from "./engineering";
+import { MANIFESTS } from "./capabilities/select";
 import { mountCode, mountFile, mountVault, mountDoc, mountDiagram, mountFigure } from "./studios";
 import { Ink } from "./ink";
 import { mountGraphify } from "./graphify";
@@ -1802,6 +1804,8 @@ $("#settingsBtn").onclick = () => {
     else input.value = String(v);
   }
   renderShortcutSettings();
+  const lastGates = state.boards.flatMap((b) => b.nodes).map((n) => n.kind === "mission" ? (n.data as any)?.current : undefined).filter((c) => c?.gates).sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))[0]?.gates;
+  $("#engineeringBody").innerHTML = engineeringHtml(MANIFESTS, { on: !!s.engineeringLayer, off: disabledOf(s), gates: lastGates });
   dlg.showModal();
 };
 dlg.querySelector("form")!.onsubmit = async (e) => {
@@ -1816,12 +1820,18 @@ dlg.querySelector("form")!.onsubmit = async (e) => {
     next.autoApprove = false;
   }
   next.shortcuts = collectShortcuts();
+  const off = [...f.querySelectorAll<HTMLInputElement>("input[data-cap]")].filter((x) => !x.checked).map((x) => x.dataset.cap!);
   state.settings = { ...state.settings, ...next }; // keep optional keys the form does not have (projectsDir ...)
+  const st = state.settings!; if (off.length) st.disabledCaps = off; else delete st.disabledCaps; // none off = the key is absent, as before
   applyLook();
   save();
   syncFree();
 };
 
+$("#engineeringBody").addEventListener("click", (e) => { // the app's own window must never navigate away
+  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
+  if (a) { e.preventDefault(); const h = a.getAttribute("href") ?? ""; if (/^https:\/\//.test(h)) void openInBrowser(h).catch(() => {}); }
+});
 $("#playVoice").onclick = async () => {
   const out = $("#playVoiceOut");
   out.textContent = "Loading the voice… the first time downloads about 90 MB.";
@@ -3169,6 +3179,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     taskTokens: () => Number(settings().taskTokens) || 0,
     spentToday: (day) => state.boards.flatMap((x) => x.nodes).reduce((a, x) => { const sp = x.kind === "mission" ? (x.data as any)?.spent : undefined; return a + (sp?.day === day ? sp.tokens : 0); }, 0),
     engineering: () => !!settings().engineeringLayer,
+    engineeringOff: () => disabledOf(settings()),
     routes: () => { const s = settings(); return `${s.routeFallback} first; if it fails, haiku → ${s.routeLight}, sonnet → ${s.routeGeneral}, opus and fable → ${s.routeStrong}`; },
   };
 }

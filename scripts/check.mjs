@@ -59,6 +59,26 @@ export function checkRepo(root) {
   return out;
 }
 
+/** Each src/capabilities manifest's commit and licence against the table in docs/integrations/LICENCE_AND_ATTRIBUTION.md. Local files only. */
+export function checkManifests(root) {
+  const dir = path.join(root, "src", "capabilities");
+  if (!fs.existsSync(dir)) return [];
+  const docRel = "docs/integrations/LICENCE_AND_ATTRIBUTION.md", out = [];
+  let rows = null;
+  try { rows = [...fs.readFileSync(path.join(root, docRel), "utf8").matchAll(/^\|\s*(\w+)\s*\|\s*([0-9a-f]{7,40})\s*\|\s*`?LICENSE`?\s+([A-Za-z0-9.-]+)/gm)].map((m) => ({ source: m[1], commit: m[2], licence: m[3] })); } catch { /* reported below */ }
+  for (const file of fs.readdirSync(dir).filter((n) => n.endsWith(".ts"))) {
+    const m = /source:\s*"([^"]+)"[^{}]*?commit:\s*"([^"]*)"[^{}]*?licence:\s*"([^"]*)"/.exec(fs.readFileSync(path.join(dir, file), "utf8"));
+    if (!m) continue; // not a manifest
+    const [, source, commit, licence] = m, p = `src/capabilities/${file}`;
+    if (!rows) { out.push(f("FAIL", "manifest", `${docRel} is missing or unreadable`, p)); continue; }
+    const row = rows.find((r) => r.source === source);
+    if (!row) out.push(f("FAIL", "manifest", `${source} has no row in ${docRel}`, p));
+    else if (!commit.startsWith(row.commit)) out.push(f("FAIL", "manifest", `${source} commit ${commit.slice(0, 8)} differs from ${row.commit} in ${docRel}`, p));
+    else if (licence !== row.licence) out.push(f("FAIL", "manifest", `${source} licence ${licence} differs from ${row.licence} in ${docRel}`, p));
+  }
+  return out;
+}
+
 // Notes (.md) go in `acc`; other files (.base, .canvas, images, PDFs) go in `other`, as link targets only.
 // Hidden folders (.obsidian, .trash, .git, Gideon/.memory) are app data, not notes, and are not walked.
 function walk(dir, base, acc, other = []) {
@@ -268,7 +288,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const root = path.resolve(opt("--root", process.cwd()));
   const vault = opt("--vault", DEFAULT_VAULT);
   const ex = a.flatMap((x, i) => (x === "--exclude" ? [a[i + 1]] : []));
-  const findings = [...(mode !== "vault" ? checkRepo(root) : []), ...(mode !== "repo" ? checkVault(vault, ex.length ? ex : DEFAULT_EXCLUDE) : [])];
+  const findings = [...(mode !== "vault" ? [...checkRepo(root), ...checkManifests(root)] : []), ...(mode !== "repo" ? checkVault(vault, ex.length ? ex : DEFAULT_EXCLUDE) : [])];
   const { text, fail } = format(findings);
   console.log(text);
   process.exit(fail ? 1 : 0);

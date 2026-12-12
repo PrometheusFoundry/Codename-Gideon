@@ -64,6 +64,7 @@ export interface Settings {
   langflowAuto: boolean; // start Langflow when a project's Workflows tab opens, and keep one Langflow project per Gideon project
   vaultPath: string;     // Obsidian vault: run logs and patterns are copied to <vault>/Gideon/Projects/<board>/
   shortcuts?: Record<string, string>;
+  disabledCaps?: string[]; // engineering capability ids the user switched off; missing = none
 }
 export const DEFAULT_SETTINGS: Settings = {
   autoApprove: false, claudeApp: true, plannerEngine: "cli", plannerCli: "claude -p", plannerUrl: "https://api.groq.com/openai/v1",

@@ -11,7 +11,7 @@ export type AgentLine = { role: string; model: string; description: string; stat
 export type TaskRecord = {
   id: string; engine: Engine; project: string; request: string; state: TaskState;
   history: { at: string; state: TaskState; note?: string }[];
-  agents: AgentLine[]; verdict?: string; summary?: string;
+  agents: AgentLine[]; verdict?: string; summary?: string; gates?: string; // engineering layer: one-line completion gate result, only when the layer ran
   files: string[]; commits: string[]; tests: string[];
   incomplete: string[]; failures: string[]; handoffs: string[];
   next: string; links: string[];
@@ -230,6 +230,7 @@ export function renderTaskNote(r: TaskRecord): string {
   o.push("## Outcome", "");
   if (r.summary) o.push(md(r.summary, 1000), "");
   if (r.verdict) o.push(`Verdict: ${md(r.verdict, 120)}`, "");
+  if (r.gates) o.push(md(r.gates, 300), "");
   o.push(`Outcome: ${outcomeLabel(r)}`, "");
   const owner = r.state === "awaiting_approval" ? "Mubeen" : "GIDEON";
   o.push("## Next steps", "", ...[nextAction(r), ...r.incomplete, ...r.failures.map((f) => `Failure: ${f}`)].map((x) => `- ${md(x, 400)}, owner ${owner}`), "");
@@ -294,13 +295,13 @@ export function parseRecord(text: string): TaskRecord | null {
   const files = strs(j.files, MAX_FILES), commits = strs(j.commits, MAX_COMMITS), tests = strs(j.tests, MAX_LIST), incomplete = strs(j.incomplete, MAX_LIST),
     failures = strs(j.failures, MAX_LIST), handoffs = strs(j.handoffs, 200), links = strs(j.links, MAX_LIST);
   if (!files || !commits || !tests || !incomplete || !failures || !handoffs || !links) return null;
-  for (const k of ["verdict", "summary", "endedAt"]) if (j[k] !== undefined && !isStr(j[k])) return null;
+  for (const k of ["verdict", "summary", "gates", "endedAt"]) if (j[k] !== undefined && !isStr(j[k])) return null;
   if (!isTerminal(j.state) && !j.next.trim()) return null;
   return {
     id: j.id, engine: j.engine, project: j.project, request: j.request, state: j.state,
     history: j.history.map((h: any) => ({ at: h.at, state: h.state, ...(h.note !== undefined ? { note: h.note } : {}) })),
     agents: j.agents.map((a: any) => ({ role: a.role, model: a.model, description: a.description, status: a.status, ...(a.result !== undefined ? { result: a.result } : {}) })),
-    ...(j.verdict !== undefined ? { verdict: j.verdict } : {}), ...(j.summary !== undefined ? { summary: j.summary } : {}),
+    ...(j.verdict !== undefined ? { verdict: j.verdict } : {}), ...(j.summary !== undefined ? { summary: j.summary } : {}), ...(j.gates !== undefined ? { gates: j.gates } : {}),
     files, commits, tests, incomplete, failures, handoffs, next: j.next, links, startedAt: j.startedAt, ...(j.endedAt !== undefined ? { endedAt: j.endedAt } : {}), committed: j.committed,
   };
 }

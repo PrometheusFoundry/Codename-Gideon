@@ -25,7 +25,7 @@ pub struct Hist { pub at: String, pub state: String, pub note: Option<String> }
 #[serde(default)]
 pub struct TaskRecord {
     pub id: String, pub engine: String, pub project: String, pub request: String, pub state: String,
-    pub history: Vec<Hist>, pub agents: Vec<AgentLine>, pub verdict: Option<String>, pub summary: Option<String>,
+    pub history: Vec<Hist>, pub agents: Vec<AgentLine>, pub verdict: Option<String>, pub summary: Option<String>, pub gates: Option<String>,
     pub files: Vec<String>, pub commits: Vec<String>, pub tests: Vec<String>,
     pub incomplete: Vec<String>, pub failures: Vec<String>, pub handoffs: Vec<String>,
     pub next: String, pub links: Vec<String>,
@@ -180,6 +180,7 @@ pub fn render_task_note(r: &TaskRecord) -> String {
     o.extend([String::new(), "## Outcome".into(), String::new()]);
     if let Some(s) = r.summary.as_deref().filter(|s| !s.is_empty()) { o.extend([md(s, 1000), String::new()]); }
     if let Some(v) = r.verdict.as_deref().filter(|s| !s.is_empty()) { o.extend([format!("Verdict: {}", md(v, 120)), String::new()]); }
+    if let Some(g) = r.gates.as_deref().filter(|s| !s.is_empty()) { o.extend([md(g, 300), String::new()]); }
     o.extend([format!("Outcome: {}", outcome_label(r)), String::new()]);
     let owner = if r.state == "awaiting_approval" { "Mubeen" } else { "GIDEON" };
     o.extend(["## Next steps".into(), String::new()]);

@@ -15,7 +15,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import { mountGit, mountUsage } from "./panels";
-import { mountKanban, mountChecklist, mountText, mountCalendar, mountWeb, mountImage, mountMemory } from "./nodes";
+import { mountKanban, mountChecklist, mountText, mountCalendar, mountWeb, mountImage, mountMemory, openInBrowser } from "./nodes";
+import { engineeringHtml, briefsOff } from "./engineering";
+import { MANIFESTS } from "./capabilities/select";
 import { mountCode, mountFile, mountVault, mountDoc, mountDiagram, mountFigure } from "./studios";
 import { Ink } from "./ink";
 import { mountGraphify } from "./graphify";
@@ -52,6 +54,7 @@ import { safeToken, safeUrl, insideRoot } from "./guard";
 import { NAV, SETTINGS as NAV_SETTINGS, digitFor } from "./nav";
 import { mountShell, applyShell, toggleRail } from "./shell";
 import { SearchAddon } from "@xterm/addon-search";
+import { checkHandoff as handoffProblems } from "./capabilities/checks";
 
 type Status = "stopped" | "idle" | "working" | "needs" | "exited";
 interface Live { ended?: boolean; /* this turn's end already fired */ term: Terminal; fit: FitAddon; ser: SerializeAddon; search: SearchAddon; el: HTMLElement; status: Status; last: number; running: boolean;
@@ -1020,8 +1023,9 @@ async function commandFor(n: Node, resume: boolean, boardName = "") {
   if (n.agent === "claude") {
     // Not on free models: those sessions run through the local proxy, not the Claude account.
     if (settings().claudeApp && !freeReason() && !n.env?.ANTHROPIC_BASE_URL) cmd = withRemoteControl(cmd, `Gideon ${boardName} ${n.title}`);
-    const hooks = await invoke<string>("claude_hook_settings", { id: n.id });
-    cmd += win ? ` --settings "${hooks}"` : ` --settings '${hooks}'`;
+    const hooks = await invoke<{ path: string; guardOff: string | null }>("claude_hook_settings", { id: n.id, guard: !!settings().engineeringLayer });
+    if (hooks.guardOff) logEvent(`${n.title}: ${hooks.guardOff}`, n.id, "warn");
+    cmd += win ? ` --settings "${hooks.path}"` : ` --settings '${hooks.path}'`;
   }
   // Codex calls `notify` with a JSON payload as the last argument when a turn completes; curl posts it to us.
   // The \" escapes are for Windows PowerShell 5.1, which hands them to codex as plain quotes.
@@ -1140,6 +1144,7 @@ listen<{ id: string; event: string; body: string }>("agent-hook", ({ payload: { 
   let parsed: any = {};
   try { parsed = JSON.parse(body); } catch { /* not JSON */ }
   hookListeners.forEach((f) => f(id, event, parsed));
+  if (event === "guard-block") { logEvent(`${n.title}: ${body}`, id, "warn"); return; }
   if (event === "sub-start" || event === "sub-stop") return;
   if (event === "start" && !L.hooked && L.status === "working") setStatus(id, "idle"); // that "working" was only startup output: a task sent now must not look picked up
   if (event === "start" || event === "working") L.hooked = true;
@@ -1361,6 +1366,7 @@ function checkHandoff(fromId: string, h: { to: string; note: string; ends: numbe
   handoffs.delete(fromId);
   const brief = lines.slice(begin + 1, end).map((l) => l.replace(/^[\s│┃|⎿●>]+/, "").trimEnd()).filter(Boolean).join("\n");
   const from = nodeOf(fromId)!;
+  if (settings().engineeringLayer) for (const p of handoffProblems(brief)) logEvent(`Handoff check: ${p}`, fromId, "warn");
   send(h.to, `Handoff from ${from.title}:\n${brief}${h.note ? `\n\n${h.note}` : ""}`);
   const rec = boardOf(fromId).handoffLog?.find((x) => x.from === fromId && x.to === h.to && x.status === "requested");
   if (rec) { rec.status = "delivered"; rec.brief = brief.slice(0, 2000); save(); }
@@ -1798,6 +1804,8 @@ $("#settingsBtn").onclick = () => {
     else input.value = String(v);
   }
   renderShortcutSettings();
+  const lastGates = state.boards.flatMap((b) => b.nodes).map((n) => n.kind === "mission" ? (n.data as any)?.current : undefined).filter((c) => c?.gates).sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))[0]?.gates;
+  $("#engineeringBody").innerHTML = engineeringHtml(MANIFESTS, { on: !!s.engineeringLayer, off: briefsOff(s, MANIFESTS), gates: lastGates });
   dlg.showModal();
 };
 dlg.querySelector("form")!.onsubmit = async (e) => {
@@ -1812,12 +1820,18 @@ dlg.querySelector("form")!.onsubmit = async (e) => {
     next.autoApprove = false;
   }
   next.shortcuts = collectShortcuts();
+  const on = [...f.querySelectorAll<HTMLInputElement>("input[data-cap]")].filter((x) => x.checked).map((x) => x.dataset.cap!);
   state.settings = { ...state.settings, ...next }; // keep optional keys the form does not have (projectsDir ...)
+  const st = state.settings!; if (on.length) st.enabledCaps = on; else delete st.enabledCaps; // none on = the key is absent, as before
   applyLook();
   save();
   syncFree();
 };
 
+$("#engineeringBody").addEventListener("click", (e) => { // the app's own window must never navigate away
+  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
+  if (a) { e.preventDefault(); const h = a.getAttribute("href") ?? ""; if (/^https:\/\//.test(h)) void openInBrowser(h).catch(() => {}); }
+});
 $("#playVoice").onclick = async () => {
   const out = $("#playVoiceOut");
   out.textContent = "Loading the voice… the first time downloads about 90 MB.";
@@ -3164,6 +3178,8 @@ function missionHost(b: Board, o: Node): MissionHost {
     dailyTokens: () => Number(settings().dailyTokens) || 0,
     taskTokens: () => Number(settings().taskTokens) || 0,
     spentToday: (day) => state.boards.flatMap((x) => x.nodes).reduce((a, x) => { const sp = x.kind === "mission" ? (x.data as any)?.spent : undefined; return a + (sp?.day === day ? sp.tokens : 0); }, 0),
+    engineering: () => !!settings().engineeringLayer,
+    engineeringOff: () => briefsOff(settings(), MANIFESTS),
     routes: () => { const s = settings(); return `${s.routeFallback} first; if it fails, haiku → ${s.routeLight}, sonnet → ${s.routeGeneral}, opus and fable → ${s.routeStrong}`; },
   };
 }
@@ -3202,7 +3218,7 @@ function pipelineHost(b: Board, o: Node): PipelineHost {
 
 // ---------- the orchestrator's view of the board ----------
 function orchHost(b: Board, o: Node): OrchHost {
-  return {
+  return { engineering: () => !!settings().engineeringLayer,
     memoryPack: (task: string) => memoryPackFor(String(settings().vaultPath ?? "").trim(), projectFolder(b.name), task),
     vault: () => String(settings().vaultPath ?? "").trim(),
     project: () => b.name,

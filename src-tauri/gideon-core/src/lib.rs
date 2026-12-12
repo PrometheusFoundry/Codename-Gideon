@@ -9,3 +9,4 @@ pub mod memorycli;
 pub mod learningio;
 pub mod taskrecord;
 pub mod cmdguard;
+pub mod usage;

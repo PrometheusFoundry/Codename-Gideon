@@ -112,21 +112,37 @@ Rust today in the snapshot: `gideon-core/src/taskrecord.rs` (untracked) has `nex
 | S2-26 | Session clock: assess at 3 h, handoff 3 h 15, missed 3 h 30, stop 3 h 45; messages only when quiet | `sessionclock.ts:75`, caller `mission.ts:513` | `sessionclock.test.ts` (14), `recovery.test.ts` D6.3 | TS by design (sync callers, plan rule 3); confirmed by GIDEON | passed | VERIFIED |
 | S2-27 | 4-hour cap helpers: `pastLimit`, `overLimit`, `startOrNow`, `migrateClock` | `sessionclock.ts:84-93`; callers `mission.ts:262,273,352,375`, `main.ts:2495`, `orchestrator.ts:348`, `pipeline.ts:84,179` | `sessionclock.test.ts`, `recovery.test.ts` D6.2 | TS by design (sync callers, plan rule 3); confirmed by GIDEON | passed | VERIFIED |
 
-## Slice 3: usage and budget (planned)
+## Slice 3: usage and budget (done in the worktree, 2026-12-07; not installed)
+
+Decision (plan rule 3). **Moves to Rust** (`gideon-core/src/usage.rs`, command `usage_summary` in `src-tauri/src/usage_cmd.rs`): everything the Usage page computes asynchronously once a minute: the Claude transcript scan result, the LLM log read and parse (`parseUsageLog`), the limits-file read and view, the price lookup and cost, per-model totals, the 5 h and 7 d windows, per-day buckets and per-model last-used and failure facts. `command.ts` makes one call and renders the summary. **Stays TS** (sync callers, or no caller that needs Rust): `budgetLevel`, `taskBudgetVerdict`, `budgetMessage`, `startOfLocalDay`, `claudeSpend`, `isFreeModelId` (`mission.ts` sync paths, `home.ts`, `command.ts` todaySpent), `tally` (no production caller; unchanged, still tested), `models.ts` (MODELS, `isFree`, `modelInfo`, PRICES: `router.ts` sync, the model table), `dayBounds` (new, local time and DST stay in one place), `liveLimits`, `checkTaskCap` and the daily gate in `give()`. The price table exists twice; `parity_usage::price_table_and_lookups_match_ts` fails if they differ. `claudeRows`, `priceFor`, `costOf`, `totals`, `byDay`, `window5h`, `window7d`, `limitsView` and `parseUsageLog` stay exported in TS (tests and parity reference; delete in the follow-up PR after the install check).
+
+Fixture: `tests/fixtures/parity/usage/summary.json` (about 500 KB; 61 summary cases and 96 price lookups), made by `npm run parity:gen:usage` (`tests/parity/gen-usage.ts`, whose `summarize` is the contract of the command). Rust test: `src-tauri/gideon-core/tests/parity_usage.rs`. Numbers compare as f64 (JS writes 10, Rust 10.0); key order is ignored.
+
+Accepted divergences (5 and 6 were fixed after review):
+1. A model or provider name that is a number prints in Rust's format outside 1e-6..1e21 (JS uses exponent form). Real ids are strings.
+2. Model ids that are canonical array indexes ("42") sort first in a JS object, so TS adds their costs first; Rust adds in first-seen order. Costs of such ids are 0 in practice.
+3. A log line with a lone surrogate escape or a number out of f64 range fails serde_json and is skipped; JS keeps the first and zeroes the second. Skipped lines only.
+4. A sum that overflows to Infinity is null in JSON on both sides; not in the fixture.
+5. FIXED (CRITIC review): a failed Claude scan reuses the last good rows (`usage_cmd.rs` `rows_or_last`, unit-tested: Ok stores, Err reuses, first Err is empty), as at HEAD; `scanFailed` stays true. The LLM log is always fresh.
+6. FIXED (CRITIC review): the page ages the limits view and the 5 h `live` flag (`liveLimits`) and rescans at local midnight (`command.ts` timer); only a window edge can still be up to 60 s old. `usage_summary` takes at most 31 day windows (the page sends 7).
+7. TS quirk kept out of scope: a model id such as "constructor" or "__proto__" corrupts the TS `totals` object (it indexes a plain object). Rust has no such issue. Real ids never do this.
 
 | ID | Feature | Where it lives today | Tests today | Rust status | Evidence | Result |
 |---|---|---|---|---|---|---|
-| S3-01 | Read the LLM usage log (seconds in file, ms in rows, garbled lines skipped) | `budget.ts:88` | `budget.test.ts:13,52` | not ported | passed | VERIFIED |
-| S3-02 | Token tally per provider since a cutoff; Claude from mission history | `budget.ts:103` | `budget.test.ts:21` | not ported | passed | VERIFIED |
-| S3-03 | Daily budget level: off, ok, warn at 80%, stop at 100% | `budget.ts:116`; callers `command.ts:332`, `mission.ts:340`, `home.ts:73` (sync) | `budget.test.ts:31` | TS by design (propose) | passed | VERIFIED |
+| S3-01 | Read the LLM usage log (seconds in file, ms in rows, garbled lines skipped) | `budget.ts:88`; Rust `usage.rs` `parse_usage_log` | `budget.test.ts:13,52`, fixture cases (garbled, CRLF, odd shapes, unicode, duplicate keys) | ported+fixture | `parity_usage::summary_matches_ts` passed | VERIFIED (core) / NOT RUN (app) |
+| S3-02 | Token tally per provider since a cutoff; Claude from mission history | `budget.ts:103` | `budget.test.ts:21` | TS by design (no production caller) | passed | VERIFIED |
+| S3-03 | Daily budget level: off, ok, warn at 80%, stop at 100% | `budget.ts:116`; callers `command.ts:332`, `mission.ts:340`, `home.ts:73` (sync) | `budget.test.ts:31` | TS by design (sync) | passed | VERIFIED |
 | S3-04 | Budget messages and the Home header strip | `budget.ts:123`, `home.ts:73` | `budget.test.ts:41,56`, `home.test.ts:22` | TS by design | passed | VERIFIED |
-| S3-05 | Daily gate in `give()` (refuse or warn when the day's tokens are over) | `mission.ts:337-340` | none | not ported | no test of the gate itself | UNVERIFIED |
-| S3-06 | Claude-only spend: free family excluded, empty map counts everything (fails closed) | `budget.ts:130` `claudeSpend` | `budget.test.ts:61` | not ported | passed | VERIFIED |
-| S3-07 | Free model id test | `budget.ts:136` | `budget.test.ts:62-68` | not ported | passed | VERIFIED |
-| S3-08 | Per-task Claude token cap, alerts at 80% and 100%, never stops the task (0.9.59) | `budget.ts:120`, `mission.ts:727` `checkTaskCap`, `main.ts:3153`, `types.ts:51`, `settingscheck.ts:11` | `budget.test.ts:71` (verdict only); `settingscheck.test.ts:15` (range). `checkTaskCap` (each alert once, no stop) has none. | not ported | verdict VERIFIED; behaviour UNVERIFIED | VERIFIED (verdict) / UNVERIFIED (alerts) |
-| S3-09 | Claude usage rows, cost estimate, totals, per-day buckets, 5 h and 7 d windows, limits file view | `usage.ts:14-103`; UI `command.ts:437-499` | `usage.test.ts` (25) | Rust scans only: `extras.rs:886` `usage_scan`, `:901`, `:922` | passed | VERIFIED |
-| S3-10 | Price table and model registry (`isFree`, `modelInfo`, `PRICES`) | `models.ts:9-58` | `models.test.ts` (5), `usage.test.ts:85` | TS by design (plan rule 3) | passed | VERIFIED |
-| S3-11 | Rust usage scan, LLM log read and write | `extras.rs:886,901,922` | `extras.rs:1602` `usage_provider_whitelist` and others in `cargo test --lib` | already Rust | NOT RUN | NOT RUN |
+| S3-05 | Daily gate in `give()` (refuse or warn when the day's tokens are over) | `mission.ts:337-340` | NEW `taskcap.test.ts` (3 tests; runs the real lines cut from `mission.ts`) | TS by design | passed | VERIFIED |
+| S3-06 | Claude-only spend: free family excluded, empty map counts everything (fails closed) | `budget.ts:130` `claudeSpend` | `budget.test.ts:61`, `taskcap.test.ts` | TS by design | passed | VERIFIED |
+| S3-07 | Free model id test | `budget.ts:136` | `budget.test.ts:62-68` | TS by design | passed | VERIFIED |
+| S3-08 | Per-task Claude token cap, alerts at 80% and 100%, never stops the task (0.9.59) | `budget.ts:120`, `mission.ts:727` `checkTaskCap` | `budget.test.ts:71`; NEW `taskcap.test.ts` (7 tests: off cases, silent under 80%, one warn then one ring at 100%, no repeat, jump to stop, free and cached tokens and pre-base tokens excluded, unknown family counts, reset allows a new warn) | TS by design | passed; the tests run the real function source, so a code change changes them | VERIFIED |
+| S3-09 | Claude usage rows, cost estimate, totals, per-day buckets, 5 h and 7 d windows, limits file view | `usage.ts`; UI `command.ts` | `usage.test.ts` (28), fixture | ported+fixture (`usage.rs`, `usage_summary`) | `parity_usage` passed; mutation check below | VERIFIED (core) / NOT RUN (app) |
+| S3-10 | Price table and model registry (`isFree`, `modelInfo`, `PRICES`) | `models.ts` | `models.test.ts` (5), `usage.test.ts`, price drift test | TS by design; Rust copy checked against the TS table | passed | VERIFIED |
+| S3-11 | Rust usage scan, LLM log read and write | `extras.rs` `usage_scan`, `usage_llm_log`, `usage_log_write` | `extras.rs` `usage_tests` | already Rust; `usage_summary` calls scan and log read; `ClaudeRow` fields made `pub(crate)` | app-crate `cargo check` exit 0; `cargo test --lib` NOT RUN | PARTIALLY VERIFIED |
+| S3-12 | Usage page reads one summary; limits read through the scope-checked `read_text_in` | `command.ts` `usageScan` | `usage.test.ts` source-text test; `dayBounds`, `liveLimits` tests | wired | page in the running app NOT RUN | UNVERIFIED (app) |
+
+Mutation check (core): changing `>=` to `>` at the 5 h block restart, `>` to `>=` at the limits reset, an Opus 5 price, and the `ok` rule of the log each made `parity_usage` fail; all restored. The first mutation survived until the case "a row exactly 5 h after the block start" was added.
 
 ## Slice 4: router (planned)
 
@@ -174,12 +190,12 @@ Commit `b8269ea`. Each feature, the slice that will move it, and what guards it 
 | Needs-you Inbox: model | `attention.ts:27-49` (`buildInbox`, `inboxKind`) | none: UI model stays TS | `attention.test.ts:28` | none | VERIFIED |
 | Needs-you Inbox: drawer, badge, dismiss, "Open console only focuses, never types", Esc | `main.ts:2286-2342`, command "Open inbox" `main.ts:852` | stays TS (UI) | none | No test that the Open action never types into a console. Characterize before touching `main.ts`. | UNVERIFIED |
 | Home control center: cards, sort | `home.ts:60-70` | stays TS (UI model) | `home.test.ts:8,14` | none | VERIFIED |
-| Home: budget strip | `home.ts:73` | slice 3 (sync, stays TS) | `home.test.ts:22` | none | VERIFIED |
+| Home: budget strip | `home.ts:73` | slice 3 (sync, stays TS by design) | `home.test.ts:22` | none | VERIFIED |
 | Home: composer through GIDEON's `give()`, refuses while GIDEON is busy or waiting, no fromUser | `main.ts:2343-2420` | slice 5 (`give`) | none | The refusal rule is untested. Needs a characterization test of the gate before slice 5. | UNVERIFIED |
 | Loop guard | logic `stall.ts:47-69`; wiring `orchestrator.ts:398-415` | slice 2 listing, slice 5 wiring; helper TS by design | `stall.test.ts:25,33,40,46` | wiring untested (see S2-25) | VERIFIED (logic) / UNVERIFIED (wiring) |
 | Provider cooldown (circuit breaker, half-open probe, expiring probe) | `router.ts:102-133` | slice 4 | `router.test.ts:91,103` | timeouts counting as failures untested | VERIFIED |
 | Tamper-evident run log (`prev` hash) and "Verify run log" | `outcomes.ts:39-54,107`; `main.ts:854` | slice 2 | `outcomes.test.ts:164,180` | `verify_chain` not yet in Rust; command wiring untested | VERIFIED (TS) / not ported |
-| Per-task token cap (`taskTokens`) | `budget.ts:120`, `mission.ts:727`, `types.ts:51`, `settingscheck.ts:11`, `main.ts:3153` | slice 3 (verdict) and slice 5 (`checkTaskCap`) | `budget.test.ts:71`, `settingscheck.test.ts:15` | `checkTaskCap` untested (S3-08) | VERIFIED (verdict) / UNVERIFIED (alerts) |
+| Per-task token cap (`taskTokens`) | `budget.ts:120`, `mission.ts:727`, `types.ts:51`, `settingscheck.ts:11`, `main.ts:3153` | slice 3 (verdict) and slice 5 (`checkTaskCap`) | `budget.test.ts:71`, `settingscheck.test.ts:15`, `taskcap.test.ts` | none (S3-08, characterized 2026-12-07) | VERIFIED |
 | Safer routing: no paid fallback, timeouts as failures, open model skipped for the free fallback, `isAsking` widened | `router.ts:126-153`, `stall.ts:35` | slices 4 and 2 | `router.test.ts:57,103`, `stall.test.ts:46` | timeout-as-failure untested | VERIFIED |
 
 ## 0.9.58 YAML memory work
@@ -201,8 +217,7 @@ Before slice 2 (move into the PR, ahead of the switch):
 3. Loop guard wiring (S2-25): one nudge per episode, idle console only, no nudge into a prompt, one alert.
 
 Before slice 3:
-4. `checkTaskCap` (S3-08): warn once at 80%, alert once at 100%, never stops, free-model tokens excluded.
-5. The daily budget gate in `give()` (S3-05).
+4. `checkTaskCap` (S3-08) and 5. the daily gate (S3-05): DONE 2026-12-07 in `tests/taskcap.test.ts`.
 
 Before slice 4:
 6. A timeout counts as a circuit failure in `askChat` (S4-04).

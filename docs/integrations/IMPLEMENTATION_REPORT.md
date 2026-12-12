@@ -21,7 +21,7 @@ The benchmark did not show a benefit from the agent briefs. They are off until t
 | Plan check and handoff check | `checks.ts` | Tested. They only log |
 | Settings section, gate line in task records | `src/engineering.ts`, `taskrecord.ts` and `.rs` | Tested. Layout checked in a static page |
 | Upstream commit and licence check | `npm run check` | Tested |
-| Benchmark | `scripts/bench/` | Run once per side |
+| Benchmark | `scripts/bench/` | Run once before and twice after |
 
 ## Changes that apply with the setting off
 

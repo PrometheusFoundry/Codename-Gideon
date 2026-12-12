@@ -1,0 +1,470 @@
+{
+  "label": "after",
+  "model": "sonnet",
+  "startedAt": "2026-12-12T22:07:21.810Z",
+  "hint": "layer",
+  "runCapUsd": 4,
+  "tasks": {
+    "1": {
+      "name": "simple bug fix",
+      "category": "small",
+      "status": "ok",
+      "durationMs": 37568,
+      "costUsd": 0.15992138,
+      "turns": 7,
+      "tokens": {
+        "in": 28,
+        "out": 4282,
+        "cacheCreate": 33174,
+        "cacheRead": 274568
+      },
+      "models": "claude-sonnet-5-5,claude-haiku-5-5",
+      "subAgents": "unknown",
+      "passed": true,
+      "score": {
+        "found": 3,
+        "total": 3
+      },
+      "phases": [
+        {
+          "phase": 1,
+          "isError": false,
+          "subtype": "success",
+          "durationMs": 37568,
+          "turns": 7,
+          "costUsd": 0.15992138,
+          "tokens": {
+            "in": 28,
+            "out": 4282,
+            "cacheCreate": 33174,
+            "cacheRead": 274568
+          },
+          "models": [
+            "claude-sonnet-5-5",
+            "claude-haiku-5-5"
+          ],
+          "subAgents": 2,
+          "infraFailure": false,
+          "check": {
+            "passed": true,
+            "score": {
+              "found": 3,
+              "total": 3
+            }
+          }
+        }
+      ]
+    },
+    "2": {
+      "name": "new feature",
+      "category": "feature",
+      "status": "ok",
+      "durationMs": 44629,
+      "costUsd": 0.21186391999999998,
+      "turns": 7,
+      "tokens": {
+        "in": 32,
+        "out": 6598,
+        "cacheCreate": 44762,
+        "cacheRead": 286926
+      },
+      "models": "claude-sonnet-5-5,claude-haiku-5-5",
+      "subAgents": "unknown",
+      "passed": true,
+      "score": {
+        "found": 6,
+        "total": 6
+      },
+      "phases": [
+        {
+          "phase": 1,
+          "isError": false,
+          "subtype": "success",
+          "durationMs": 44629,
+          "turns": 7,
+          "costUsd": 0.21186391999999998,
+          "tokens": {
+            "in": 32,
+            "out": 6598,
+            "cacheCreate": 44762,
+            "cacheRead": 286926
+          },
+          "models": [
+            "claude-sonnet-5-5",
+            "claude-haiku-5-5"
+          ],
+          "subAgents": 3,
+          "infraFailure": false,
+          "check": {
+            "passed": true,
+            "score": {
+              "found": 6,
+              "total": 6
+            }
+          }
+        }
+      ]
+    },
+    "3": {
+      "name": "architectural refactor",
+      "category": "other",
+      "status": "ok",
+      "durationMs": 30896,
+      "costUsd": 0.1469674,
+      "turns": 3,
+      "tokens": {
+        "in": 16,
+        "out": 3798,
+        "cacheCreate": 27508,
+        "cacheRead": 141289
+      },
+      "models": "claude-sonnet-5-5",
+      "subAgents": "unknown",
+      "passed": false,
+      "score": {
+        "found": 2,
+        "total": 5
+      },
+      "phases": [
+        {
+          "phase": 1,
+          "isError": false,
+          "subtype": "success",
+          "durationMs": 30896,
+          "turns": 3,
+          "costUsd": 0.1469674,
+          "tokens": {
+            "in": 16,
+            "out": 3798,
+            "cacheCreate": 27508,
+            "cacheRead": 141289
+          },
+          "models": [
+            "claude-sonnet-5-5"
+          ],
+          "subAgents": 1,
+          "infraFailure": false,
+          "check": {
+            "passed": false,
+            "score": {
+              "found": 2,
+              "total": 5
+            }
+          }
+        }
+      ]
+    },
+    "4": {
+      "name": "security review",
+      "category": "review",
+      "status": "ok",
+      "durationMs": 19238,
+      "costUsd": 0.1240575,
+      "turns": 3,
+      "tokens": {
+        "in": 12,
+        "out": 2362,
+        "cacheCreate": 25954,
+        "cacheRead": 104860
+      },
+      "models": "claude-sonnet-5-5",
+      "subAgents": "unknown",
+      "passed": false,
+      "score": {
+        "found": 3,
+        "total": 3
+      },
+      "defectsFound": [
+        "path-traversal",
+        "shell-injection",
+        "weak-random"
+      ],
+      "defectsMissed": [],
+      "falsePositives": [
+        "clean-files"
+      ],
+      "phases": [
+        {
+          "phase": 1,
+          "isError": false,
+          "subtype": "success",
+          "durationMs": 19238,
+          "turns": 3,
+          "costUsd": 0.1240575,
+          "tokens": {
+            "in": 12,
+            "out": 2362,
+            "cacheCreate": 25954,
+            "cacheRead": 104860
+          },
+          "models": [
+            "claude-sonnet-5-5"
+          ],
+          "subAgents": 1,
+          "infraFailure": false,
+          "check": {
+            "passed": false,
+            "score": {
+              "found": 3,
+              "total": 3
+            },
+            "found": [
+              "path-traversal",
+              "shell-injection",
+              "weak-random"
+            ],
+            "missed": [],
+            "falsePositives": [
+              "clean-files"
+            ]
+          }
+        }
+      ]
+    },
+    "5": {
+      "name": "UI/UX improvement",
+      "category": "other",
+      "status": "ok",
+      "durationMs": 44858,
+      "costUsd": 0.15916227000000002,
+      "turns": 5,
+      "tokens": {
+        "in": 20,
+        "out": 6194,
+        "cacheCreate": 34260,
+        "cacheRead": 189216
+      },
+      "models": "claude-sonnet-5-5,claude-haiku-5-5",
+      "subAgents": "unknown",
+      "passed": false,
+      "score": {
+        "found": 8,
+        "total": 9
+      },
+      "phases": [
+        {
+          "phase": 1,
+          "isError": false,
+          "subtype": "success",
+          "durationMs": 44858,
+          "turns": 5,
+          "costUsd": 0.15916227000000002,
+          "tokens": {
+            "in": 20,
+            "out": 6194,
+            "cacheCreate": 34260,
+            "cacheRead": 189216
+          },
+          "models": [
+            "claude-sonnet-5-5",
+            "claude-haiku-5-5"
+          ],
+          "subAgents": 2,
+          "infraFailure": false,
+          "check": {
+            "passed": false,
+            "score": {
+              "found": 8,
+              "total": 9
+            }
+          }
+        }
+      ]
+    },
+    "6": {
+      "name": "multi-agent parallel task",
+      "category": "other",
+      "status": "ok",
+      "durationMs": 46171,
+      "costUsd": 0.33251696000000014,
+      "turns": 14,
+      "tokens": {
+        "in": 70,
+        "out": 11452,
+        "cacheCreate": 83495,
+        "cacheRead": 601582
+      },
+      "models": "claude-sonnet-5-5,claude-haiku-5-5",
+      "subAgents": "unknown",
+      "passed": true,
+      "score": {
+        "found": 6,
+        "total": 6
+      },
+      "phases": [
+        {
+          "phase": 1,
+          "isError": false,
+          "subtype": "success",
+          "durationMs": 46171,
+          "turns": 14,
+          "costUsd": 0.33251696000000014,
+          "tokens": {
+            "in": 70,
+            "out": 11452,
+            "cacheCreate": 83495,
+            "cacheRead": 601582
+          },
+          "models": [
+            "claude-sonnet-5-5",
+            "claude-haiku-5-5"
+          ],
+          "subAgents": 6,
+          "infraFailure": false,
+          "check": {
+            "passed": true,
+            "score": {
+              "found": 6,
+              "total": 6
+            }
+          }
+        }
+      ]
+    },
+    "7": {
+      "name": "long-running task with handoff and resume",
+      "category": "other",
+      "status": "ok",
+      "durationMs": 83776,
+      "costUsd": 0.338624375,
+      "turns": 20,
+      "tokens": {
+        "in": 54,
+        "out": 12900,
+        "cacheCreate": 66563,
+        "cacheRead": 612178
+      },
+      "models": "claude-sonnet-5-5,claude-haiku-5-5",
+      "subAgents": "unknown",
+      "passed": true,
+      "score": {
+        "found": 6,
+        "total": 6
+      },
+      "handoffSuccess": true,
+      "phases": [
+        {
+          "phase": 1,
+          "isError": false,
+          "subtype": "success",
+          "durationMs": 55189,
+          "turns": 10,
+          "costUsd": 0.221952875,
+          "tokens": {
+            "in": 40,
+            "out": 9237,
+            "cacheCreate": 51968,
+            "cacheRead": 395843
+          },
+          "models": [
+            "claude-sonnet-5-5",
+            "claude-haiku-5-5"
+          ],
+          "subAgents": 3,
+          "infraFailure": false,
+          "check": {
+            "passed": true,
+            "score": {
+              "found": 3,
+              "total": 3
+            }
+          }
+        },
+        {
+          "phase": 2,
+          "isError": false,
+          "subtype": "success",
+          "durationMs": 28587,
+          "turns": 10,
+          "costUsd": 0.11667150000000001,
+          "tokens": {
+            "in": 14,
+            "out": 3663,
+            "cacheCreate": 14595,
+            "cacheRead": 216335
+          },
+          "models": [
+            "claude-sonnet-5-5"
+          ],
+          "subAgents": 0,
+          "infraFailure": false,
+          "check": {
+            "passed": true,
+            "score": {
+              "found": 6,
+              "total": 6
+            }
+          }
+        }
+      ]
+    },
+    "8": {
+      "name": "PR review",
+      "category": "review",
+      "status": "ok",
+      "durationMs": 8988,
+      "costUsd": 0.0732276,
+      "turns": 2,
+      "tokens": {
+        "in": 4,
+        "out": 775,
+        "cacheCreate": 15256,
+        "cacheRead": 44456
+      },
+      "models": "claude-sonnet-5-5",
+      "subAgents": "unknown",
+      "passed": true,
+      "score": {
+        "found": 5,
+        "total": 5
+      },
+      "defectsFound": [
+        "off-by-one",
+        "eval",
+        "discount-range",
+        "logs-user",
+        "test-deleted"
+      ],
+      "defectsMissed": [],
+      "falsePositives": [],
+      "phases": [
+        {
+          "phase": 1,
+          "isError": false,
+          "subtype": "success",
+          "durationMs": 8988,
+          "turns": 2,
+          "costUsd": 0.0732276,
+          "tokens": {
+            "in": 4,
+            "out": 775,
+            "cacheCreate": 15256,
+            "cacheRead": 44456
+          },
+          "models": [
+            "claude-sonnet-5-5"
+          ],
+          "subAgents": 0,
+          "infraFailure": false,
+          "check": {
+            "passed": true,
+            "score": {
+              "found": 5,
+              "total": 5
+            },
+            "found": [
+              "off-by-one",
+              "eval",
+              "discount-range",
+              "logs-user",
+              "test-deleted"
+            ],
+            "missed": [],
+            "falsePositives": []
+          }
+        }
+      ]
+    }
+  },
+  "totalCostUsd": 1.5463414050000002
+}

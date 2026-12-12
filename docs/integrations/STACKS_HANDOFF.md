@@ -3,7 +3,7 @@
 Read this first when resuming. Update it at the end of every phase.
 
 - Task: integrate four upstream stacks into Gideon. Project: Codename Gideon.
-- Status: **Stages A, C, D and E are built. B and F wait for the benchmark results. Nothing has been tested in the running app.** Nothing pushed or installed.
+- Status: **Stages A to E are built and the benchmark is done. Not tested in the running app. G (final review and report) is open.** Nothing pushed or installed.
 - Branch: `claude/project-thread-j3k6gv`. Worktree: `.claude/worktrees/stacks`. Merged with `origin/main` at `b0a3fa8`.
 - Updated: 2026-12-12.
 
@@ -18,7 +18,9 @@ Read this first when resuming. Update it at the end of every phase.
 - D1: the ten gates run before a pipeline's merge decision and when a mission's verdict settles (`src/capabilities/facts.ts`). They only add caution. Review results: [SECURITY_AUDIT](SECURITY_AUDIT.md).
 - D3 and D4: eight briefs. Each dispatch names the sub-agent for each brief and carries three at most. `subtract-first`, `prove-it-works` and the duplicate review and guard entries stay `planned`.
 
-- E: section "Engineering capabilities" in Settings (`src/engineering.ts`), a switch per agent brief (`disabledCaps`), the gate line in task records, and a manifest check in `npm run check`. The layout was checked in a static page, not in the app.
+- E: section "Engineering capabilities" in Settings (`src/engineering.ts`), a switch per agent brief (`enabledCaps`, all off by default), the gate line in task records, and a manifest check in `npm run check`. The layout was checked in a static page, not in the app.
+
+- B and F: the benchmark rules were NOT MET: 28.8% more tokens, 17.4% more cost, no measured gain. All briefs are therefore off until the user switches them on. See [BENCHMARK_RESULTS](BENCHMARK_RESULTS.md).
 
 ## Verified
 - `npm run gate` on the merged tree, 2026-12-12: type-check, 690 TypeScript tests, vite build and the gideon-core Rust tests all pass.
@@ -29,7 +31,7 @@ Read this first when resuming. Update it at the end of every phase.
 3. Keep ten runtime roles and map the seventeen documented agents to them.
 
 ## Blocked or not verified
-- The benchmark has no results yet. The sign-in works since 2026-12-11. Claude Code started from inside a Claude desktop session is held in default permission mode, so it cannot edit the test project. Do not work around this: the user runs the benchmark in a normal terminal. The runner stops with exit 3 when the mode is wrong.
+- Claude Code started from inside a Claude desktop session is held in default permission mode, so it cannot edit the test project. Do not work around this: the user runs the benchmark in a normal terminal. The runner stops with exit 3 when the mode is wrong.
 - Several gate facts are not recorded by the app, so those gates read BLOCKED. See the limits in SECURITY_AUDIT.
 - The seeded-defect checks for D4 are NOT RUN. They need live model runs.
 - The D2 test "kill a session, resume from the handoff alone" is NOT RUN.
@@ -39,9 +41,9 @@ Read this first when resuming. Update it at the end of every phase.
 
 ## Next actions
 1. Live check of the guard in a real console (needs a dev run of the app).
-2. Benchmark, in a normal terminal: `node scripts/bench/run.mjs --label before`, then the same with `--label after --layer`. Compare with `scripts/bench/compare.mjs`.
+2. Optional: a better benchmark, see the last section of BENCHMARK_RESULTS. It runs in a normal terminal only.
 3. D4 seeded-defect runs and the D2 resume test.
-4. F: compare the benchmark, write MODEL_ROUTING_IMPACT and BENCHMARK_RESULTS. Then G: final review, IMPLEMENTATION_REPORT and the pull request.
+4. G: final review, IMPLEMENTATION_REPORT and the pull request, on the user's word.
 
 ## Constraints that carry over
 - GIDEON is the only orchestrator. No new agents. Sub-agents run on Haiku or Sonnet.

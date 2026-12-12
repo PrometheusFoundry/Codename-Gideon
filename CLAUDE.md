@@ -29,7 +29,9 @@ Sessions started from Claude Desktop run inside its MSIX package, so anything th
 3. Verify that the real `%APPDATA%\com.paddock.app\boards.json` still has its boards, and that `%LOCALAPPDATA%\Gideon\gideon.exe` has a new timestamp. If a copy of either appears under the Packages path, the step ran inside the package.
 
 ## Rules
+- Before pushing or running `/ship`, run `/code-review` on the branch and fix valid findings. Review rules: `REVIEW.md`; invariants every change keeps: `docs/invariants.md`.
 - Never commit unless asked. Merges are local; never push, except through Claude Ship: run `/ship` without asking once a branch is finished and checks pass (user rule 2026-12-01, `docs/integrations/claude-ship.md`). Never merge.
+- Involve agents by need, not by count (user decision 2026-12-11, replaces the 2026-11-08 "all 17 agents in every wave" rule): pick the sub-agents whose context the task needs, skip the rest, report only the ones that ran. Delegating work from Opus to Haiku/Sonnet stays.
 - Prefer Bash over PowerShell on this machine.
 - Patch files with the Edit tool or raw-string scripts, not fragile shell escaping.
 - Secrets: `NVIDIA_API_KEY` comes from the environment only. Never log it, write it to files, or put it in a prompt.

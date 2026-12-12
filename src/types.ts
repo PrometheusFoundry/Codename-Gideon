@@ -56,6 +56,7 @@ export interface Settings {
   routeFallback: string; // free model used when a tier's model fails (never a paid one); in free mode it goes first
   haikuOnNvidia: boolean; // hybrid: Haiku calls of every claude process go to the free NVIDIA light model; Sonnet and Opus stay on Claude
   freeOnly: boolean; // every claude process runs on the router's free models, never on Claude
+  engineeringLayer: boolean; // add capability briefs (src/capabilities) to what GIDEON sends; off = unchanged
   failover: boolean; // when Claude is capped or down, GIDEON moves to the free models on its own
   nvidiaModels: string;  // NVIDIA Build models the router may use, comma-separated (free endpoints only)
   langflowLinks: string; // Langflow workflows shown in GIDEON, one "Name: url" per line
@@ -63,6 +64,7 @@ export interface Settings {
   langflowAuto: boolean; // start Langflow when a project's Workflows tab opens, and keep one Langflow project per Gideon project
   vaultPath: string;     // Obsidian vault: run logs and patterns are copied to <vault>/Gideon/Projects/<board>/
   shortcuts?: Record<string, string>;
+  enabledCaps?: string[]; // engineering briefs the user switched on; missing = none
 }
 export const DEFAULT_SETTINGS: Settings = {
   autoApprove: false, claudeApp: true, plannerEngine: "cli", plannerCli: "claude -p", plannerUrl: "https://api.groq.com/openai/v1",
@@ -73,7 +75,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // (text, classify, JSON, tools). super-vl answers as private/nvidia/nemotron-3.5-super-120b-a12b, gpt-oss-20b 7-13 s: kept as options only.
   // deepseek-v4.1-flash and glm-5.3-flash timed out at 60 s.
   routeLight: "nv:nvidia/nemotron-3.5-bolt-e4b", routeGeneral: "nv:minimaxai/minimax-m3.1-flash", routeStrong: "nv:nvidia/nemotron-3.5-lightning-30b-a3b",
-  freeOnly: false, haikuOnNvidia: true, failover: true,
+  freeOnly: false, haikuOnNvidia: true, failover: true, engineeringLayer: false,
   routeBrain: "nv:minimaxai/minimax-m3.1-flash", // sharpest free model on a real code review, 2026-10-31 trial (AGENTS.md)
   routeFallback: "local:qwen3.5:0.8b", // PASS all four local cases 2026-10-24 (docs/olmatrix.mjs); qwen3.5:2b is no longer installed
   nvidiaModels: "nvidia/nemotron-3.5-bolt-e4b, minimaxai/minimax-m3.1-flash, nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b, openai/gpt-oss-20b",

@@ -7,6 +7,7 @@ import { vaultProjectDir, projectFolder } from "./patterns";
 import { fromPipeline } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
 import { mergeDecision } from "./approval";
+import { pipelineGates, withGates, gateReasons } from "./capabilities/facts";
 import { parseVerdictLine } from "./modelout";
 import { overLimit, startOrNow } from "./sessionclock";
 import { isAsking } from "./stall";
@@ -61,6 +62,7 @@ interface Run {
   spec?: string; builderId?: string; sessionId?: string; round: number; rounds: Record<string, Verdict>[];
   approver?: { verdict: "approve" | "human"; reasons: string[] }; doneSeen: number; log: { at: number; text: string }[];
   pending?: string; sentAt?: number; startedAt?: number; // builder launch, for the 4-hour cap
+  files?: string[]; // changed files at the approver step, for the completion gates (engineering layer)
 }
 interface Data { request: string; models: Record<StageKey, string>; autoMerge: boolean; maxRounds: number; run?: Run; history: { at: number; request: string; outcome: string }[] }
 
@@ -74,7 +76,7 @@ export async function loadLocalModels() {
 export const isLocal = isExternal; // local Ollama or NVIDIA: text-only, fed the spec and diff in the prompt
 
 export function mountPipeline(body: HTMLElement, n: Node, host: PipelineHost) {
-  const d: Data = (n.data ??= { request: "", models: { ...DEFAULT_MODELS }, autoMerge: true, maxRounds: 2, history: [] });
+  const d: Data = (n.data ??= { request: "", models: { ...DEFAULT_MODELS }, autoMerge: false, maxRounds: 2, history: [] });
   d.models = { ...DEFAULT_MODELS, ...d.models };
   if (d.run?.builderId && ["building", "fixing"].includes(d.run.stage)) d.run.startedAt = startOrNow(d.run.startedAt, Date.now()); // saved before the cap: start the clock now
   const root = el("div", "pipe");
@@ -267,6 +269,7 @@ ${stat}${isLocal(model) ? `\n\n# Diff\n${clipped.text}` : ""}`;
       return;
     }
     run.round++;
+    run.files = undefined; // changed files from before this fix are stale (kept out of the gates)
     run.stage = "fixing";
     run.pending = "Reviewers asked for changes. Fix each issue (or explain briefly why it is wrong), commit, and end with @@DONE.\n\n" +
       failing.map((k) => `## ${LABEL[k]}\n${results[k].issues.map((i) => `- ${i}`).join("\n")}`).join("\n\n");
@@ -278,12 +281,14 @@ ${stat}${isLocal(model) ? `\n\n# Diff\n${clipped.text}` : ""}`;
     run.stage = "approving";
     render();
     const stat = (await host.git(["diff", "--stat", `${run.base}..HEAD`], run.path)).stdout.trim();
+    if (d.run !== run) return; // "Start again" replaced this run while we waited: an old approval must not touch the new one
     const last = run.rounds[run.rounds.length - 1];
     let changedFiles: string[] | null = null; // null = listing failed: the gate sends it to a person
     try {
       const nf = await host.git(["-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", `${run.base}..HEAD`], run.path);
       if (nf.code === 0) changedFiles = nf.stdout.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
     } catch { /* changedFiles stays null */ }
+    if (d.run !== run) return;
     try {
       const out = await ask1(d.models.approver, run.path, `You are the approver. All four reviews passed. Decide whether this change can merge to the main branch without a human.
 Say "human" if anything is risky, unclear, beyond the spec, or touches security-sensitive areas in a way a person should see.
@@ -299,10 +304,15 @@ ${stat}
 
 # Reviews
 ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join("\n")}`);
+      if (d.run !== run) return;
       const j = parseVerdictLine(out, { labels: ["approve", "human"], keys: ["verdict", "confidence", "issues"] });
-      const dec = mergeDecision({ approver: j.ok ? j.value : null, reviews: Object.fromEntries(REVIEWS.map((k) => [k, last[k]?.verdict ?? "missing"])), changedFiles }); // no tester/gate exit code is recorded by the pipeline, so none is checked
+      const reviews = Object.fromEntries(REVIEWS.map((k) => [k, last[k]?.verdict ?? "missing"]));
+      run.files = host.settings().engineeringLayer ? changedFiles ?? undefined : undefined;
+      const dec0 = mergeDecision({ approver: j.ok ? j.value : null, reviews, changedFiles }); // no tester/gate exit code is recorded by the pipeline, so none is checked
+      // engineering layer: the completion gates may only add reasons for a person; an auto merge is an agent's, so gate 10 stays open
+      const dec = host.settings().engineeringLayer ? withGates(dec0, pipelineGates({ request: d.request, branch: run.branch, reviews, files: changedFiles, merging: d.autoMerge, byUser: false }).gates) : dec0;
       run.approver = { verdict: dec.action === "merge" ? "approve" : "human", reasons: dec.action === "merge" ? [] : [...(j.ok ? [] : [`approver output refused (${j.reason})`]), ...dec.reasons] };
-    } catch (e) { run.approver = { verdict: "human", reasons: [`Approver failed: ${String(e).slice(0, 200)}`] }; }
+    } catch (e) { if (d.run !== run) return; run.approver = { verdict: "human", reasons: [`Approver failed: ${String(e).slice(0, 200)}`] }; }
     appendOutcome(run.repo, { kind: "approver", mission: run.id, role: "approver", model: d.models.approver, verdict: run.approver.verdict });
     if (run.approver.verdict === "approve") {
       run.stage = "approved";
@@ -332,6 +342,10 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
     const run = r()!;
     if (run.stage === "merged") return;
     const id = ["-c", "user.name=Gideon", "-c", "user.email=gideon@localhost"];
+    if (who === "user" && host.settings().engineeringLayer) { // the click always merges; the open gates go in the log
+      const last = run.rounds.at(-1), open = gateReasons(pipelineGates({ request: d.request, branch: run.branch, reviews: Object.fromEntries(REVIEWS.map((k) => [k, last?.[k]?.verdict ?? "missing"])), files: run.files, merging: true, byUser: true }).gates);
+      if (open.length) log(`Merging on your click; ${open[0]}`);
+    }
     const m = await host.git([...id, "merge", "--no-ff", "--no-edit", run.branch], run.repo);
     if (m.code) {
       await host.git(["merge", "--abort"], run.repo);
@@ -420,7 +434,7 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
     cb.type = "checkbox";
     cb.checked = d.autoMerge;
     cb.onchange = () => { d.autoMerge = cb.checked; host.save(); };
-    auto.append(cb, document.createTextNode("Merge to main when the approver passes (local merge, never pushed)"));
+    auto.append(cb, document.createTextNode(host.settings().engineeringLayer ? "Merge to main when the approver passes. While the engineering layer is on, every run waits for your click, because some gate facts are not recorded yet" : "Merge to main when the approver passes (local merge, never pushed)"));
     opts.append(auto, el("span", "grow"), go);
     parts.push(req, opts);
 
@@ -445,8 +459,8 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
       if (run.builderId && host.exists(run.builderId)) b("Builder console", () => host.focus(run.builderId!));
       if (run.spec) b("Spec", () => host.showText("Spec", run.spec!));
       if (["approved", "human"].includes(run.stage)) b("Merge to main", () => merge("user"), "primary");
-      if (["human", "failed"].includes(run.stage) && run.builderId) b("Re-review", () => { run.stage = "reviewing"; review(); });
-      if (["human", "failed"].includes(run.stage) && run.builderId) b("Send back to builder", () => { run.stage = "fixing"; run.pending = "A human asked for another pass: re-check the reviews' issues, fix what's left, commit, and end with @@DONE."; render(); });
+      if (["human", "failed"].includes(run.stage) && run.builderId) b("Re-review", () => { run.files = undefined; run.stage = "reviewing"; review(); });
+      if (["human", "failed"].includes(run.stage) && run.builderId) b("Send back to builder", () => { run.files = undefined; run.stage = "fixing"; run.pending = "A human asked for another pass: re-check the reviews' issues, fix what's left, commit, and end with @@DONE."; render(); });
       if (!["merged"].includes(run.stage)) b("Discard", () => discard());
       parts.push(acts);
       const lg = el("div", "orchLog");

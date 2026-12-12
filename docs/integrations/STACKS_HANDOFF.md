@@ -3,7 +3,7 @@
 Read this first when resuming. Update it at the end of every phase.
 
 - Task: integrate four upstream stacks into Gideon. Project: Codename Gideon.
-- Status: **Stages A to E are built and the benchmark is done. Not tested in the running app. The final review and IMPLEMENTATION_REPORT are done. The pull request waits for the user's word.** Nothing pushed or installed.
+- Status: **Stages A to E are built and the benchmark is done. Not tested in the running app. The final review and IMPLEMENTATION_REPORT are done. Pushed on the user's word, 2026-12-12.** Pushed as a draft pull request. Not installed.
 - Branch: `claude/project-thread-j3k6gv`. Worktree: `.claude/worktrees/stacks`. Merged with `origin/main` at `1e926fc`.
 - Updated: 2026-12-12.
 
@@ -13,7 +13,7 @@ Read this first when resuming. Update it at the end of every phase.
 - C: pipeline `autoMerge` is off for new pipelines. Pipelines saved earlier keep the old value, which is usually on.
 - B: benchmark in `scripts/bench/` (eight tasks, caps of 0.50 per task and 4 USD per run).
 - CRITIC reviewed the code and found seven issues. All are fixed with tests.
-- D1: blocking guard in `gideon-core/src/cmdguard.rs`, served by `extras.rs` as an HTTP hook, on only with `engineeringLayer`. It shares 161 test vectors with `src/cmdguard.ts`. AEGIS found three medium and two low issues; the medium ones are fixed and the rest are fixed or listed in `SECURITY.md`.
+- D1: blocking guard in `gideon-core/src/cmdguard.rs`, served by `extras.rs` as an HTTP hook, on only with `engineeringLayer`. It shares 170 test vectors with `src/cmdguard.ts`. AEGIS found three medium and two low issues; the medium ones are fixed and the rest are fixed or listed in `SECURITY.md`.
 - D2: five mstack briefs, sent with GIDEON's dispatches only when the setting is on. `checkPlan` logs gaps in orchestrator plans and `checkHandoff` logs gaps in handoffs between consoles (`src/capabilities/checks.ts`). The review follow-up brief is sent only when the task mentions a review, because a dispatch carries three briefs at most.
 - D1: the ten gates run before a pipeline's merge decision and when a mission's verdict settles (`src/capabilities/facts.ts`). They only add caution. Review results: [SECURITY_AUDIT](SECURITY_AUDIT.md).
 - D3 and D4: eight briefs. Each dispatch names the sub-agent for each brief and carries three at most. `subtract-first`, `prove-it-works` and the duplicate review and guard entries stay `planned`.
@@ -23,7 +23,7 @@ Read this first when resuming. Update it at the end of every phase.
 - B and F: the benchmark rules were NOT MET: 17% to 29% more tokens and 14% to 17% more cost in two runs, no measured gain. All briefs are therefore off until the user switches them on. See [BENCHMARK_RESULTS](BENCHMARK_RESULTS.md).
 
 ## Verified
-- `npm run gate` on the merged tree, 2026-12-12: type-check, 703 TypeScript tests, vite build and the gideon-core Rust tests all pass.
+- `npm run gate` on the merged tree, 2026-12-12: type-check, 712 TypeScript tests, vite build and the gideon-core Rust tests all pass.
 
 ## Decisions (user, 2026-12-11)
 1. Native reimplementation, one manifest per upstream.

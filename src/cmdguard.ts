@@ -6,7 +6,7 @@ type Finding = { rule: string; detail: string };
 type Tok = { t: string; q: boolean };
 export const DEFAULT_ROOTS = ["%APPDATA%\\com.paddock.app", "AppData/Roaming/com.paddock.app", "~/.paddock", "Obsidian Vault", "~/.claude"];
 
-function segments(cmd: string): Tok[][] {
+function segments(cmd: string, hash: boolean): Tok[][] { // hash: # starts a comment (not in cmd.exe)
   const out: Tok[][] = []; let seg: Tok[] = []; let cur = ""; let has = false; let q = false; let quote = "";
   const word = () => { if (has) seg.push({ t: cur, q }); cur = ""; has = false; q = false; };
   const cut = () => { word(); if (seg.length) out.push(seg); seg = []; };
@@ -14,7 +14,7 @@ function segments(cmd: string): Tok[][] {
     const ch = cmd[i];
     if (quote) { if (ch === quote) quote = ""; else cur += ch; continue; }
     if (ch === "\\" && (cmd[i + 1] === "\n" || (cmd[i + 1] === "\r" && cmd[i + 2] === "\n"))) { i += cmd[i + 1] === "\n" ? 1 : 2; continue; } // line continuation: joined
-    if (ch === "#" && !has) { while (i + 1 < cmd.length && cmd[i + 1] !== "\n" && cmd[i + 1] !== "\r") i++; continue; } // a comment starts a word only; a#b and URL#frag stay
+    if (hash && ch === "#" && !has) { while (i + 1 < cmd.length && cmd[i + 1] !== "\n" && cmd[i + 1] !== "\r") i++; continue; } // a comment starts a word only; a#b and URL#frag stay
     if (ch === '"' || ch === "'") { if (!has) q = true; quote = ch; has = true; }
     else if (ch === "&" && cmd[i + 1] !== "&" && (cmd[i - 1] === ">" || cmd[i - 1] === "<" || cmd[i + 1] === ">")) { cur += ch; has = true; } // 2>&1, >&2, &>file are redirections
     else if (ch === ";" || ch === "|" || ch === "&" || ch === "(" || ch === ")" || ch === "\n" || ch === "\r") { cut(); if (ch === "&" && cmd[i + 1] === "&") i++; }
@@ -41,6 +41,7 @@ function inRoot(p: string, roots: string[]): boolean {
 
 const PS_RECURSE = /^-r(e(c(u(r(s(e)?)?)?)?)?)?$/i; // any unambiguous prefix of -Recurse
 const GIT_OPT2 = /^(-[Cc]|--(git-dir|work-tree|namespace|super-prefix|config-env))$/; // global options whose value is the next word
+const WRAP_OPT2 = /^(-[ugpCDRTU]|--(user|group|prompt|unset|chdir))$/; // sudo and env options whose value is the next word
 // The script a shell is asked to run (-c / /c / -Command), or undefined. cmd and PowerShell take the rest of the line.
 function inner(name: string, args: string[]): string | undefined {
   const at = (re: RegExp) => args.findIndex((a) => re.test(a));
@@ -55,7 +56,7 @@ export function checkCommand(cmd: unknown, protectedRoots: string[] = []): Findi
   try {
     const roots = [...DEFAULT_ROOTS, ...(Array.isArray(protectedRoots) ? protectedRoots.filter((r) => typeof r === "string") : [])];
     const add = (rule: string, detail: string) => found.push({ rule, detail });
-    const scan = (text: string, depth: number): void => { for (const seg of segments(text)) {
+    const scan = (text: string, depth: number, hash = true): void => { for (const seg of segments(text, hash)) {
       const raw = seg.map((x) => x.t);
       const targets: string[] = []; // paths named by a redirection
       seg.forEach((x, i) => { const m = !x.q && /^(\d*|&)>>?(?!&)(.*)$/.exec(x.t); if (m) { const p = m[2] || seg[i + 1]?.t; if (p && !p.startsWith("&")) targets.push(p); } });
@@ -63,7 +64,8 @@ export function checkCommand(cmd: unknown, protectedRoots: string[] = []): Findi
       let k = 0;
       for (;;) { // skip assignments, simple wrappers, shell keywords and `timeout [opts] N`
         const w = raw[k] ?? "";
-        if (/^[A-Za-z_]\w*=/.test(w) || /^(sudo|command|env|nohup|then|do|else|elif|if|while|until|time|!|\{)$/i.test(w)) k++;
+        if (/^(sudo|command|env|nohup)$/i.test(w)) { k++; while (raw[k]?.startsWith("-")) k += WRAP_OPT2.test(raw[k]) ? 2 : 1; }
+        else if (/^[A-Za-z_]\w*=/.test(w) || /^(then|do|else|elif|if|while|until|time|!|\{)$/i.test(w)) k++;
         else if (w.toLowerCase() === "timeout") { k++; while (raw[k]?.startsWith("-")) k += /^(-[ks]|--(kill-after|signal))$/.test(raw[k]) ? 2 : 1; if (/^\d[\d.]*[smhd]?$/.test(raw[k] ?? "")) k++; }
         else break;
       }
@@ -72,7 +74,7 @@ export function checkCommand(cmd: unknown, protectedRoots: string[] = []): Findi
       const flag = (re: RegExp) => args.some((a) => re.test(a));
       const paths = args.filter((a) => !/^-/.test(a) && (name === "rm" || !/^\/[A-Za-z]$/.test(a)) && !/^\d*>/.test(a));
       const script = depth < 3 ? inner(name, args) : undefined;
-      if (script) scan(script, depth + 1);
+      if (script) scan(script, depth + 1, name !== "cmd");
       if (name === "git") {
         let i = 0; while (i < args.length && args[i].startsWith("-")) i += GIT_OPT2.test(args[i]) ? 2 : 1;
         const sub = args[i], rest = args.slice(i + 1);

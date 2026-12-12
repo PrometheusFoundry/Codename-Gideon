@@ -1,13 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { engineeringHtml, disabledOf } from "../src/engineering.ts";
-import { MANIFESTS } from "../src/capabilities/select.ts";
+import { engineeringHtml, briefsOff } from "../src/engineering.ts";
+import { MANIFESTS, engineeringHint } from "../src/capabilities/select.ts";
 import type { Manifest } from "../src/capabilities/registry.ts";
 
-test("disabledOf: missing or damaged data means none off", () => {
-  assert.deepEqual(disabledOf({}), []);
-  assert.deepEqual(disabledOf({ disabledCaps: "x" }), []);
-  assert.deepEqual(disabledOf({ disabledCaps: ["a", 3, null, "b"] }), ["a", "b"]);
+test("briefsOff: every brief is off until switched on, also with missing or damaged data", () => {
+  const all = MANIFESTS.flatMap((m) => m.capabilities).map((c) => c.id), task = "implement the new feature across several files";
+  assert.deepEqual(briefsOff({}, MANIFESTS), all);
+  assert.deepEqual(briefsOff({ enabledCaps: "pstack.tdd" }, MANIFESTS), all);
+  assert.deepEqual(briefsOff({ enabledCaps: ["pstack.tdd", 3, null] }, MANIFESTS), all.filter((x) => x !== "pstack.tdd"));
+  assert.equal(engineeringHint(task, undefined, briefsOff({}, MANIFESTS)), "");
+  assert.match(engineeringHint(task, undefined, briefsOff({ enabledCaps: ["pstack.tdd"] }, MANIFESTS)), /pstack\.tdd/);
 });
 
 test("panel lists every upstream and capability with its state and a checkbox for ready ones", () => {

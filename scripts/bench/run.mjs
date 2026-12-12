@@ -1,17 +1,19 @@
 #!/usr/bin/env node
-// Benchmark runner: node scripts/bench/run.mjs --label before [--tasks 1,2] [--model sonnet] [--hint file|text] [--budget 0.5] [--run-cap 4] [--dry] [--selfcheck] [--keep]
+// Benchmark runner: node scripts/bench/run.mjs --label before [--tasks 1,2] [--model sonnet] [--hint file|text] [--layer] [--budget 0.5] [--run-cap 4] [--dry] [--selfcheck] [--keep]
 // Runs each task in a fresh temp copy of fixture/ with `claude -p`, using the real ROSTER and contract from src/mission.ts.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { engineeringHint } from "../../src/capabilities/select.ts";
 import { loadMission, parseClaudeJson, scoreReview, parseTap, sumRecords, UNKNOWN } from "./lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { values: o } = (await import("node:util")).parseArgs({ options: {
   label: { type: "string" }, tasks: { type: "string" }, model: { type: "string", default: "sonnet" }, hint: { type: "string" },
   budget: { type: "string" }, "run-cap": { type: "string", default: "4" }, mission: { type: "string", default: path.join(here, "../../src/mission.ts") },
+  layer: { type: "boolean", default: false }, // add the engineering layer's own briefs for each task, as the app does
   dry: { type: "boolean", default: false }, selfcheck: { type: "boolean", default: false }, keep: { type: "boolean", default: false },
 } });
 if (!o.label || !/^[\w.-]+$/.test(o.label)) { console.error("--label <name> is required (letters, digits, . _ -)"); process.exit(2); }
@@ -25,13 +27,13 @@ const hint = o.hint ? (fs.existsSync(o.hint) ? fs.readFileSync(o.hint, "utf8") :
 
 const git = (cwd, ...a) => spawnSync("git", ["-c", "user.name=bench", "-c", "user.email=bench@example.invalid", ...a], { cwd, encoding: "utf8" });
 
-// The claude flags were checked against `claude --help` (v2.1.x): -p, --output-format json, --max-budget-usd, --permission-mode,
+// The claude flags were checked against `claude --help` (v2.1.x): -p, --output-format stream-json, --max-budget-usd, --permission-mode,
 // --agents <json-or-file>, --append-system-prompt-file, --allowedTools, --setting-sources, --strict-mcp-config, --no-session-persistence.
 // acceptEdits allows edits in the working directory only; Bash is limited to the allowlist. Nothing bypasses permissions.
 // This is not a sandbox: the agent can still run a test file it wrote with `node --test`, and that code runs with the child environment (secret-named variables are removed below).
 const ALLOW = ["Bash(node --test:*)", "Bash(npm test:*)", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git add:*)", "Bash(git commit:*)"];
 export function claudeArgs({ model, budget, agentsFile, contractFile }) {
-  return ["-p", "--output-format", "json", "--model", model, "--max-budget-usd", String(budget), "--permission-mode", "acceptEdits",
+  return ["-p", "--output-format", "stream-json", "--verbose", "--model", model, "--max-budget-usd", String(budget), "--permission-mode", "acceptEdits",
     "--agents", agentsFile, "--append-system-prompt-file", contractFile, "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence",
     "--disallowedTools", "WebFetch", "WebSearch", "--allowedTools", ...ALLOW];
 }
@@ -71,10 +73,10 @@ const { roster, contract } = await loadMission(fs.readFileSync(o.mission, "utf8"
 const base = fs.mkdtempSync(path.join(os.tmpdir(), `gbench-${o.label}-`));
 const agentsFile = path.join(base, "agents.json"), contractFile = path.join(base, "contract.md");
 fs.writeFileSync(agentsFile, JSON.stringify(roster)); fs.writeFileSync(contractFile, contract);
-console.log(`label=${o.label} model=${o.model} tasks=${tasks.map((t) => t.id)} runCap=$${runCap} roster=${Object.keys(roster).length} agents, contract ${contract.length} chars${hint ? ", hint on" : ""}${o.dry ? " (DRY)" : ""}`);
+console.log(`label=${o.label} model=${o.model} tasks=${tasks.map((t) => t.id)} runCap=$${runCap} roster=${Object.keys(roster).length} agents, contract ${contract.length} chars${hint ? ", hint on" : ""}${o.layer ? ", engineering layer on" : ""}${o.dry ? " (DRY)" : ""}`);
 
 const outFile = path.join(here, "results", `${o.label}.json`);
-const rec = { label: o.label, model: o.model, startedAt: new Date().toISOString(), hint: hint ? "yes" : "no", runCapUsd: runCap, tasks: {} };
+const rec = { label: o.label, model: o.model, startedAt: new Date().toISOString(), hint: o.layer ? "layer" : hint ? "yes" : "no", runCapUsd: runCap, tasks: {} };
 let spent = 0;
 // claude login keeps its own credential file, so secret-named variables are not needed by the child.
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL/i.test(k) && k !== "CLAUDECODE" && k !== "CLAUDE_CODE_ENTRYPOINT"));
@@ -87,11 +89,14 @@ for (const t of tasks) {
   let left = cap, lastText = "", noJson = false;
   for (const [i, ph] of t.phases.entries()) {
     const t0 = Date.now();
-    const r = spawnSync("claude", claudeArgs({ model: o.model, budget: Math.max(0.01, left).toFixed(3), agentsFile, contractFile }), { cwd: proj, input: ph.prompt + (hint ? `\n\nHint: ${hint}` : ""), encoding: "utf8", env, timeout: 900000, maxBuffer: 64 << 20 });
+    const r = spawnSync("claude", claudeArgs({ model: o.model, budget: Math.max(0.01, left).toFixed(3), agentsFile, contractFile }), { cwd: proj, input: ph.prompt + (hint ? `\n\nHint: ${hint}` : "") + (o.layer ? engineeringHint(ph.prompt) : ""), encoding: "utf8", env, timeout: 900000, maxBuffer: 64 << 20 });
+    const mode = /"permissionMode":"(\w+)"/.exec(r.stdout ?? "")?.[1];
+    if (mode && mode !== "acceptEdits") { console.error(`Stopped: Claude Code started in "${mode}" mode, not acceptEdits, so it cannot edit the test project. Run this from a normal terminal, not from inside a Claude session.`); process.exit(3); }
     let p;
     try { p = parseClaudeJson(r.stdout); if (p.infraFailure) { noJson = true; p.stderr = p.text.slice(0, 300); } } catch { p = null; noJson = true; }
     const rr = p ?? { isError: true, subtype: "no json", text: "", durationMs: Date.now() - t0, turns: UNKNOWN, costUsd: UNKNOWN, tokens: { in: UNKNOWN, out: UNKNOWN, cacheCreate: UNKNOWN, cacheRead: UNKNOWN }, models: UNKNOWN, subAgents: UNKNOWN };
     if (!p) rr.stderr = (r.stderr ?? "").slice(0, 300) || String(r.error ?? "");
+    if (p) rr.durationMs = Date.now() - t0; // wall clock: the reported time is the last turn only
     lastText = rr.text; if (noJson && !rr.stderr) rr.stderr = String(r.error ?? "");
     const chk = noJson ? { passed: UNKNOWN, score: UNKNOWN } : runCheck(proj, ph.check, rr.text);
     phases.push({ phase: i + 1, ...rr, text: undefined, check: chk });

@@ -27,18 +27,18 @@ Read this first when resuming. Update it at the end of every phase.
 3. Keep ten runtime roles and map the seventeen documented agents to them.
 
 ## Blocked or not verified
-- The benchmark has never run for real: `claude auth status` reports signed out. The user must run `claude auth login`.
+- The benchmark has no results yet. The sign-in works since 2026-12-11. Claude Code started from inside a Claude desktop session is held in default permission mode, so it cannot edit the test project. Do not work around this: the user runs the benchmark in a normal terminal. The runner stops with exit 3 when the mode is wrong.
 - Several gate facts are not recorded by the app, so those gates read BLOCKED. See the limits in SECURITY_AUDIT.
 - The seeded-defect checks for D4 are NOT RUN. They need live model runs.
-- The D2 test "kill a session, resume from the handoff alone" is NOT RUN. It needs the sign-in.
+- The D2 test "kill a session, resume from the handoff alone" is NOT RUN.
 - `classifyTask` reads "address the feedback" as a question, so that wording gets no brief.
 - The guard has never run in a live Claude console. The version check's 3 second timeout was not exercised.
 - SkillSpector coverage was partial for all four upstreams.
 
 ## Next actions
-1. Live check of the guard in a real console (needs the sign-in and a dev run of the app).
-2. "Before" benchmark: `node scripts/bench/run.mjs --label before`. Use `--mission` with the base copy of `mission.ts` if it has changed.
-3. D4 seeded-defect runs and the D2 resume test (need the sign-in).
+1. Live check of the guard in a real console (needs a dev run of the app).
+2. Benchmark, in a normal terminal: `node scripts/bench/run.mjs --label before`, then the same with `--label after --layer`. Compare with `scripts/bench/compare.mjs`.
+3. D4 seeded-defect runs and the D2 resume test.
 4. E: Engineering panel, vault notes, manifest check in `npm run check`. Then F and G.
 
 ## Constraints that carry over

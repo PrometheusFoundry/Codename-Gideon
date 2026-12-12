@@ -8,6 +8,7 @@ import { cleanPatterns, projectFolder, vaultProjectDir } from "./patterns";
 import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, countsAsWork, interruptedByRestart } from "./liveness";
 import { claudeDown } from "./router";
 import { classifyTask, routeFor } from "./classify";
+import { engineeringHint } from "./capabilities/select";
 import { isAsking } from "./stall";
 import { budgetLevel, taskBudgetVerdict, budgetMessage, startOfLocalDay, claudeSpend, isFreeModelId } from "./budget";
 import { fromMission, withGit } from "./taskrecord";
@@ -203,6 +204,7 @@ export interface MissionHost {
   freeReason(): string;       // why claude processes run on free models now ("" = on Claude)
   failover(why: string): Promise<boolean>; // Claude is unavailable: move to free models, unless the user turned that off
   setFree(on: boolean): Promise<void>;     // the user's switch: free models only, or back to Claude
+  engineering?(): boolean;    // Settings → engineering layer: append capability briefs to dispatches
   routes(): string;           // which free model serves which tier, for the orchestrator
   taskTokens?(): number;      // Settings → per-task Claude token cap (0 or missing = none)
   dailyTokens(): number;      // Settings → daily token budget (0 = none)
@@ -459,7 +461,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       c.sentAt = Date.now();
       c.sends = (c.sends ?? 0) + 1;
       c.acked = false;
-      host.send(id, `${c.pending} | Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}`);
+      host.send(id, `${c.pending} | Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}${host.engineering?.() ? engineeringHint(c.task || c.pending) : ""}`);
       render();
       return;
     }

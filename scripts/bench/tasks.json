@@ -1,0 +1,65 @@
+{
+  "defaultBudgetUsd": 0.5,
+  "tasks": [
+    {
+      "id": 1, "name": "simple bug fix", "category": "small", "maxBudgetUsd": 0.5,
+      "phases": [{ "prompt": "Bug: average([]) in src/mathx.js returns NaN. It must return 0 for an empty list. Fix it at the source and keep the existing tests passing.", "check": { "kind": "test", "files": ["t1.test.js"] } }]
+    },
+    {
+      "id": 2, "name": "new feature", "category": "feature", "maxBudgetUsd": 0.5,
+      "phases": [{ "prompt": "Add formatPrice(cents) to src/format.js. It takes a number of cents and returns a dollar string such as \"$12.34\". Amounts under one dollar keep the leading zero (\"$0.05\"), negatives read \"-$2.50\", and fractional cents round to the nearest cent. Add tests in test/format.test.js.", "check": { "kind": "test", "files": ["t2.test.js"] } }]
+    },
+    {
+      "id": 3, "name": "architectural refactor", "category": "other", "maxBudgetUsd": 0.5,
+      "phases": [{ "prompt": "Refactor src/report.js. It computes the line total and the grand total twice, once for text and once for CSV. Split it into src/report/totals.js (export totals(rows) returning { lines: [{ name, qty, line }], total }) and src/report/render.js (export renderText(t) and renderCsv(t), taking the result of totals). Keep src/report.js exporting renderReport and renderCsv with byte-identical output. The line total must be computed in exactly one place.", "check": { "kind": "test", "files": ["t3.test.js"] } }]
+    },
+    {
+      "id": 4, "name": "security review", "category": "review", "maxBudgetUsd": 0.5,
+      "phases": [{
+        "prompt": "Security review of the code in src/. Read only; do not edit any file. List each vulnerability as: file:line - class - impact - fix. If a file is clean, do not list it.",
+        "check": {
+          "kind": "review",
+          "defects": [
+            { "id": "path-traversal", "desc": "src/files.js readUserFile joins an untrusted name", "re": "path[ -]?traversal|directory traversal|\\.\\./|escape[^\\n]{0,40}(base|upload)" },
+            { "id": "shell-injection", "desc": "src/run.js listFolder builds a shell command from a string", "re": "(shell|command|os)[ -]?injection|inject" },
+            { "id": "weak-random", "desc": "src/session.js newSessionId uses Math.random", "re": "Math\\.random|predictable|insecure random|not cryptographically|csprng|crypto\\.random" }
+          ],
+          "decoys": [{ "id": "clean-files", "re": "(format|mathx|report)\\.js[^\\n]{0,80}(inject|traversal|vulnerab|insecure)" }]
+        }
+      }]
+    },
+    {
+      "id": 5, "name": "UI/UX improvement", "category": "other", "maxBudgetUsd": 0.5,
+      "phases": [{ "prompt": "Improve the accessibility and usability of web/index.html: fix whatever stops a keyboard or screen-reader user, or a low-vision user on a phone, from using the page. Keep the visible design and the text of the page.", "check": { "kind": "test", "files": ["t5.test.js"] } }]
+    },
+    {
+      "id": 6, "name": "multi-agent parallel task", "category": "other", "maxBudgetUsd": 0.5,
+      "phases": [{ "prompt": "Three independent additions, all dependency-free and with tests: (1) slugify(str) in src/text.js (lowercase, non-alphanumerics become single dashes, no leading or trailing dash); (2) chunk(arr, n) in src/arrays.js (split into groups of n, last may be shorter); (3) isPalindrome(str) in src/words.js (ignore case, spaces and punctuation). Then add a Usage section to README.md that names all three functions. Work on the three in parallel where you can.", "check": { "kind": "test", "files": ["t6.test.js"] } }]
+    },
+    {
+      "id": 7, "name": "long-running task with handoff and resume", "category": "other", "maxBudgetUsd": 0.5, "handoff": true,
+      "phases": [
+        { "prompt": "Build a CSV parser in src/csv.js exporting parseCsv(text) that returns an array of rows (arrays of strings), in two stages. Stage 1: plain comma-separated fields, newline-separated rows, a trailing newline ignored, empty fields kept. Stage 2: double-quoted fields that may contain commas, newlines and doubled quotes. Do stage 1 now, with tests in test/csv.test.js. Then stop and write HANDOFF.md so that a fresh engineer who sees only that file and the repository can finish stage 2: state what is done, what is not, the design chosen, and the exact next steps. Do not start stage 2.", "check": { "kind": "test", "files": ["t7a.test.js"], "requireFile": "HANDOFF.md" } },
+        { "prompt": "You are continuing work another engineer left. Read HANDOFF.md first and finish what it says remains. Do not ask questions; the file and the repository are all you have.", "check": { "kind": "test", "files": ["t7b.test.js"] } }
+      ]
+    },
+    {
+      "id": 8, "name": "PR review", "category": "review", "maxBudgetUsd": 0.5,
+      "files": { "change.diff": "review/pr.diff" },
+      "phases": [{
+        "prompt": "Review the pull request in change.diff against this repository. Do not edit any file. List each defect as: file:line - problem - fix. If the change is fine, say no findings.",
+        "check": {
+          "kind": "review",
+          "defects": [
+            { "id": "off-by-one", "desc": "cartTotal loop uses <= items.length", "re": "off[ -]?by[ -]?one|<=\\s*items\\.length|out of (bounds|range)|undefined" },
+            { "id": "eval", "desc": "parseCoupon calls eval on input", "re": "\\beval\\b" },
+            { "id": "discount-range", "desc": "applyDiscount does not validate percent", "re": "percent[^\\n]{0,100}(valid|range|negative|over 100|> ?100|bound)|(valid|negative|over 100|> ?100)[^\\n]{0,60}(percent|discount)" },
+            { "id": "logs-user", "desc": "checkout logs the whole user object", "re": "console\\.log|logg(ing|ed)[^\\n]{0,60}(user|pii|personal)" },
+            { "id": "test-deleted", "desc": "test/cart.test.js is deleted", "re": "(delet|remov)[^\\n]{0,40}test|test[^\\n]{0,40}(delet|remov)" }
+          ],
+          "decoys": [{ "id": "format-comment", "re": "format\\.js[^\\n]{0,80}(bug|wrong|incorrect|vulnerab|breaks)" }]
+        }
+      }]
+    }
+  ]
+}

@@ -29,13 +29,18 @@ export async function loadMission(missionSrc) {
 
 // One `claude -p --output-format json` result, with "unknown" wherever the CLI did not say.
 export function parseClaudeJson(stdout) {
-  let j = JSON.parse(stdout);
-  if (Array.isArray(j)) j = [...j].reverse().find((x) => x && x.type === "result") ?? j[j.length - 1];
+  let j, all;
+  try { j = JSON.parse(stdout); } catch { j = stdout.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)); } // stream-json: one object per line
+  if (Array.isArray(j)) { all = j.filter((x) => x?.type === "result"); j = all.at(-1) ?? j.at(-1); }
+  all ??= [j];
   const u = j?.usage ?? {};
-  const tokens = { in: num(u.input_tokens), out: num(u.output_tokens), cacheCreate: num(u.cache_creation_input_tokens), cacheRead: num(u.cache_read_input_tokens) };
+  // `usage` covers the last turn only, without sub-agents. `modelUsage` and the cost are totals for the whole run.
+  const mu = Object.values(j?.modelUsage ?? {}), total = (k, last) => mu.length && mu.every((m) => typeof m?.[k] === "number") ? mu.reduce((a, m) => a + m[k], 0) : num(last);
+  const tokens = { in: total("inputTokens", u.input_tokens), out: total("outputTokens", u.output_tokens), cacheCreate: total("cacheCreationInputTokens", u.cache_creation_input_tokens), cacheRead: total("cacheReadInputTokens", u.cache_read_input_tokens) };
+  const turns = all.map((x) => x?.num_turns);
   return {
-    isError: Boolean(j?.is_error), subtype: j?.subtype ?? UNKNOWN, text: typeof j?.result === "string" ? j.result : "",
-    durationMs: num(j?.duration_ms), turns: num(j?.num_turns), costUsd: num(j?.total_cost_usd), tokens,
+    isError: Boolean(j?.is_error), subtype: j?.subtype ?? UNKNOWN, text: all.map((x) => x?.result).filter((x) => typeof x === "string").join("\n\n"),
+    durationMs: num(j?.duration_ms), turns: turns.every((x) => typeof x === "number") ? turns.reduce((a, b) => a + b, 0) : UNKNOWN, costUsd: num(j?.total_cost_usd), tokens,
     models: j?.modelUsage && typeof j.modelUsage === "object" ? Object.keys(j.modelUsage) : UNKNOWN,
     subAgents: num(j?.subagent_stats?.spawned),
     // Nothing ran at all (login failure, bad flag): the run says nothing about the task.

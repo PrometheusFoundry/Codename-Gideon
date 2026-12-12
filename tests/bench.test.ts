@@ -30,6 +30,14 @@ test("parseClaudeJson reads usage and says unknown for what is missing", () => {
   assert.equal(dead.infraFailure, true);
 });
 
+test("parseClaudeJson reads stream-json: run totals from modelUsage, turns and text from every result", () => {
+  const line = (o: object) => JSON.stringify(o);
+  const r = parseClaudeJson([line({ type: "system" }), line({ type: "result", result: "one", num_turns: 4 }), line({ type: "result", result: "two", num_turns: 1, total_cost_usd: 0.1, usage: { input_tokens: 2, output_tokens: 9 },
+    modelUsage: { a: { inputTokens: 8, outputTokens: 10, cacheReadInputTokens: 5, cacheCreationInputTokens: 1 }, b: { inputTokens: 4, outputTokens: 20, cacheReadInputTokens: 5, cacheCreationInputTokens: 1 } } })].join("\n"));
+  assert.deepEqual(r.tokens, { in: 12, out: 30, cacheCreate: 2, cacheRead: 10 });
+  assert.equal(r.turns, 5); assert.equal(r.text, "one\n\ntwo"); assert.equal(r.costUsd, 0.1);
+});
+
 test("sumRecords never invents a number", () => {
   const a = { durationMs: 1, costUsd: 0.1, turns: 1, tokens: { in: 1, out: 1, cacheCreate: 1, cacheRead: 1 } };
   assert.equal(sumRecords([a, a]).costUsd, 0.2);

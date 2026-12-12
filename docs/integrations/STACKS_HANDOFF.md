@@ -3,30 +3,34 @@
 Read this first when resuming. Update it at the end of every phase.
 
 - Task: integrate four upstream stacks into Gideon. Project: Codename Gideon.
-- Status: **Stage A complete, AWAITING USER APPROVAL of the architecture.** No source changed, nothing installed, nothing pushed.
-- Branch: `claude/project-thread-j3k6gv`. Worktree: `.claude/worktrees/stacks`. Base: `369759a` (0.9.61).
-- Updated: 2026-12-11.
+- Status: **Stages A and C done. B partly done. D1 (guard) in progress.** Nothing pushed or installed.
+- Branch: `claude/project-thread-j3k6gv`. Worktree: `.claude/worktrees/stacks`. Merged with `origin/main` at `9ae357a`.
+- Updated: 2026-12-12.
 
 ## Done
-- Four upstreams read at pinned commits: mstack `843dd94`, pstack `9fa04c9`, gstack `c5ac3d0`, astack `e4c4553`.
-- Gideon baseline checked against source: `upstream-notes/gideon-baseline.md`.
-- `UPSTREAM_AUDIT.md`, `UPSTREAM_COMPATIBILITY.md`, `LICENCE_AND_ATTRIBUTION.md`, `INTEGRATION_ARCHITECTURE.md`, `INTEGRATION_ROADMAP.md`.
-- Independent review by CRITIC: pass with fixes; the fixes are applied. CRITIC did not read `UPSTREAM_AUDIT.md`; GIDEON read it against the notes only.
+- A: audit, matrix, licences, architecture, roadmap. Upstream commits: mstack `843dd94`, pstack `9fa04c9`, gstack `c5ac3d0`, astack `e4c4553`.
+- C: `src/capabilities/` (registry, four manifests, selector, ten gates), setting `engineeringLayer` (off). All capabilities are `planned` with no brief, so nothing is sent even with it on.
+- C: pipeline `autoMerge` is off for new pipelines. Pipelines saved earlier keep the old value, which is usually on.
+- B: benchmark in `scripts/bench/` (eight tasks, caps of 0.50 per task and 4 USD per run).
+- CRITIC reviewed the code and found seven issues. All are fixed with tests.
 
-## Decisions waiting for the user
-1. Native reimplementation, one manifest per upstream (recommended).
-2. Pipeline auto-merge off by default (recommended; changes current behaviour).
-3. Keep ten runtime roles and map the seventeen documented agents to them (recommended).
+## Verified
+- `npm run gate` on the merged tree, 2026-12-12: type-check, 477 TypeScript tests, vite build and the gideon-core Rust tests all pass.
 
-## Not verified
-- `npm test` and `tsc` were NOT RUN: the worktree has no `node_modules`.
-- SkillSpector coverage was partial for all four repos and the HIGH findings were not fully triaged.
-- No upstream code was run. Whether Claude Code accepts an "ask" reply from an HTTP hook is untested.
+## Decisions (user, 2026-12-11)
+1. Native reimplementation, one manifest per upstream.
+2. Pipeline auto-merge off by default.
+3. Keep ten runtime roles and map the seventeen documented agents to them.
 
-## Next actions, after approval
-1. Merge `origin/main` into the branch.
-2. Phase B: install dev dependencies in the worktree, run the full tests, record benchmark "before" numbers.
-3. Phase C: `src/capabilities/` behind a setting that is off.
+## Blocked or not verified
+- The benchmark has never run for real: `claude auth status` reports signed out. The user must run `claude auth login`.
+- `gates.ts` is not wired to the pipeline or missions yet. The main checkout has uncommitted work by another thread in `approval.ts`, `evidence.ts`, `mission.ts` and `pipeline.ts`. Wire the gates after that lands.
+- SkillSpector coverage was partial for all four upstreams.
+
+## Next actions
+1. D1: blocking guard in the Rust hook server, then a live check in a real console (needs the sign-in).
+2. "Before" benchmark: `node scripts/bench/run.mjs --label before`. Use `--mission` with the base copy of `mission.ts` if it has changed.
+3. D1 gates wiring, then D2 (mstack), D3 (pstack), D4 (gstack).
 
 ## Constraints that carry over
 - GIDEON is the only orchestrator. No new agents. Sub-agents run on Haiku or Sonnet.

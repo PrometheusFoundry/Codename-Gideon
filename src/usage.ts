@@ -55,17 +55,20 @@ function sum(rows: ClaudeRow[], llm: UsageRow[], a: number, b: number): Totals {
   return t;
 }
 
-/** The last `days` local days, oldest first, the last one being today. */
-export function byDay(rows: ClaudeRow[], llm: UsageRow[], nowMs: number, days: number): { day: string; total: Totals }[] {
-  const out: { day: string; total: Totals }[] = [];
+/** Local day windows [start, end) of the last `days` days, oldest first, the last one being today. The Rust summary (usage_summary) takes these from here, so local time (DST included) stays in one place. */
+export function dayBounds(nowMs: number, days: number): { day: string; start: number; end: number }[] {
+  const out: { day: string; start: number; end: number }[] = [];
   const now = new Date(nowMs);
   for (let i = days - 1; i >= 0; i--) {
     const a = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), b = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i + 1);
-    const day = `${a.getFullYear()}-${String(a.getMonth() + 1).padStart(2, "0")}-${String(a.getDate()).padStart(2, "0")}`;
-    out.push({ day, total: sum(rows, llm, a.getTime(), b.getTime()) });
+    out.push({ day: `${a.getFullYear()}-${String(a.getMonth() + 1).padStart(2, "0")}-${String(a.getDate()).padStart(2, "0")}`, start: a.getTime(), end: b.getTime() });
   }
   return out;
 }
+
+/** The last `days` local days, oldest first, the last one being today. */
+export const byDay = (rows: ClaudeRow[], llm: UsageRow[], nowMs: number, days: number): { day: string; total: Totals }[] =>
+  dayBounds(nowMs, days).map((d) => ({ day: d.day, total: sum(rows, llm, d.start, d.end) }));
 
 /** Estimated 5 h window: a block starts at the first row and runs 5 h; the next row at or after its end (or after a 5 h gap) starts a new block. Local activity only, so always an estimate. */
 export function window5h(rows: ClaudeRow[], nowMs: number): { startMs: number; endMs: number; live: boolean; total: Totals } | undefined {
@@ -100,4 +103,19 @@ export function limitsView(raw: string, nowMs: number): LimitsView {
   };
   const rl = o?.rate_limits;
   return { state: "ok", ageMs: Math.max(0, nowMs - w), fiveHour: win(rl?.five_hour), sevenDay: win(rl?.seven_day) };
+}
+
+/** What the Rust `usage_summary` command returns (gideon-core usage.rs `summarize`); computed once per scan at `nowMs`. */
+export type UsageSummary = {
+  scanFailed: boolean; nowMs: number; claudeToday: Totals; tot7: Record<string, Totals>; w7: Totals;
+  w5?: { startMs: number; endMs: number; live: boolean; total: Totals }; limits: LimitsView;
+  days: Record<"claude" | "nvidia" | "ollama", { day: string; total: Totals }[]>;
+  facts: Record<string, { claudeLast7: number; claudeLastAll: number; llmLast7: number; llmLastAll: number; llmFail7: number }>;
+};
+
+/** The limits view of a summary made at `summaryNowMs`, aged to `nowMs`: a window whose reset has passed since is dropped, as limitsView did at render time. */
+export function liveLimits(v: LimitsView, summaryNowMs: number, nowMs: number): LimitsView {
+  if (v.state !== "ok") return v;
+  const keep = (w?: { pct: number; resetsAt: number }) => (w && w.resetsAt > nowMs ? w : undefined);
+  return { state: "ok", ageMs: v.ageMs + Math.max(0, nowMs - summaryNowMs), fiveHour: keep(v.fiveHour), sevenDay: keep(v.sevenDay) };
 }

@@ -6,6 +6,36 @@ export interface MergeInput {
   reviews: Record<string, string>;
   /** Builder/tester exit code if one was recorded; undefined means none recorded (not checked). */
   gateExit?: number | null;
+  /** Files changed on the branch (git diff --name-only); when given, human-required paths force a person. */
+  /** Files changed on the branch. undefined = caller did not check; null = the listing failed (goes to a person). */
+  changedFiles?: string[] | null;
+}
+
+/** Paths that always need a person (matched lowercase, at any depth). */
+const HUMAN_PATH_RES: RegExp[] = [
+  /(^|\/)src-tauri\//, /(^|\/)\.claude\//, /(^|\/)\.github\//,
+  /(^|\/)(claude|agents|review|security)\.md$/, /(^|\/)\.mcp\.json$/, /(^|\/)package\.json$/,
+  /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb|cargo\.lock)$/,
+  /(^|\/)\.env/, /^scripts\/install/,
+];
+const SENSITIVE_WORDS = new Set(["secret", "secrets", "credential", "credentials", "token", "tokens", "auth", "key", "keys", "password", "passwords", "oauth", "apikey", "apikeys"]);
+
+/** True when a path has a sensitive word: camelCase is split first (authToken.ts = auth token), then whole words are matched. */
+function sensitiveWord(f: string): boolean {
+  const spaced = f.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").toLowerCase();
+  return spaced.split(/[^a-z0-9]+/).some((w) => SENSITIVE_WORDS.has(w));
+}
+
+/** Files from the list that touch a human-required path. Pure. */
+export function humanPathHits(files: string[]): string[] {
+  const hits: string[] = [];
+  for (const raw of files) {
+    const f = String(raw).trim().replace(/\\/g, "/").replace(/^\.\//, "");
+    if (!f) continue;
+    const low = f.toLowerCase();
+    if (HUMAN_PATH_RES.some((re) => re.test(low)) || sensitiveWord(f)) hits.push(f);
+  }
+  return hits;
 }
 
 /** Absent or empty is fine; anything present that is not high, medium or a number >= 0.7 counts as low. */
@@ -29,5 +59,12 @@ export function mergeDecision(input: MergeInput): { action: "merge" | "human"; r
   if (!rv.length) reasons.push("no review verdicts recorded");
   for (const [k, v] of rv) if (v !== "pass") reasons.push(`review ${k} requested changes`);
   if (input.gateExit !== undefined && input.gateExit !== 0) reasons.push(`tests/gate failed (exit ${input.gateExit === null ? "unknown" : input.gateExit})`);
+  if (input.changedFiles === null) reasons.push("could not list changed files");
+  else if (input.changedFiles && !input.changedFiles.length) reasons.push("could not list changed files (empty diff)");
+  else if (input.changedFiles) {
+    const hits = humanPathHits(input.changedFiles);
+    for (const h of hits.slice(0, 5)) reasons.push(`touches human-required path ${h}`);
+    if (hits.length > 5) reasons.push(`touches human-required path +${hits.length - 5} more`);
+  }
   return { action: reasons.length ? "human" : "merge", reasons };
 }

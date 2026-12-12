@@ -118,7 +118,7 @@ test("blockedAt: the same reason again after the user answered is a new block", 
 });
 
 test("human paths cover auth, secret store and Cargo.toml names", () => {
-  const f = ["src/authentication.ts", "src/authz.ts", "src/secretstore.ts", "src/permissions.ts", "src-core/Cargo.toml", "tools/scripts/install.ps1"];
+  const f = ["src/authentication.ts", "src/authz.ts", "src/secretstore.ts", "src/permissions.ts", "src-core/Cargo.toml", "tools/scripts/install.ps1", "CODEOWNERS", "docs/invariants.md", "src/approval.ts", "src/pipeline.ts"];
   assert.deepEqual(humanPathHits(f), f);
   assert.deepEqual(humanPathHits(["src/author.ts"]), []);
 });

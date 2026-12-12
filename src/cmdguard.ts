@@ -1,0 +1,76 @@
+// The repo-local .paddock/ folder is NOT protected: GIDEON's agents append to .paddock/patterns.md by design.
+// Warn-only check of one Bash command's TEXT for habits that damage shared work. No imports, erasable TS only.
+// A speed bump, not a sandbox: it reads the text only (no expansion, aliases, scripts or subshells), so it is easy to get
+// around on purpose. It never blocks and never throws; callers show the findings as a notice.
+type Finding = { rule: string; detail: string };
+type Tok = { t: string; q: boolean };
+export const DEFAULT_ROOTS = ["%APPDATA%\\com.paddock.app", "AppData/Roaming/com.paddock.app", "~/.paddock", "Obsidian Vault", "~/.claude"];
+
+function segments(cmd: string): Tok[][] {
+  const out: Tok[][] = []; let seg: Tok[] = []; let cur = ""; let has = false; let q = false; let quote = "";
+  const word = () => { if (has) seg.push({ t: cur, q }); cur = ""; has = false; q = false; };
+  const cut = () => { word(); if (seg.length) out.push(seg); seg = []; };
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i];
+    if (quote) { if (ch === quote) quote = ""; else cur += ch; continue; }
+    if (ch === '"' || ch === "'") { if (!has) q = true; quote = ch; has = true; }
+    else if (ch === ";" || ch === "|" || ch === "\n" || ch === "\r" || (ch === "&" && cmd[i + 1] === "&")) { cut(); if (ch === "&") i++; }
+    else if (/\s/.test(ch)) word();
+    else { cur += ch; has = true; }
+  }
+  cut();
+  return out;
+}
+
+const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase().replace(/%appdata%|\$\{?appdata\}?/g, "~/appdata/roaming").replace(/%userprofile%|\$\{?home\}?/g, "~").replace(/\/{2,}/g, "/");
+const DANGER = new Set(["/", "/*", "~", "~/", "~/*", "*", "c:", "c:/", "c:/*", "./*"]);
+const isDanger = (p: string) => DANGER.has(norm(p));
+function inRoot(p: string, roots: string[]): boolean {
+  const t = norm(p) + "/";
+  return roots.some((raw) => {
+    const r = norm(String(raw)).replace(/\/+$/, "");
+    if (!r) return false;
+    if (r.startsWith("~/")) { const s = r.slice(2); return t.startsWith(`~/${s}/`) || new RegExp(`(^|/)(home|users)/[^/]+/${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`).test(t); }
+    return t.startsWith(r + "/") || t.includes("/" + r + "/");
+  });
+}
+
+export function checkCommand(cmd: unknown, protectedRoots: string[] = []): Finding[] {
+  const found: Finding[] = [];
+  if (typeof cmd !== "string") return found;
+  try {
+    const roots = [...DEFAULT_ROOTS, ...(Array.isArray(protectedRoots) ? protectedRoots.filter((r) => typeof r === "string") : [])];
+    const add = (rule: string, detail: string) => found.push({ rule, detail });
+    for (const seg of segments(cmd)) {
+      const raw = seg.map((x) => x.t);
+      const targets: string[] = []; // paths named by a redirection
+      seg.forEach((x, i) => { const m = !x.q && /^\d*>>?(?!&)(.*)$/.exec(x.t); if (m) { const p = m[1] || seg[i + 1]?.t; if (p && !p.startsWith("&")) targets.push(p); } });
+      for (const p of targets) if (inRoot(p, roots)) add("protected-write", `redirect into protected path ${p}`);
+      let k = 0;
+      while (k < raw.length && (/^[A-Za-z_]\w*=/.test(raw[k]) || /^(sudo|command|env|nohup)$/i.test(raw[k]))) k++;
+      const name = (raw[k] ?? "").replace(/^.*[\\/]/, "").replace(/\.exe$/i, "").toLowerCase();
+      const args = raw.slice(k + 1);
+      const flag = (re: RegExp) => args.some((a) => re.test(a));
+      const paths = args.filter((a) => !/^-/.test(a) && !/^\/[A-Za-z]$/.test(a) && !/^\d*>/.test(a));
+      if (name === "git") {
+        let i = 0; while (i < args.length && args[i].startsWith("-")) i += /^-[Cc]$/.test(args[i]) ? 2 : 1;
+        const sub = args[i], rest = args.slice(i + 1);
+        const bad = (d: string) => add("shared-tree-git", d);
+        if (sub === "checkout" && (rest.includes("--") || rest.includes("."))) bad("git checkout discards working-tree changes");
+        else if (sub === "restore" && !(rest.some((a) => a === "--staged" || a === "-S") && !rest.some((a) => a === "--worktree" || a === "-W"))) bad("git restore overwrites working-tree files");
+        else if (sub === "stash" && !["list", "show"].includes(rest[0])) bad("git stash moves every thread's uncommitted work");
+        else if (sub === "clean" && rest.some((a) => a === "--force" || /^-[A-Za-z]*f/.test(a))) bad("git clean -f deletes untracked files");
+        else if (sub === "reset" && rest.includes("--hard")) bad("git reset --hard discards uncommitted work");
+        else if (sub === "add" && rest.some((a) => a === "-A" || a === "--all" || a === ".")) bad("stage named files, not the whole tree");
+        else if (sub === "push" && rest.some((a) => a.startsWith("--force") || /^-[A-Za-z]*f/.test(a) || (a.length > 1 && a.startsWith("+")))) add("force-push", "force push can overwrite remote history");
+      } else if (name === "rm" && flag(/^(--recursive|-[A-Za-z]*[rR][A-Za-z]*)$/) || (/^(rmdir|rd|del|erase)$/.test(name) && flag(/^\/s$/i)) || (/^(remove-item|ri)$/.test(name) && flag(/^-recurse$/i))) {
+        const hit = paths.find((p) => isDanger(p) || inRoot(p, roots));
+        if (hit !== undefined) add("recursive-delete", `recursive delete of ${hit}`);
+      } else if (/^(mv|move-item|truncate|clear-content)$/.test(name)) {
+        const hit = paths.find((p) => inRoot(p, roots));
+        if (hit !== undefined) add("protected-write", `${name} touches protected path ${hit}`);
+      }
+    }
+  } catch { /* a speed bump must never throw */ }
+  return found;
+}

@@ -104,6 +104,7 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
     "- Never run scripts/apply-baseline.sh with --apply: only the maintainer does that. Plan mode (no --apply) only prints commands; show them to the user.",
     "- Installing Department of Internal Arguments (scripts/install.py) into a project: run it without --apply, show the user the preview, and add --apply only after the user's own OK.",
     "- Any sub-agent may run on any of these models: pick per call by difficulty, not by agent name.",
+    "- Explore, tester and docs run on haiku. Pass sonnet for them only after a haiku attempt at the same step failed, and say so in the → line.",
     "- Your team: Explore (haiku, read-only search), quick-edit (haiku), coder (sonnet), tester (haiku, reports failures only), reviewer (sonnet, read-only review), researcher (sonnet, read-only web research), architect (sonnet, advice only), debugger (sonnet, reproduces and finds root cause, no edits), security (sonnet, read-only threat review), docs (haiku, README/HANDOFF/vault notes). Project sub-agents are available too when their description fits.",
     "- Involve agents by need: pick the ones whose context the task needs, skip the rest, and report only the ones that ran. No agent is required on every task.",
     "- Use debugger for a failing test or unexplained bug before coder; security for diffs touching network, credentials, hooks, subprocess or paths; docs for README, HANDOFF and vault note updates.",

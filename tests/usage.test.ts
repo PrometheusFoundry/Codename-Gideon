@@ -242,3 +242,12 @@ test("the Usage page asks the Rust core for its numbers", () => {
   assert.ok(src("../src-tauri/src/lib.rs").includes("usage_cmd::usage_summary"));
   assert.ok(src("../src-tauri/src/usage_cmd.rs").includes("pub async fn usage_summary"));
 });
+
+test("settle: a hung or failing source falls back without blocking the others", async () => {
+  const { settle } = await import("../src/usage.ts");
+  const hung = new Promise<number[]>(() => {});
+  const [a, b, c] = await Promise.all([settle(Promise.resolve([1]), 50, []), settle(hung, 20, [] as number[]), settle(Promise.reject(new Error("x")), 50, [] as number[])]);
+  assert.deepEqual(a, { ok: true, value: [1] });
+  assert.deepEqual(b, { ok: false, value: [] });
+  assert.deepEqual(c, { ok: false, value: [] });
+});

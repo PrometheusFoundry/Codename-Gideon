@@ -1,0 +1,18 @@
+# Claude Approvals policy, OBSERVE mode only: it reports what it would decide and blocks nothing.
+# Inert until Claude Code Review + Approvals are enabled for this repo (Team/Enterprise, not enabled as of 2026-12-11).
+# Before enforcing: watch 1-2 weeks, compare with Mubeen's own reviews, then follow docs/integrations/claude-dev-blog-practices.md.
+version: 1
+mode: observe
+rules:
+  - purpose: "A change takes two people."
+    paths: ["**"]
+    verdict: { claude: comments, seats: 2 }
+    advisory: [claude/code_review]
+  - purpose: "A change to the review rules takes two people."
+    paths: ["**/.claude/**", "**/REVIEW.md", "**/CLAUDE.md", "**/AGENTS.md", "**/CODEOWNERS", ".github/**"]
+    nested: inherit
+    verdict: { claude: comments, seats: 2 }
+  - purpose: "Installer, Rust core, permissions and secrets always need a person other than the author."
+    paths: ["src-tauri/**", ".mcp.json", "SECURITY.md", "**/*secret*", "**/*credential*", "**/*auth*"]
+    nested: inherit
+    verdict: { claude: comments, seats: [{ count: 1, from: [humans, "!pr/authors"] }] }

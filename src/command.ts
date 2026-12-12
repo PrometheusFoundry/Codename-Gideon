@@ -122,7 +122,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   let props: LProposal[] = [], propEdit = "";
   let page: Page = "overview", draft = "", nvKey: boolean | undefined, olOk: boolean | undefined, claudeFound: boolean | undefined, notes: string[] | "none" | undefined, notesFor = "", timer = 0, polled = 0, lastR = 0;
   // Usage (wave 4): rows come from the Rust scan of Claude transcripts plus llm-usage.jsonl; everything is derived in usage.ts.
-  let uS: UsageSummary | undefined, uAt = 0, uBusy = false, uTried = false; // uAt is set only together with uS
+  let uS: UsageSummary | undefined, uAt = 0, uTryAt = 0, uBusy = false, uTried = false; // uAt is set only together with uS
   const dismissed = new Set<string>();
   let tFilter = "all", tQuery = "", aFilter = "all", outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false, hiveProj = "";
   // Knowledge: one neural graph per project (a project = a board folder). Built on demand, kept until Rescan.
@@ -427,7 +427,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   let uFail = false;
   async function usageScan() {
     if (uBusy) return;
-    uBusy = true;
+    uBusy = true; uTryAt = Date.now(); // the timer waits from the last try, so a failing scan is not repeated every second
     try {
       const now = Date.now(); // the scan, the LLM log, the limits file and all sums run in the Rust core (usage_summary)
       const r = await invoke<UsageSummary>("usage_summary", { nowMs: now, todayStartMs: startOfLocalDay(now), days: dayBounds(now, 7) }).catch(() => null);
@@ -1248,7 +1248,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     root.hidden = false;
     document.body.classList.add("ongideon");
     if (!root.firstElementChild || was !== p) shell(); else refresh();
-    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if ((Date.now() - uAt > 60000 || (uS && startOfLocalDay(Date.now()) !== startOfLocalDay(uS.nowMs))) && !uBusy) void usageScan(); if (Date.now() - wPolled > 5000 && !wBusy && ["overview", "agile", "tasks", "workflows", "project"].includes(page)) { wPolled = Date.now(); wBusy = true; void loadOutcomes().then(refresh).finally(() => { wBusy = false; }); } /* the work ledger and outcomes change outside Gideon: re-read them every 5 s */ if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > pollEveryMs(true)) void lfTick().then(refresh); }, 1000);
+    if (!timer) timer = window.setInterval(() => { tick(); if (Date.now() - lastR > 2000) { lastR = Date.now(); refresh(); } if ((Date.now() - uTryAt > 60000 || startOfLocalDay(Date.now()) !== startOfLocalDay(uTryAt)) && !uBusy) void usageScan(); if (Date.now() - wPolled > 5000 && !wBusy && ["overview", "agile", "tasks", "workflows", "project"].includes(page)) { wPolled = Date.now(); wBusy = true; void loadOutcomes().then(refresh).finally(() => { wBusy = false; }); } /* the work ledger and outcomes change outside Gideon: re-read them every 5 s */ if (Date.now() - polled > 30000) poll(); else if (lf === "starting" && Date.now() - lfPolled > pollEveryMs(true)) void lfTick().then(refresh); }, 1000);
     poll();
     if (p === "knowledge" && was !== p) { memMsg = ""; void loadMem(); }
     if (p === "usage" || !uTried) void usageScan();

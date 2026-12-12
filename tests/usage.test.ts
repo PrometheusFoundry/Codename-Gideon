@@ -239,6 +239,7 @@ test("the Usage page asks the Rust core for its numbers", () => {
   const cmd = src("../src/command.ts");
   assert.ok(cmd.includes('invoke<UsageSummary>("usage_summary"'));
   for (const gone of ['invoke<unknown[]>("usage_scan"', '"usage_llm_log"', "claude-limits.json"]) assert.ok(!cmd.includes(gone), gone);
+  assert.ok(cmd.includes("uBusy = true; uTryAt = Date.now()") && cmd.includes("Date.now() - uTryAt > 60000")); // a failed scan also waits a minute
   assert.ok(src("../src-tauri/src/lib.rs").includes("usage_cmd::usage_summary"));
   assert.ok(src("../src-tauri/src/usage_cmd.rs").includes("pub async fn usage_summary"));
 });

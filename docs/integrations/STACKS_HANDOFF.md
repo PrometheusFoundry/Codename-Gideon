@@ -20,7 +20,7 @@ Read this first when resuming. Update it at the end of every phase.
 
 - E: section "Engineering capabilities" in Settings (`src/engineering.ts`), a switch per agent brief (`enabledCaps`, all off by default), the gate line in task records, and a manifest check in `npm run check`. The layout was checked in a static page, not in the app.
 
-- B and F: the benchmark rules were NOT MET: 28.8% more tokens, 17.4% more cost, no measured gain. All briefs are therefore off until the user switches them on. See [BENCHMARK_RESULTS](BENCHMARK_RESULTS.md).
+- B and F: the benchmark rules were NOT MET: 17% to 29% more tokens and 14% to 17% more cost in two runs, no measured gain. All briefs are therefore off until the user switches them on. See [BENCHMARK_RESULTS](BENCHMARK_RESULTS.md).
 
 ## Verified
 - `npm run gate` on the merged tree, 2026-12-12: type-check, 703 TypeScript tests, vite build and the gideon-core Rust tests all pass.

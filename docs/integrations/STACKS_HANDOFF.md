@@ -3,7 +3,7 @@
 Read this first when resuming. Update it at the end of every phase.
 
 - Task: integrate four upstream stacks into Gideon. Project: Codename Gideon.
-- Status: **Stages A and C done. B partly done. D1 (guard) in progress.** Nothing pushed or installed.
+- Status: **Stages A and C done. B partly done. D1 guard built and reviewed, not yet tested live; D1 gate wiring not started.** Nothing pushed or installed.
 - Branch: `claude/project-thread-j3k6gv`. Worktree: `.claude/worktrees/stacks`. Merged with `origin/main` at `9ae357a`.
 - Updated: 2026-12-12.
 
@@ -13,9 +13,10 @@ Read this first when resuming. Update it at the end of every phase.
 - C: pipeline `autoMerge` is off for new pipelines. Pipelines saved earlier keep the old value, which is usually on.
 - B: benchmark in `scripts/bench/` (eight tasks, caps of 0.50 per task and 4 USD per run).
 - CRITIC reviewed the code and found seven issues. All are fixed with tests.
+- D1: blocking guard in `gideon-core/src/cmdguard.rs`, served by `extras.rs` as an HTTP hook, on only with `engineeringLayer`. It shares 131 test vectors with `src/cmdguard.ts`. AEGIS found three medium and two low issues; the medium ones are fixed and the rest are fixed or listed in `SECURITY.md`.
 
 ## Verified
-- `npm run gate` on the merged tree, 2026-12-12: type-check, 477 TypeScript tests, vite build and the gideon-core Rust tests all pass.
+- `npm run gate` on the merged tree, 2026-12-12: type-check, 608 TypeScript tests, vite build and the gideon-core Rust tests all pass.
 
 ## Decisions (user, 2026-12-11)
 1. Native reimplementation, one manifest per upstream.
@@ -25,10 +26,11 @@ Read this first when resuming. Update it at the end of every phase.
 ## Blocked or not verified
 - The benchmark has never run for real: `claude auth status` reports signed out. The user must run `claude auth login`.
 - `gates.ts` is not wired to the pipeline or missions yet. The main checkout has uncommitted work by another thread in `approval.ts`, `evidence.ts`, `mission.ts` and `pipeline.ts`. Wire the gates after that lands.
+- The guard has never run in a live Claude console. The version check's 3 second timeout was not exercised.
 - SkillSpector coverage was partial for all four upstreams.
 
 ## Next actions
-1. D1: blocking guard in the Rust hook server, then a live check in a real console (needs the sign-in).
+1. Live check of the guard in a real console (needs the sign-in and a dev run of the app).
 2. "Before" benchmark: `node scripts/bench/run.mjs --label before`. Use `--mission` with the base copy of `mission.ts` if it has changed.
 3. D1 gates wiring, then D2 (mstack), D3 (pstack), D4 (gstack).
 

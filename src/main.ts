@@ -1011,8 +1011,9 @@ async function commandFor(n: Node, resume: boolean, boardName = "") {
   if (n.agent === "claude") {
     // Not on free models: those sessions run through the local proxy, not the Claude account.
     if (settings().claudeApp && !freeReason() && !n.env?.ANTHROPIC_BASE_URL) cmd = withRemoteControl(cmd, `Gideon ${boardName} ${n.title}`);
-    const hooks = await invoke<string>("claude_hook_settings", { id: n.id });
-    cmd += win ? ` --settings "${hooks}"` : ` --settings '${hooks}'`;
+    const hooks = await invoke<{ path: string; guardOff: string | null }>("claude_hook_settings", { id: n.id, guard: !!settings().engineeringLayer });
+    if (hooks.guardOff) logEvent(`${n.title}: ${hooks.guardOff}`, n.id, "warn");
+    cmd += win ? ` --settings "${hooks.path}"` : ` --settings '${hooks.path}'`;
   }
   // Codex calls `notify` with a JSON payload as the last argument when a turn completes; curl posts it to us.
   // The \" escapes are for Windows PowerShell 5.1, which hands them to codex as plain quotes.
@@ -1131,6 +1132,7 @@ listen<{ id: string; event: string; body: string }>("agent-hook", ({ payload: { 
   let parsed: any = {};
   try { parsed = JSON.parse(body); } catch { /* not JSON */ }
   hookListeners.forEach((f) => f(id, event, parsed));
+  if (event === "guard-block") { logEvent(`${n.title}: ${body}`, id, "warn"); return; }
   if (event === "sub-start" || event === "sub-stop") return;
   if (event === "start" && !L.hooked && L.status === "working") setStatus(id, "idle"); // that "working" was only startup output: a task sent now must not look picked up
   if (event === "start" || event === "working") L.hooked = true;

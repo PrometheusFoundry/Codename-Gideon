@@ -13,7 +13,9 @@ static APPDATA: LazyLock<Regex> = LazyLock::new(|| re(r"%appdata%|\$\{?(env:)?ap
 static HOME: LazyLock<Regex> = LazyLock::new(|| re(r"%userprofile%|\$\{?(env:)?(home|userprofile)\}?"));
 static SLASHES: LazyLock<Regex> = LazyLock::new(|| re(r"/{2,}"));
 static ASSIGN: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z_][A-Za-z0-9_]*="));
-static PREFIX: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(sudo|command|env|nohup|then|do|else|elif|if|while|until|time|!|\{)$"));
+static PREFIX: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(then|do|else|elif|if|while|until|time|!|\{)$"));
+static WRAP: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(sudo|command|env|nohup)$"));
+static WRAP_OPT2: LazyLock<Regex> = LazyLock::new(|| re(r"^(-[ugpCDRTU]|--(user|group|prompt|unset|chdir))$"));
 static TIMEOUT_OPT2: LazyLock<Regex> = LazyLock::new(|| re(r"^(-[ks]|--(kill-after|signal))$"));
 static DURATION: LazyLock<Regex> = LazyLock::new(|| re(r"^[0-9][0-9.]*[smhd]?$"));
 static DRIVE: LazyLock<Regex> = LazyLock::new(|| re(r"^(/mnt)?(/[a-z]|[a-z]:)(/\*?)?$"));
@@ -34,14 +36,15 @@ static REDIR: LazyLock<Regex> = LazyLock::new(|| re(r"^[0-9]*>"));
 static SHORT_F: LazyLock<Regex> = LazyLock::new(|| re(r"^-[A-Za-z]*f"));
 
 /// Splits on `;`, `|`, `&`, newlines and `&&` (not the & of 2>&1 or &>file), honouring quotes. Mirrors `segments` in cmdguard.ts.
-fn segments(cmd: &str) -> Vec<Vec<String>> {
+/// `hash`: # starts a comment (not in cmd.exe).
+fn segments(cmd: &str, hash: bool) -> Vec<Vec<String>> {
     let c: Vec<char> = cmd.chars().collect();
     let (mut out, mut seg, mut cur, mut has, mut quote, mut i) = (Vec::<Vec<String>>::new(), Vec::<String>::new(), String::new(), false, None::<char>, 0);
     while i < c.len() {
         let ch = c[i];
         if let Some(q) = quote { if ch == q { quote = None } else { cur.push(ch) } i += 1; continue; }
         if ch == '\\' && (c.get(i + 1) == Some(&'\n') || (c.get(i + 1) == Some(&'\r') && c.get(i + 2) == Some(&'\n'))) { i += if c[i + 1] == '\n' { 2 } else { 3 }; continue; } // line continuation: joined
-        if ch == '#' && !has { while i + 1 < c.len() && c[i + 1] != '\n' && c[i + 1] != '\r' { i += 1; } i += 1; continue; } // a comment starts a word only
+        if hash && ch == '#' && !has { while i + 1 < c.len() && c[i + 1] != '\n' && c[i + 1] != '\r' { i += 1; } i += 1; continue; } // a comment starts a word only
         let dbl = ch == '&' && c.get(i + 1) == Some(&'&');
         let lit = ch == '&' && !dbl && ((i > 0 && matches!(c[i - 1], '>' | '<')) || c.get(i + 1) == Some(&'>'));
         let sep = matches!(ch, ';' | '|' | '(' | ')' | '\n' | '\r') || dbl || (ch == '&' && !lit);
@@ -87,14 +90,17 @@ fn inner(name: &str, args: &[String]) -> Option<String> {
 }
 
 /// Why this command text must be blocked, or None.
-pub fn block_reason(cmd: &str) -> Option<String> { scan(cmd, 0) }
+pub fn block_reason(cmd: &str) -> Option<String> { scan(cmd, 0, true) }
 
-fn scan(cmd: &str, depth: u8) -> Option<String> {
-    for raw in segments(cmd) {
+fn scan(cmd: &str, depth: u8, hash: bool) -> Option<String> {
+    for raw in segments(cmd, hash) {
         let mut k = 0; // skip assignments, simple wrappers, shell keywords and `timeout [opts] N`
         loop {
             let Some(w) = raw.get(k) else { break };
-            if ASSIGN.is_match(w) || PREFIX.is_match(w) { k += 1; }
+            if WRAP.is_match(w) {
+                k += 1;
+                while raw.get(k).is_some_and(|a| a.starts_with('-')) { k += if WRAP_OPT2.is_match(&raw[k]) { 2 } else { 1 }; }
+            } else if ASSIGN.is_match(w) || PREFIX.is_match(w) { k += 1; }
             else if w.eq_ignore_ascii_case("timeout") {
                 k += 1;
                 while raw.get(k).is_some_and(|a| a.starts_with('-')) { k += if TIMEOUT_OPT2.is_match(&raw[k]) { 2 } else { 1 }; }
@@ -106,7 +112,7 @@ fn scan(cmd: &str, depth: u8) -> Option<String> {
         let name = base.strip_suffix(".exe").unwrap_or(&base);
         let args = &raw[k + 1..];
         let flag = |r: &Regex| args.iter().any(|a| r.is_match(a));
-        if depth < 3 { if let Some(r) = inner(name, args).and_then(|s| scan(&s, depth + 1)) { return Some(r); } }
+        if depth < 3 { if let Some(r) = inner(name, args).and_then(|s| scan(&s, depth + 1, name != "cmd")) { return Some(r); } }
         if name == "git" {
             let mut i = 0;
             while i < args.len() && args[i].starts_with('-') { i += if GIT_OPT2.is_match(&args[i]) { 2 } else { 1 }; }

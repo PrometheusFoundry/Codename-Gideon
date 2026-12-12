@@ -434,7 +434,7 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
     cb.type = "checkbox";
     cb.checked = d.autoMerge;
     cb.onchange = () => { d.autoMerge = cb.checked; host.save(); };
-    auto.append(cb, document.createTextNode(host.settings().engineeringLayer ? "Merge to main when the approver passes and no completion gate is open (local merge, never pushed). Open gates send the run to you" : "Merge to main when the approver passes (local merge, never pushed)"));
+    auto.append(cb, document.createTextNode(host.settings().engineeringLayer ? "Merge to main when the approver passes. While the engineering layer is on, every run waits for your click, because some gate facts are not recorded yet" : "Merge to main when the approver passes (local merge, never pushed)"));
     opts.append(auto, el("span", "grow"), go);
     parts.push(req, opts);
 

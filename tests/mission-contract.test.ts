@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { personaFor } from "../src/personas.ts";
+import { limitsLine, STOP_MS } from "../src/sessionclock.ts";
 
 // mission.ts imports Tauri and the DOM, so it is checked as text.
 const mission = readFileSync(new URL("../src/mission.ts", import.meta.url), "utf8");
@@ -51,4 +52,17 @@ test("mission wiring: raw report kept apart, fail-closed verdict, guarded relaun
 });
 test("review and escalation follow the code-review and model-choice articles", () => {
   for (const s of ["also on the base commit in code the diff does not touch", "keeps its severity", "Name the bug class once", "check only what changed since the last round", "fail SPEC for any not fixed", "add a self-check it must pass", "then raise its effort one level, then move it up one model", "After three failed fix rounds on one change, stop and ask the user", "re-read the original task and its AC lines"]) assert.ok(mission.includes(s), s);
+});
+test("contract carries reversibility, invariants, blocked and rule-promotion lines", () => {
+  for (const x of ["Reversible steps (editing files on a branch", "docs/invariants.md", "a line that is exactly @@BLOCKED", "at least 2 separate tasks"]) assert.ok(mission.includes(x), x);
+  assert.ok(mission.includes("limitsLine(") && mission.includes("blockedAt("));
+});
+test("limitsLine states real limits and omits unknown parts", () => {
+  assert.equal(limitsLine({ elapsedMs: 72 * 60000, sessionCapMs: STOP_MS, taskCap: 400000, dailyLimit: 5e6, dailyUsed: 1.9e6 }), "[Gideon: session clock 1h12 of 3h45; this task's token cap 400k; daily budget 3.1M of 5M left]");
+  assert.equal(limitsLine({ elapsedMs: 0, sessionCapMs: STOP_MS, taskCap: 0, dailyLimit: 0 }), "[Gideon: session clock 0h00 of 3h45]");
+  assert.equal(limitsLine({}), "");
+});
+
+test("contract has no every-agent mandate", () => {
+  assert.match(mission, /Involve agents by need/);
 });

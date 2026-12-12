@@ -122,3 +122,15 @@ export function staleReport(lines: string[], at: number, summary: string, lastRa
 export const sendMark = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 30);
 
 export const verdictLabel =(v: Verdict) => v === "verified" ? "done" : v === "unverified" ? "done (unverified)" : "failed";
+
+/** Index of the real @@BLOCKED line, or -1. Ignores a contract echo ("@@BLOCKED, then ..."), a line before the echo of the latest send, and a reason already accepted. lines are trimmed. */
+export function blockedAt(lines: string[], mark: string | undefined, lastBlocked: string | undefined, reasonAt: (at: number) => string): number {
+  const at = lines.findLastIndex((l) => /^@@BLOCKED(?:[\s:]|$)/.test(l));
+  if (at < 0) return -1;
+  if (mark) {
+    const echo = lines.findLastIndex((l) => l.replace(/\s+/g, " ").includes(mark));
+    if (echo >= at) return -1;
+  }
+  if (lastBlocked !== undefined && reasonAt(at) === lastBlocked) return -1;
+  return at;
+}

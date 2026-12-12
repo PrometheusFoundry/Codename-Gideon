@@ -36,7 +36,7 @@ The benchmark did not show a benefit from the agent briefs. They are off until t
 - **GitHub integration.** Nothing new was added. Gideon's existing pull request flow is unchanged.
 - **Obsidian.** The gate line reaches the existing task note. No new note types were added.
 - **Seeded-defect tests for the review briefs**, and the test that resumes a killed session from its handoff alone: NOT RUN.
-- **Seven ideas were left out or are covered by another part.** Settings lists them.
+- **Six ideas were left out because another part covers them or the cost was not justified.** Settings lists them.
 
 ## Checks
 

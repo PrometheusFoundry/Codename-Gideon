@@ -642,5 +642,41 @@
  {
   "cmd": "if true; then git status; fi",
   "block": false
+ },
+ {
+  "cmd": "cmd /c \"echo x #y & rd /s /q C:\\\"",
+  "block": true
+ },
+ {
+  "cmd": "bash -c \"echo x #y; rm -rf ~\"",
+  "block": false
+ },
+ {
+  "cmd": "sudo -n rm -rf ~",
+  "block": true
+ },
+ {
+  "cmd": "env -i rm -rf ~",
+  "block": true
+ },
+ {
+  "cmd": "sudo -u root git push --force",
+  "block": true
+ },
+ {
+  "cmd": "env -u FOO git reset --hard",
+  "block": true
+ },
+ {
+  "cmd": "sudo --user=root rm -rf /",
+  "block": true
+ },
+ {
+  "cmd": "sudo -u root git push",
+  "block": false
+ },
+ {
+  "cmd": "env -i rm -rf node_modules",
+  "block": false
  }
 ]

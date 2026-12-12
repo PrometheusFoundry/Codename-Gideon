@@ -1,6 +1,6 @@
 # Implementation report: engineering layer
 
-Date: 2026-12-12. Branch: `claude/project-thread-j3k6gv`. Not pushed, merged or installed.
+Date: 2026-12-12. Branch: `claude/project-thread-j3k6gv`. Draft pull request. Not merged or installed.
 Overall status: PARTIALLY VERIFIED. The code is built, tested and reviewed. The Gideon app itself has not been run with it.
 
 ## Outcome
@@ -43,7 +43,7 @@ The benchmark did not show a benefit from the agent briefs. They are off until t
 - `npm run gate`: type-check, TypeScript tests, vite build and the gideon-core Rust tests. The result for the final tree is in [STACKS_HANDOFF](STACKS_HANDOFF.md).
 - `npm run check`: three failures that existed before this work (two secret-like test strings, one vault link).
 - Benchmark: [BENCHMARK_RESULTS](BENCHMARK_RESULTS.md). Security: [SECURITY_AUDIT](SECURITY_AUDIT.md). Models: [MODEL_ROUTING_IMPACT](MODEL_ROUTING_IMPACT.md).
-- Reviews: five passes by agents that did not write the code (CRITIC three times, AEGIS twice, one of them on Opus). Findings were fixed or listed as limits.
+- Reviews: five passes by agents that did not write the code (CRITIC three times, AEGIS twice, one of them on Opus), then a code review of the whole branch. Findings were fixed or listed as limits.
 
 ## Rollback
 

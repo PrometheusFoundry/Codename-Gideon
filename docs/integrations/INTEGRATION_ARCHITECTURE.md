@@ -118,5 +118,5 @@ One panel, "Engineering", opened from the add menu and the command palette. Thre
 ## Decisions (approved 2026-12-11)
 
 1. **Approach.** Approve native reimplementation with one manifest per upstream, as above. Recommended.
-2. **Merging.** Pipeline `autoMerge` defaults to on (`src/pipeline.ts:82`). Gate 10 needs it off by default. Recommended: turn it off; it stays a per-pipeline choice. This changes existing behaviour, and switching the layer off does not undo it.
+2. **Merging.** Pipeline `autoMerge` defaulted to on when this was written; it is now off for new pipelines. Gate 10 needs it off by default. Recommended: turn it off; it stays a per-pipeline choice. This changes existing behaviour, and switching the layer off does not undo it.
 3. **Roster.** The app runs ten roles; the seventeen agents are documented in `AGENTS.md`. Recommended: keep both and map them, as in the table, rather than adding seven runtime agents. A test checks that every role a capability names exists in the ROSTER.

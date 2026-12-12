@@ -3,8 +3,8 @@
 Read this first when resuming. Update it at the end of every phase.
 
 - Task: integrate four upstream stacks into Gideon. Project: Codename Gideon.
-- Status: **Stages A to E are built and the benchmark is done. Not tested in the running app. G (final review and report) is open.** Nothing pushed or installed.
-- Branch: `claude/project-thread-j3k6gv`. Worktree: `.claude/worktrees/stacks`. Merged with `origin/main` at `b0a3fa8`.
+- Status: **Stages A to E are built and the benchmark is done. Not tested in the running app. The final review and IMPLEMENTATION_REPORT are done. The pull request waits for the user's word.** Nothing pushed or installed.
+- Branch: `claude/project-thread-j3k6gv`. Worktree: `.claude/worktrees/stacks`. Merged with `origin/main` at `1e926fc`.
 - Updated: 2026-12-12.
 
 ## Done
@@ -23,7 +23,7 @@ Read this first when resuming. Update it at the end of every phase.
 - B and F: the benchmark rules were NOT MET: 28.8% more tokens, 17.4% more cost, no measured gain. All briefs are therefore off until the user switches them on. See [BENCHMARK_RESULTS](BENCHMARK_RESULTS.md).
 
 ## Verified
-- `npm run gate` on the merged tree, 2026-12-12: type-check, 690 TypeScript tests, vite build and the gideon-core Rust tests all pass.
+- `npm run gate` on the merged tree, 2026-12-12: type-check, 703 TypeScript tests, vite build and the gideon-core Rust tests all pass.
 
 ## Decisions (user, 2026-12-11)
 1. Native reimplementation, one manifest per upstream.
@@ -43,7 +43,7 @@ Read this first when resuming. Update it at the end of every phase.
 1. Check the guard, the gate line and the Settings section in the running app.
 2. Optional: a better benchmark, see the last section of BENCHMARK_RESULTS. It runs in a normal terminal only.
 3. D4 seeded-defect runs and the D2 resume test.
-4. G: final review, IMPLEMENTATION_REPORT and the pull request, on the user's word.
+4. G: run `/code-review`, push and open a draft pull request, only on the user's word.
 
 ## Constraints that carry over
 - GIDEON is the only orchestrator. No new agents. Sub-agents run on Haiku or Sonnet.

@@ -1,7 +1,7 @@
 # Security audit: engineering layer
 
 Status: PARTIALLY VERIFIED. Code and tests are reviewed. Nothing has run in a live Claude console yet.
-Date: 2026-12-12. Scope: the command guard, the completion gates, the briefs and the plan and handoff checks. All are active only with the `engineeringLayer` setting, which is off by default.
+Date: 2026-12-12. Scope: the command guard, the completion gates, the briefs and the plan and handoff checks. All are active only with the `engineeringLayer` setting, which is off by default. The briefs also need their own switch.
 
 ## Reviews
 

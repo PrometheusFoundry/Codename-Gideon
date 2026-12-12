@@ -215,7 +215,7 @@ export interface MissionHost {
   freeReason(): string;       // why claude processes run on free models now ("" = on Claude)
   failover(why: string): Promise<boolean>; // Claude is unavailable: move to free models, unless the user turned that off
   setFree(on: boolean): Promise<void>;     // the user's switch: free models only, or back to Claude
-  engineeringOff?(): string[]; // capability ids the user switched off
+  engineeringOff?(): string[]; // ids of the briefs that are off
   engineering?(): boolean;    // Settings → engineering layer: append capability briefs to dispatches
   routes(): string;           // which free model serves which tier, for the orchestrator
   taskTokens?(): number;      // Settings → per-task Claude token cap (0 or missing = none)

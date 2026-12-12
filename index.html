@@ -256,7 +256,7 @@
           <label class="check"><input type="checkbox" name="freeOnly" /> Free models only: GIDEON and every Claude Code console started from now on use the free fallback, then the tiers above if it fails, never Claude</label>
           <label class="check"><input type="checkbox" name="haikuOnNvidia" /> Run read-only Haiku sub-agents (search, tests) on the free NVIDIA light model, in every project (their prompts, including code, go to NVIDIA; Sonnet and Opus stay on Claude)</label>
           <label class="check"><input type="checkbox" name="failover" /> When Claude is capped or down, move GIDEON to the free models on its own</label>
-          <label class="check"><input type="checkbox" name="engineeringLayer" /> Engineering layer (in development): turns on the command guard for Claude consoles (blocks recursive delete of a root or protected path, force push, git reset --hard, git clean -f; needs Claude Code 2.1.295 or later), adds short working briefs to the tasks GIDEON sends, and logs gaps in plans and handoffs</label>
+          <label class="check"><input type="checkbox" name="engineeringLayer" /> Engineering layer (in development): turns on the command guard for Claude consoles (blocks recursive delete of a root or protected path, force push, git reset --hard, git clean -f; needs Claude Code 2.1.295 or later), runs the completion gates, and logs gaps in plans and handoffs. Agent briefs have their own switches below</label>
           <div class="row"><button type="button" id="testModels">Test models</button><small class="hint grow" id="testModelsOut"></small></div>
         </fieldset>
         <fieldset id="engineeringPanel">

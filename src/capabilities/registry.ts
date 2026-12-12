@@ -4,6 +4,7 @@ export interface Capability {
   id: string; source: string; upstreamPath: string; localVersion: string; reuse: "concept" | "adapted" | "copied";
   description: string; requires: string[]; roles: string[]; tier: Tier; permissions: string[]; gate: number | null;
   brief: string; enabled: boolean; status: "ready" | "planned";
+  when?: RegExp; // the task text must match, so a narrow brief does not take one of the few slots
 }
 export interface Manifest { source: string; url: string; commit: string; licence: string; copyright: string; capabilities: Capability[] }
 

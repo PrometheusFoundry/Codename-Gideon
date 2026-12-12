@@ -10,6 +10,7 @@ import { fixGraph, depGate, nextRung } from "./taskstate";
 import { fromTeamRun } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
 import { projectFolder } from "./patterns";
+import { checkPlan } from "./capabilities/checks";
 
 // ---------- types ----------
 interface CmdOut { code: number; stdout: string; stderr: string }
@@ -35,6 +36,7 @@ interface OrchData {
 /** What the orchestrator needs from the board. */
 export interface OrchHost {
   cwd: string;
+  engineering?(): boolean;               // engineering layer on: log plan problems
   save(): void;
   spawnWorker(w: { title: string; command: string; cwd: string; sessionId: string; index: number; count: number; role: string; label: string }): Node | undefined;
   resumeWorker(nodeId: string): void;
@@ -171,6 +173,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
       if (!clis.includes("claude")) throw new Error("Claude Code (claude) is not on PATH; the orchestrator plans with it.");
       const out = await host.runCli(`claude -p --model ${d.masterModel} --allowedTools Read Grep Glob`, planPrompt(d.task, host.cwd, clis, inv, host.memoryPack ? await host.memoryPack(d.task).catch(() => "") : ""));
       d.plan = parsePlan(out);
+      if (host.engineering?.()) for (const p of checkPlan(out)) log(`Plan check: ${p}`);
       d.phase = "planned";
       log(`Planned ${d.plan.workers.length} worker(s) with ${d.masterModel}.`);
     } catch (e) {

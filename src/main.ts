@@ -50,6 +50,7 @@ import { checkSettings, repairSettings } from "./settingscheck";
 import { type Board, type Ctx, type Kind, type Link, type LinkType, type Node, type Profile, type Saved, type Settings, DEFAULT_SETTINGS, uid, esc } from "./types";
 import { safeToken, safeUrl, insideRoot } from "./guard";
 import { SearchAddon } from "@xterm/addon-search";
+import { checkHandoff as handoffProblems } from "./capabilities/checks";
 
 type Status = "stopped" | "idle" | "working" | "needs" | "exited";
 interface Live { ended?: boolean; /* this turn's end already fired */ term: Terminal; fit: FitAddon; ser: SerializeAddon; search: SearchAddon; el: HTMLElement; status: Status; last: number; running: boolean;
@@ -1354,6 +1355,7 @@ function checkHandoff(fromId: string, h: { to: string; note: string; ends: numbe
   handoffs.delete(fromId);
   const brief = lines.slice(begin + 1, end).map((l) => l.replace(/^[\s│┃|⎿●>]+/, "").trimEnd()).filter(Boolean).join("\n");
   const from = nodeOf(fromId)!;
+  if (settings().engineeringLayer) for (const p of handoffProblems(brief)) logEvent(`Handoff check: ${p}`, fromId, "warn");
   send(h.to, `Handoff from ${from.title}:\n${brief}${h.note ? `\n\n${h.note}` : ""}`);
   const rec = boardOf(fromId).handoffLog?.find((x) => x.from === fromId && x.to === h.to && x.status === "requested");
   if (rec) { rec.status = "delivered"; rec.brief = brief.slice(0, 2000); save(); }
@@ -3194,7 +3196,7 @@ function pipelineHost(b: Board, o: Node): PipelineHost {
 
 // ---------- the orchestrator's view of the board ----------
 function orchHost(b: Board, o: Node): OrchHost {
-  return {
+  return { engineering: () => !!settings().engineeringLayer,
     memoryPack: (task: string) => memoryPackFor(String(settings().vaultPath ?? "").trim(), projectFolder(b.name), task),
     vault: () => String(settings().vaultPath ?? "").trim(),
     project: () => b.name,

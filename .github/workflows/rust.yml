@@ -1,10 +1,14 @@
 name: Rust
 
+# Manual only: GitHub Actions minutes are not paid for (Mubeen 2026-12-11), so push/PR runs only failed to start.
+# The required check is local: `npm run gate` (scripts/gate.mjs runs the same steps). Restore the push/pull_request
+# triggers if Actions minutes come back.
 on:
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+  workflow_dispatch:
+
+# Least privilege and commit-pinned actions (rules from ChiefGyk3D/git-your-ship-together, Apache-2.0; no code copied).
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -15,8 +19,10 @@ jobs:
     runs-on: windows-latest
 
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
       with:
         node-version: 22
         cache: npm

@@ -2,6 +2,9 @@
 // Each returns a list of problems; an empty list means the text passes. Callers log them as warnings and never block.
 import { SECRETS } from "../outcomes.ts";
 
+// Regexes below run on at most this many characters of a line, so one huge line cannot stall the app (shortcut: a claim or placeholder past it is not seen).
+const MAXLINE = 500;
+const clip = (t: string) => t.split(/\r?\n/).map((l) => l.slice(0, MAXLINE));
 const str = (v: unknown) => typeof v === "string" ? v.trim() : "";
 // Same id rule as parsePlan in src/orchestrator.ts (not importable: it pulls in the app).
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "w";
@@ -45,11 +48,12 @@ const PLACEHOLDER = /<(?:goal|what|path|files?|sha|command|branch|todo)\b[^<>\n]
 export function checkHandoff(text: string): string[] {
   const t = String(text ?? "");
   if (!t.trim()) return ["handoff is empty"];
-  const out: string[] = [];
+  const out: string[] = [], c = clip(t).join("\n");
   if (t.trim().length < 80) out.push("handoff is too short to carry a task (under 80 characters)");
-  for (const [re, what] of NEED) if (!re.test(t)) out.push(`handoff does not say ${what}`);
-  if (PLACEHOLDER.test(t)) out.push("handoff still has a placeholder");
-  t.split(/\r?\n/).forEach((line, i) => { if (SECRETS.some((re) => new RegExp(re.source, re.flags.replace("g", "")).test(line))) out.push(`line ${i + 1} looks like a secret; name it, never paste it`); });
+  for (const [re, what] of NEED) if (!re.test(c)) out.push(`handoff does not say ${what}`);
+  if (PLACEHOLDER.test(c)) out.push("handoff still has a placeholder");
+  // Secrets are scanned in overlapping windows, so a long line is checked end to end without a slow match.
+  t.split(/\r?\n/).forEach((line, i) => { const hit = (w: string) => SECRETS.some((re) => new RegExp(re.source, re.flags.replace("g", "")).test(w)); let found = false; for (let a = 0; !found && a < Math.max(1, line.length); a += MAXLINE - 100) found = hit(line.slice(a, a + MAXLINE)); if (found) out.push(`line ${i + 1} looks like a secret; name it, never paste it`); });
   return out;
 }
 
@@ -62,7 +66,7 @@ const PASS = /^\s*(?:ok \d+ - |[\u2714\u2713] |PASS[: ]+)(.+?)\s*(?:\(\d[^)]*\))
  *  Limit: this is text evidence only. It cannot tell a pasted or invented run from a real one, or that the test checks the change;
  *  it only stops a bare claim of red-green from reading as proof. A report that claims it without both runs is "unproven". */
 export function redGreen(report: string): "proven" | "unproven" | "not claimed" {
-  const t = typeof report === "string" ? report : "", lines = t.split(/\r?\n/).filter((l) => !/#\s*(skip|todo)\b/i.test(l)), pass = runs(lines, PASS);
+  const t = typeof report === "string" ? report : "", lines = clip(t).filter((l) => !/#\s*(skip|todo)\b/i.test(l)), pass = runs(lines, PASS);
   if (runs(lines, FAIL).some((f) => pass.some((p) => p.i > f.i && p.name === f.name))) return "proven";
-  return CLAIM.test(t) ? "unproven" : "not claimed";
+  return CLAIM.test(lines.join("\n")) ? "unproven" : "not claimed";
 }

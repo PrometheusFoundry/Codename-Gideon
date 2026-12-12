@@ -3,7 +3,7 @@
 Read this first when resuming. Update it at the end of every phase.
 
 - Task: integrate four upstream stacks into Gideon. Project: Codename Gideon.
-- Status: **Stages A and C done. B partly done. D1 guard built and reviewed, not yet tested live; D1 gate wiring not started.** Nothing pushed or installed.
+- Status: **Stages A and C done. B partly done. D1 guard built and reviewed, not yet tested live; D1 gate wiring not started. D2 (mstack) built, review and live check open.** Nothing pushed or installed.
 - Branch: `claude/project-thread-j3k6gv`. Worktree: `.claude/worktrees/stacks`. Merged with `origin/main` at `9ae357a`.
 - Updated: 2026-12-12.
 
@@ -14,9 +14,10 @@ Read this first when resuming. Update it at the end of every phase.
 - B: benchmark in `scripts/bench/` (eight tasks, caps of 0.50 per task and 4 USD per run).
 - CRITIC reviewed the code and found seven issues. All are fixed with tests.
 - D1: blocking guard in `gideon-core/src/cmdguard.rs`, served by `extras.rs` as an HTTP hook, on only with `engineeringLayer`. It shares 131 test vectors with `src/cmdguard.ts`. AEGIS found three medium and two low issues; the medium ones are fixed and the rest are fixed or listed in `SECURITY.md`.
+- D2: five mstack briefs, sent with GIDEON's dispatches only when the setting is on. `checkPlan` logs gaps in orchestrator plans and `checkHandoff` logs gaps in handoffs between consoles (`src/capabilities/checks.ts`). The review follow-up brief is sent only when the task mentions a review, because a dispatch carries three briefs at most.
 
 ## Verified
-- `npm run gate` on the merged tree, 2026-12-12: type-check, 608 TypeScript tests, vite build and the gideon-core Rust tests all pass.
+- `npm run gate` on the merged tree, 2026-12-12: type-check, 616 TypeScript tests, vite build and the gideon-core Rust tests all pass.
 
 ## Decisions (user, 2026-12-11)
 1. Native reimplementation, one manifest per upstream.
@@ -26,13 +27,15 @@ Read this first when resuming. Update it at the end of every phase.
 ## Blocked or not verified
 - The benchmark has never run for real: `claude auth status` reports signed out. The user must run `claude auth login`.
 - `gates.ts` is not wired to the pipeline or missions yet. The main checkout has uncommitted work by another thread in `approval.ts`, `evidence.ts`, `mission.ts` and `pipeline.ts`. Wire the gates after that lands.
+- The D2 test "kill a session, resume from the handoff alone" is NOT RUN. It needs the sign-in.
+- `classifyTask` reads "address the feedback" as a question, so that wording gets no brief.
 - The guard has never run in a live Claude console. The version check's 3 second timeout was not exercised.
 - SkillSpector coverage was partial for all four upstreams.
 
 ## Next actions
 1. Live check of the guard in a real console (needs the sign-in and a dev run of the app).
 2. "Before" benchmark: `node scripts/bench/run.mjs --label before`. Use `--mission` with the base copy of `mission.ts` if it has changed.
-3. D1 gates wiring, then D2 (mstack), D3 (pstack), D4 (gstack).
+3. D1 gates wiring, then D3 (pstack) and D4 (gstack).
 
 ## Constraints that carry over
 - GIDEON is the only orchestrator. No new agents. Sub-agents run on Haiku or Sonnet.

@@ -212,3 +212,13 @@ test("MORE_SECRETS shapes are redacted too", () => {
   const text = renderTaskNote(r) + serializeRecord(r);
   for (const bad of ["hunter2xyz", "eyJhbGci", "abc12345def", "xoxb-1234567890", "PRIVATE KEY-----", "k3y12345"]) assert.ok(!text.includes(bad), bad);
 });
+
+test("gate line: shown in the note, kept on load, absent record unchanged", () => {
+  const r = { ...newRecord({ id: "g1", engine: "mission", project: "P", request: "x", at: "2026-12-12T00:00:00.000Z" }), gates: "Gates R2: 5 pass" };
+  assert.ok(renderTaskNote(r).includes("\nGates R2: 5 pass\n"));
+  assert.equal(parseRecord(serializeRecord(r))?.gates, "Gates R2: 5 pass");
+  const old = newRecord({ id: "g2", engine: "mission", project: "P", request: "x", at: "2026-12-12T00:00:00.000Z" });
+  assert.ok(!("gates" in old) && !serializeRecord(old).includes("gates") && !renderTaskNote(old).includes("Gates"));
+  assert.equal(parseRecord(serializeRecord(old))?.gates, undefined);
+  assert.equal(parseRecord(JSON.stringify({ ...old, gates: 5 })), null);
+});

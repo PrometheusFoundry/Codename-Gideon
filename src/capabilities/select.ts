@@ -48,9 +48,9 @@ export function hint(task: TaskClass, level: Level, caps: Capability[]): string 
 }
 
 /** Active capabilities whose `when` pattern, if any, matches the task text. */
-export const candidates = (text: string): Capability[] => active(MANIFESTS, []).filter((c) => !c.when || c.when.test(text));
+export const candidates = (text: string, disabled: string[] = []): Capability[] => active(MANIFESTS, disabled).filter((c) => !c.when || c.when.test(text));
 
-export const engineeringHint = (text: string, files?: string[]): string => {
+export const engineeringHint = (text: string, files?: string[], disabled: string[] = []): string => {
   const t = classifyTask(text);
-  return hint(t, riskLevel(t, files, text), candidates(text));
+  return hint(t, riskLevel(t, files, text), candidates(text, disabled));
 };

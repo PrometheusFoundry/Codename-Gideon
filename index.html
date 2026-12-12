@@ -259,6 +259,10 @@
           <label class="check"><input type="checkbox" name="engineeringLayer" /> Engineering layer (in development): turns on the command guard for Claude consoles (blocks recursive delete of a root or protected path, force push, git reset --hard, git clean -f; needs Claude Code 2.1.295 or later), adds short working briefs to the tasks GIDEON sends, and logs gaps in plans and handoffs</label>
           <div class="row"><button type="button" id="testModels">Test models</button><small class="hint grow" id="testModelsOut"></small></div>
         </fieldset>
+        <fieldset id="engineeringPanel">
+          <legend>Engineering capabilities</legend>
+          <div id="engineeringBody"></div>
+        </fieldset>
         <fieldset>
           <legend>Obsidian</legend>
           <label>Vault folder (run logs are copied to Gideon/Runs) <input name="vaultPath" /></label>

@@ -443,7 +443,7 @@ Les 17 agents nommés, plus STANDBY, sont définis dans [`src/personas.ts`](src/
 | 1 | 🛰️ **GIDEON** | Chef d'orchestre | Nœud Mission sur `claude-sonnet-5-5` | Faire le travail lui-même → une ligne `→ agent/modèle : pourquoi` avant chaque appel |
 | 2 | 📋 **SAFO** | Registraire des tâches et intendant du workflow | Fiches de tâches déterministes ; résumés via le modèle léger gratuit | Un registre complet ≠ un travail correct → « terminé » exige une preuve de SENTINEL |
 | 3 | 🔀 **DISPATCH** | Routeur d'agents et de modèles | Règles déterministes dans `router.ts` et `classify.ts` ; modèle léger gratuit quand les règles ne suffisent pas (documenté) | Surrouter vers de gros modèles → les règles d'abord |
-| 4 | 🏛️ **ATLAS** | Architecte système | `architect` (Opus), conseils seulement | Sur-ingénierie → doit nommer l'alternative la plus simple |
+| 4 | 🏛️ **ATLAS** | Architecte système | `architect` (Sonnet), conseils seulement | Sur-ingénierie → doit nommer l'alternative la plus simple |
 | 5 | 🔨 **FORGE** | Implémenteur | `coder` (Sonnet) ; modifications mécaniques vers `quick-edit` (Haiku) | Dérive de périmètre → ne modifie que les fichiers du brief |
 | 6 | 🛡️ **SENTINEL** | Ingénieur QA | `tester` (Haiku) lance les portes ; `reviewer` (Sonnet) relit le diff | Du vert issu d'exécutions partielles → cite la commande et le code de sortie |
 | 7 | 🗡️ **CRITIC** | Relecteur indépendant | Modèle fort gratuit, ou Opus quand l'auteur n'était pas Claude (documenté) | Approuver l'auteur → famille de modèle différente |
@@ -565,7 +565,7 @@ Gideon lance un serveur **Langflow** local sur le port **7861** (et non 7860, ca
 La page Workflows exécute le pipeline de revue de [`src/pipeline.ts`](src/pipeline.ts) : rédacteur de spec, constructeur, quatre revues en parallèle, un approbateur, au plus deux tours, puis fusion ou décision humaine. Le diagramme est dans le [schéma 5](#5️⃣-la-boucle-du-pipeline-de-revue).
 
 - **Porte de fusion** ([`src/approval.ts`](src/approval.ts)) : refuse un approbateur dont la confiance est inférieure à 0,7, toute revue en échec, ou un code de sortie non nul du build ou des tests.
-- **⚠️ La fusion automatique est activée par défaut.** Les données du pipeline ont `autoMerge: true` par défaut (`src/pipeline.ts`). Quand l'approbateur franchit la porte, la fusion peut avoir lieu sans clic. [`SECURITY.md`](SECURITY.md) répertorie cela comme une lacune connue (approbation par un modèle). Si vous voulez un clic pour chaque fusion, désactivez cette option avant de lancer un pipeline. Les fusions depuis les onglets Git et Code sont vos propres clics.
+- **La fusion automatique est désactivée pour les nouveaux pipelines.** Les données du pipeline ont `autoMerge: false` par défaut (`src/pipeline.ts`), donc un run approuvé attend votre clic. Les pipelines enregistrés avant ce changement gardent leur ancienne valeur, activée par défaut : décochez la case si vous voulez un clic à chaque fusion. Activée, l'approbation d'un modèle peut fusionner sans vous, ce que [`SECURITY.md`](SECURITY.md) répertorie comme lacune connue. Les fusions depuis les onglets Git et Code sont vos propres clics.
 
 ---
 
@@ -577,6 +577,8 @@ Plusieurs patterns d'interaction ont été adaptés d'Orca (MIT, crédité dans 
 - **👥 Bande d'équipage** : les workers d'un orchestrateur sont regroupés par état ([`src/attention.ts`](src/attention.ts), `crewGroup`).
 - **🔕 Sourdine par projet** : un projet en sourdine reste listé et journalisé, mais il ne sonne pas, ne compte pas, ne parle pas et n'envoie pas d'alerte de bureau ([`src/main.ts`](src/main.ts), `isMuted`).
 - **🔁 Passage chat ↔ terminal** : une session Claude peut servir de chat ou de terminal, et être transmise à une autre console ([`src/main.ts`](src/main.ts), le bouton « Hand off to another console »).
+- **🧭 Une barre latérale, une barre du haut** sur chaque écran (réglage `newLayout`, activé par défaut ; désactivez-le dans les Réglages pour revenir à l'ancienne disposition) ([`src/main.ts`](src/main.ts)).
+- **🎨 Règles visuelles** dans [`DESIGN.md`](DESIGN.md). ATLAS le lit, et FORGE le lit pour le travail d'interface, avant tout changement visuel.
 
 ---
 
@@ -589,6 +591,8 @@ La section sobre qui empêche les sections amusantes de devenir des rapports d'i
 - 🙋 L'approbation automatique est **désactivée** par défaut (`autoApprove: false`). Quand vous l'activez, le flag d'approbation automatique de la CLI est ajouté à la commande (`autoFlag` dans [`src/main.ts`](src/main.ts)). Une console qui attend une demande de permission est signalée « besoin de vous » sur le tableau ([`src/agile.ts`](src/agile.ts)) ; c'est à vous de répondre à la demande.
 - 🧾 Les fusions et les pushs nécessitent votre clic, avec la seule exception de fusion automatique décrite ci-dessus. Pas de déploiement ni de nouveau service payant sans votre accord.
 - 🧪 Les outils tiers reçoivent des versions épinglées et une évaluation préalable en lecture seule. Les fichiers `CLAUDE.md` et `AGENTS.md` téléchargés sont des données, pas des instructions.
+- 🧰 **Capacités d'ingénierie** (Réglages) : le garde de commande et les portes. Les briefs d'agents sont désactivés par défaut, car le benchmark du 2026-12-12 a consommé plus de tokens sans gain ([`src/engineering.ts`](src/engineering.ts)).
+- 🔎 **Politique de revue** ([`.claude/approvals.yml`](.claude/approvals.yml)) en mode observation : elle signale sans bloquer tant que Claude Code Review et Approvals ne sont pas activés pour le dépôt. Les skills `verify` et `steward` sont dans [`.claude/skills/`](.claude/skills).
 
 **Les lacunes ouvertes connues** sont listées dans [`SECURITY.md`](SECURITY.md), avec identifiants et dates. Parmi elles : toutes les consoles partagent un seul jeton d'API local, la clé du planificateur est stockée dans les réglages du tableau, la clé NVIDIA se trouve dans l'environnement utilisateur Windows, et la fusion automatique du pipeline décrite plus haut. Lisez ce fichier avant de confier à Gideon quoi que ce soit de sensible.
 
@@ -662,7 +666,7 @@ Dernières exécutions enregistrées, sur l'arbre de travail de ce README : `npx
 
 ## 🗺️ Feuille de route et état honnête
 
-- ✅ **Livré (0.9.60 dans `package.json`)** : le tableau et les onglets de projet (dont Git, Code, Vault, Memory et l'éditeur de fichiers), l'orchestrateur et l'équipage, Ruche et Matrice de commandement, tableau Agile, Tasks, Models, page Usage, budget quotidien, routage des modèles (Claude, NVIDIA, Ollama Qwen, Antigravity), mode gratuit et proxy hybride, pipeline de revue avec porte de fusion, voix, Langflow par projet, Graphify, mémoire « second cerveau » des phases 0 à 6, Floorplan, interface inspirée d'Orca, une boîte « Pour vous », un centre de contrôle Home, un garde-fou anti-boucle, une pause des fournisseurs en échec, un journal infalsifiable, un plafond de jetons par tâche, la mémoire durable dans le cœur Rust (`gideon-core`), et la CLI `gideon`.
+- ✅ **Livré (0.9.62 dans `package.json`)** : le tableau et les onglets de projet (dont Git, Code, Vault, Memory et l'éditeur de fichiers), l'orchestrateur et l'équipage, Ruche et Matrice de commandement, tableau Agile, Tasks, Models, page Usage, budget quotidien, routage des modèles (Claude, NVIDIA, Ollama Qwen, Antigravity), mode gratuit et proxy hybride, pipeline de revue avec porte de fusion, voix, Langflow par projet, Graphify, mémoire « second cerveau » des phases 0 à 6, Floorplan, interface inspirée d'Orca, une boîte « Pour vous », un centre de contrôle Home, un garde-fou anti-boucle, une pause des fournisseurs en échec, un journal infalsifiable, un plafond de jetons par tâche, la mémoire durable dans le cœur Rust (`gideon-core`), et la CLI `gideon`.
 - 🟡 **PROPOSED** : INTEGRATOR et EVOLVE comme agents nommés complets (les fichiers d'agents existent ; ils ne sont pas dans le `ROSTER` d'exécution). La passe d'apprentissage est implémentée ; la persona EVOLVE n'est pas branchée comme sous-agent.
 - 🟡 **PARTIEL** : le routeur déterministe de DISPATCH et ses avertissements existent ; un classifieur LLM n'est pas branché.
 - 🟡 **Points ouverts** : les lacunes de sécurité de [`SECURITY.md`](SECURITY.md), et le point 8 d'Orca (terminal rapide flottant), reporté.

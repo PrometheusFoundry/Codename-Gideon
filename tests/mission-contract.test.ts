@@ -39,9 +39,9 @@ test("debugger, security and docs are on the roster, delegable and mapped to the
   }
 });
 
-test("Fable 5.2 is a selectable orchestrator label; the default stays Opus 5.5", () => {
-  assert.ok(mission.includes('"claude-fable-5-2": "Fable 5.2"'));
-  assert.ok(mission.includes('model: "claude-opus-5-5", opusSet: true'));
+test("Fable 5.2 and Opus 5.5 are selectable orchestrator labels; the default is Sonnet 5.5", () => {
+  assert.ok(mission.includes('"claude-fable-5-2": "Fable 5.2"') && mission.includes('"claude-opus-5-5": "Opus 5.5'));
+  assert.ok(mission.includes('DEFAULT_ORCHESTRATOR = "claude-sonnet-5-5"') && mission.includes("model: DEFAULT_ORCHESTRATOR, opusSet: true"));
 });
 test("mission wiring: raw report kept apart, fail-closed verdict, guarded relaunch/failover, send result checked", () => {
   assert.ok(mission.includes("c.lastRaw"));

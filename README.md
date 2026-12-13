@@ -52,7 +52,7 @@ You type a task. GIDEON does not start typing code. GIDEON starts *delegating*, 
 
 ```mermaid
 flowchart LR
-    U([🧑 You]) -->|task| G{{🛰️ GIDEON<br/>Opus}}
+    U([🧑 You]) -->|task| G{{🛰️ GIDEON<br/>Sonnet}}
     G -->|"→ agent/model: why"| D[🔀 DISPATCH<br/>picks the model]
     D --> F[🔨 FORGE<br/>codes]
     D --> O[🔮 ORACLE<br/>researches]
@@ -126,7 +126,7 @@ flowchart TB
     subgraph UI["🖼️ Gideon window: vanilla TS + Vite"]
         Board["Board canvas<br/>consoles, notes, kanban, ink"]
         Pages["GIDEON pages<br/>Agile · Tasks · Agents · Models<br/>Usage · Workflows · Knowledge · Activity"]
-        Mission["Mission node<br/>GIDEON on Opus"]
+        Mission["Mission node<br/>GIDEON on Sonnet"]
         Voice["Voice<br/>Whisper in · Kokoro out"]
         Router["Model router<br/>light · general · strong · brain"]
     end
@@ -184,7 +184,7 @@ GIDEON is the only orchestrator. Everybody reports to GIDEON, nobody reports str
 ```mermaid
 flowchart TB
     You(["🧑 You<br/>the only one who approves<br/>skills and merges"])
-    G{{"🛰️ GIDEON<br/>Chief Orchestrator · Opus 5.5"}}
+    G{{"🛰️ GIDEON<br/>Chief Orchestrator · Sonnet 5.5"}}
     You <-->|"tasks · approvals · reports"| G
 
     subgraph Intake["📥 Intake and planning"]
@@ -272,7 +272,7 @@ The main loop. Note the two escape hatches: escalate the model, then ask you.
 sequenceDiagram
     autonumber
     participant U as 🧑 You
-    participant G as 🛰️ GIDEON (Opus)
+    participant G as 🛰️ GIDEON (Sonnet)
     participant O as 🔮 ORACLE (Explore, Haiku)
     participant D as 🔀 DISPATCH
     participant F as 🔨 FORGE (coder)
@@ -440,7 +440,7 @@ The 17 named agents, plus STANDBY, are defined in [`src/personas.ts`](src/person
 
 | # | Agent | Job | Runs as | Known bias → countermeasure |
 |---|---|---|---|---|
-| 1 | 🛰️ **GIDEON** | Chief Orchestrator | Mission node on `claude-opus-5-5` | Doing the work itself → one line `→ agent/model: why` before each call |
+| 1 | 🛰️ **GIDEON** | Chief Orchestrator | Mission node on `claude-sonnet-5-5` | Doing the work itself → one line `→ agent/model: why` before each call |
 | 2 | 📋 **SAFO** | Task Registrar and Workflow Steward | Deterministic task records; summaries via the free light model | Complete record ≠ correct work → "completed" needs SENTINEL evidence |
 | 3 | 🔀 **DISPATCH** | Agent and model router | Deterministic rules in `router.ts` and `classify.ts`; free light model when rules miss (documented) | Over-routing to big models → rules first |
 | 4 | 🏛️ **ATLAS** | Systems Architect | `architect` (Sonnet), advice only | Over-engineering → must name the simplest alternative |
@@ -500,7 +500,7 @@ Because "how much did that cost?" should have an answer that isn't a shrug.
 
 ## 🧠 Model routing: the cheapest brain that fits
 
-[`src/router.ts`](src/router.ts) sends **light / general / strong / brain** work to whatever model Settings names for that tier. The orchestrator stays on Claude Opus; everything else is fair game.
+[`src/router.ts`](src/router.ts) sends **light / general / strong / brain** work to whatever model Settings names for that tier. The orchestrator stays on Claude (Sonnet 5.5 by default, Opus 5.5 per mission); everything else is fair game.
 
 | Provider | Spec | What it's for | Leaves your machine? |
 |---|---|---|---|
@@ -514,7 +514,7 @@ Default tier models (from `DEFAULT_SETTINGS` in [`src/types.ts`](src/types.ts)):
 Things worth knowing:
 
 - 🧩 **Hybrid mode** (on by default, `haikuOnNvidia`): read-only Haiku sub-agents go to the free NVIDIA light model through a local proxy. File-editing Haiku agents, Sonnet and Opus pass straight through to Claude. The proxy is [`src-tauri/src/freeproxy.rs`](src-tauri/src/freeproxy.rs).
-- 🆓 **Free mode**: when Claude is capped or down (or you turn on "Free models only"), every `claude` Gideon starts runs through the local proxy: Qwen first, then the NVIDIA model for its tier. When Claude comes back, so does Opus. Design notes are in [`docs/free-mode.md`](docs/free-mode.md).
+- 🆓 **Free mode**: when Claude is capped or down (or you turn on "Free models only"), every `claude` Gideon starts runs through the local proxy: Qwen first, then the NVIDIA model for its tier. When Claude comes back, so does the orchestrator's own model. Design notes are in [`docs/free-mode.md`](docs/free-mode.md).
 - 🧠 **Second brain**: a free model GIDEON can ask for a second opinion (`gideon llm brain`). It only advises. It does not get the car keys.
 - 🚫 **No paid fallback.** A failed free or Antigravity call falls back at most once to a free model. Configuration errors (auth, bad model id) are shown, not silently rerouted. "Free models only" never reaches a paid cloud CLI.
 - 🔒 **Secrets**: NVIDIA models never see secrets or private diffs unless you allow it. Free-tier terms for NVIDIA are not verified in this repo (see [`AGENTS.md`](AGENTS.md)).

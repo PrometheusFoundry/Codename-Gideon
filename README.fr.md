@@ -52,7 +52,7 @@ Vous tapez une tâche. GIDEON ne commence pas à écrire du code. GIDEON commenc
 
 ```mermaid
 flowchart LR
-    U([🧑 Vous]) -->|tâche| G{{🛰️ GIDEON<br/>Opus}}
+    U([🧑 Vous]) -->|tâche| G{{🛰️ GIDEON<br/>Sonnet}}
     G -->|"→ agent/modèle : pourquoi"| D[🔀 DISPATCH<br/>choisit le modèle]
     D --> F[🔨 FORGE<br/>code]
     D --> O[🔮 ORACLE<br/>recherche]
@@ -126,7 +126,7 @@ flowchart TB
     subgraph UI["🖼️ Fenêtre Gideon : TS natif + Vite"]
         Board["Canevas du tableau<br/>consoles, notes, kanban, encre"]
         Pages["Pages GIDEON<br/>Agile · Tasks · Agents · Models<br/>Usage · Workflows · Knowledge · Activity"]
-        Mission["Nœud Mission<br/>GIDEON sur Opus"]
+        Mission["Nœud Mission<br/>GIDEON sur Sonnet"]
         Voice["Voix<br/>Whisper en entrée · Kokoro en sortie"]
         Router["Routeur de modèles<br/>light · general · strong · brain"]
     end
@@ -184,7 +184,7 @@ GIDEON est le seul orchestrateur. Tout le monde rend compte à GIDEON, personne 
 ```mermaid
 flowchart TB
     You(["🧑 Vous<br/>le seul qui approuve<br/>les skills et les fusions"])
-    G{{"🛰️ GIDEON<br/>Chef d'orchestre · Opus 5.5"}}
+    G{{"🛰️ GIDEON<br/>Chef d'orchestre · Sonnet 5.5"}}
     You <-->|"tâches · approbations · rapports"| G
 
     subgraph Intake["📥 Réception et planification"]
@@ -272,7 +272,7 @@ La boucle principale. Remarquez les deux portes de sortie : escalader le modèle
 sequenceDiagram
     autonumber
     participant U as 🧑 Vous
-    participant G as 🛰️ GIDEON (Opus)
+    participant G as 🛰️ GIDEON (Sonnet)
     participant O as 🔮 ORACLE (Explore, Haiku)
     participant D as 🔀 DISPATCH
     participant F as 🔨 FORGE (coder)
@@ -440,7 +440,7 @@ Les 17 agents nommés, plus STANDBY, sont définis dans [`src/personas.ts`](src/
 
 | # | Agent | Rôle | Tourne en tant que | Biais connu → contre-mesure |
 |---|---|---|---|---|
-| 1 | 🛰️ **GIDEON** | Chef d'orchestre | Nœud Mission sur `claude-opus-5-5` | Faire le travail lui-même → une ligne `→ agent/modèle : pourquoi` avant chaque appel |
+| 1 | 🛰️ **GIDEON** | Chef d'orchestre | Nœud Mission sur `claude-sonnet-5-5` | Faire le travail lui-même → une ligne `→ agent/modèle : pourquoi` avant chaque appel |
 | 2 | 📋 **SAFO** | Registraire des tâches et intendant du workflow | Fiches de tâches déterministes ; résumés via le modèle léger gratuit | Un registre complet ≠ un travail correct → « terminé » exige une preuve de SENTINEL |
 | 3 | 🔀 **DISPATCH** | Routeur d'agents et de modèles | Règles déterministes dans `router.ts` et `classify.ts` ; modèle léger gratuit quand les règles ne suffisent pas (documenté) | Surrouter vers de gros modèles → les règles d'abord |
 | 4 | 🏛️ **ATLAS** | Architecte système | `architect` (Opus), conseils seulement | Sur-ingénierie → doit nommer l'alternative la plus simple |
@@ -500,7 +500,7 @@ Parce que « combien ça a coûté ? » devrait avoir une réponse qui ne soit p
 
 ## 🧠 Routage des modèles, le cerveau le moins cher qui convient
 
-[`src/router.ts`](src/router.ts) envoie les tâches **light / general / strong / brain** vers le modèle que les Réglages désignent pour ce niveau. L'orchestrateur reste sur Claude Opus ; tout le reste est ouvert.
+[`src/router.ts`](src/router.ts) envoie les tâches **light / general / strong / brain** vers le modèle que les Réglages désignent pour ce niveau. L'orchestrateur reste sur Claude (Sonnet 5.5 par défaut, Opus 5.5 au choix par mission) ; tout le reste est ouvert.
 
 | Fournisseur | Spécification | Pour quoi | Quitte votre machine ? |
 |---|---|---|---|
@@ -514,7 +514,7 @@ Modèles par défaut des niveaux (depuis `DEFAULT_SETTINGS` dans [`src/types.ts`
 Points utiles :
 
 - 🧩 **Mode hybride** (activé par défaut, `haikuOnNvidia`) : les sous-agents Haiku en lecture seule vont vers le modèle léger NVIDIA gratuit, via un proxy local. Les agents Haiku qui éditent des fichiers, Sonnet et Opus passent directement à Claude. Le proxy est [`src-tauri/src/freeproxy.rs`](src-tauri/src/freeproxy.rs).
-- 🆓 **Mode gratuit** : quand Claude est plafonné ou en panne (ou si vous activez « Free models only »), chaque `claude` que Gideon lance passe par le proxy local : Qwen d'abord, puis le modèle NVIDIA de son niveau. Quand Claude revient, Opus revient aussi. Les notes de conception sont dans [`docs/free-mode.md`](docs/free-mode.md).
+- 🆓 **Mode gratuit** : quand Claude est plafonné ou en panne (ou si vous activez « Free models only »), chaque `claude` que Gideon lance passe par le proxy local : Qwen d'abord, puis le modèle NVIDIA de son niveau. Quand Claude revient, le modèle de l'orchestrateur revient aussi. Les notes de conception sont dans [`docs/free-mode.md`](docs/free-mode.md).
 - 🧠 **Second cerveau** : un modèle gratuit que GIDEON peut consulter pour un second avis (`gideon llm brain`). Il ne fait que conseiller. Il n'a pas les clés de la voiture.
 - 🚫 **Aucun repli payant.** Un appel gratuit ou Antigravity qui échoue ne revient au plus qu'une fois vers un modèle gratuit. Les erreurs de configuration (authentification, identifiant de modèle invalide) sont affichées, pas réacheminées en silence. « Free models only » n'atteint jamais une CLI cloud payante.
 - 🔒 **Secrets** : les modèles NVIDIA ne voient jamais les secrets ni les diffs privés, sauf si vous l'autorisez. Les conditions gratuites de NVIDIA ne sont pas vérifiées dans ce dépôt (voir [`AGENTS.md`](AGENTS.md)).

@@ -45,7 +45,7 @@ GIDEON (main session) plus 16 named agents. "Always" skills load on every run; "
 
 | Agent | Model | Use for | Not for | Skills: always | Skills: when needed |
 |---|---|---|---|---|---|
-| ATLAS | sonnet | design, interfaces, trade-offs | edits | improve-codebase-architecture, ponytail | module-map, aegis-threat-model, decision-gate-ops |
+| ATLAS | sonnet | design, interfaces, trade-offs; UI looks per `DESIGN.md` | edits | improve-codebase-architecture, ponytail | module-map, aegis-threat-model, decision-gate-ops, icm-architect (repo skill) |
 | FORGE | sonnet | features, fixes, non-trivial edits | commits, installs, files outside the brief | ponytail, tdd, verification-before-completion | systematic-debugging, receiving-code-review, aegis-untrusted-input, webapp-testing, emil-design-eng |
 | SHERLOCK | sonnet | failing tests, crashes | fixing before the cause is shown | systematic-debugging | module-map, tdd, verification-before-completion |
 | AEGIS | sonnet | secrets, network, subprocess, paths, dependencies | edits, touching keys | aegis-threat-model, aegis-untrusted-input | security-checklist, skill-inspector, mcp-audit |
@@ -90,6 +90,7 @@ Missions use `ROSTER` in `src/mission.ts`, not the files above. Haiku: Explore, 
 - `npm run eval:routing`: compares NVIDIA, Haiku and Sonnet; uses paid Claude calls, so run it only after a routing change.
 - `npm run perf`, `npm run backup`, `npm run harden`.
 - MCP in this repo: `bla` only (hardens built artifacts).
+- Design kit (2026-12-13): `DESIGN.md` (Gideon's look; read on UI work), `docs/design/references.md` (outside DESIGN.md files, on demand), repo skill `icm-architect`. OpenUI and Freehand assessed, not installed.
 - Rejected: token-optimizer, snyk agent-scan, skills-janitor. Not installed: squeez, claude-code-router. Reasons in `AGENTS.md`.
 
 ## Knowledge

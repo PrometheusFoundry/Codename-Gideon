@@ -1,3 +1,4 @@
+import { DEFAULT_MISSION_MODEL } from "./models";
 import { clockStep, pastLimit, migrateClock, limitsLine, STOP_MS } from "./sessionclock";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -91,7 +92,7 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
     "",
     "Delegate the doing:",
     "- Think and decide yourself; let sub-agents (the Agent tool) do the searching, reading, editing and testing. Do not do that work in this conversation.",
-    "- You run on Opus, the most expensive model, so your own tool calls are only Agent, gideon commands and a single quick check (git status, git diff, one Read to verify a claim). A trivial one-step edit you may make yourself; anything more goes to a sub-agent.",
+    "- Your context is the longest, so every call you make costs the most: your own tool calls are only Agent, gideon commands and a single quick check (git status, git diff, one Read to verify a claim). A trivial one-step edit you may make yourself; anything more goes to a sub-agent.",
     "- Give each call the cheapest model that can do it well (pass it as the Agent call's model):",
     "  haiku: finding files, reading and summarising code or logs, running tests and builds, mechanical edits (renames, docs, config).",
     "  sonnet: writing or fixing code from a clear brief, writing tests, focused refactors.",
@@ -248,7 +249,8 @@ const arg = (a: string) => (isWin ? crt(a) : sq(a));
 const fresh = (t: { input: number; output: number; cache_write: number }) => t.input + t.output; // fresh = input+output; cache reads and writes count as cached, as in usage.ts
 const fmt = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
 const family = (model: string) => (isFreeModelId(model) ? "free" : /opus/i.test(model) ? "opus" : /sonnet/i.test(model) ? "sonnet" : /haiku/i.test(model) ? "haiku" : /fable/i.test(model) ? "fable" : "other");
-const MODEL_LABEL: Record<string, string> = { "claude-opus-5-5": "Opus 5.5 (GIDEON, recommended)", sonnet: "Sonnet", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
+// Sonnet 5.5 since 2026-12-12 (user decision, scripts/bench): same 5/8 tasks passed as Opus 5.5 at $1.74 against $2.74; Opus won only the architectural refactor.
+const MODEL_LABEL: Record<string, string> = { "claude-sonnet-5-5": "Sonnet 5.5 (GIDEON, recommended)", "claude-opus-5-5": "Opus 5.5 (architecture, large refactors)", sonnet: "Sonnet (latest)", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
 
 const git = (cwd: string, args: string[]) => invoke<{ code: number; stdout: string }>("run_cmd", { cwd, program: "git", args, stdin: null });
 async function gitSnap(cwd: string): Promise<GitSnap | undefined> {
@@ -262,8 +264,8 @@ const CAPPED_MSG = "Session limit reached: confirm a new session to continue";
 
 // ---------- the mission node ----------
 export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
-  const d: MissionData = (n.data ??= { task: "", model: "claude-opus-5-5", opusSet: true, effort: "medium", lean: true, ultracode: false, permission: "acceptEdits", allowCreate: true, history: [] });
-  if (!d.opusSet) { // GIDEON runs on Opus 5.5; sub-agents get any model. A standing Sonnet chat restarts on Opus.
+  const d: MissionData = (n.data ??= { task: "", model: DEFAULT_MISSION_MODEL, opusSet: true, effort: "medium", lean: true, ultracode: false, permission: "acceptEdits", allowCreate: true, history: [] });
+  if (!d.opusSet) { // missions saved before 2026-10-24 only; newer ones keep the model they have
     d.model = "claude-opus-5-5"; d.sonnetSet = d.opusSet = true;
     if (d.current?.chat && d.current.model !== d.model && d.current.status === "ready") d.current = undefined;
   }

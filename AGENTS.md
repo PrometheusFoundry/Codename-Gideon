@@ -2,7 +2,7 @@
 
 # GIDEON team — agents for Gideon
 
-Honest note: these names are documentation. Gideon does not enforce them technically; they map onto the real roster in `src/mission.ts` (ROSTER) and the `gideon` CLI (alias `paddock`). GIDEON runs on `claude-opus-5-5` (user decision; verified working on Claude Code 2.1.310).
+Honest note: these names are documentation. Gideon does not enforce them technically; they map onto the real roster in `src/mission.ts` (ROSTER) and the `gideon` CLI (alias `paddock`). New missions start GIDEON on `claude-sonnet-5-5` (user decision 2026-12-12, after a benchmark); `claude-opus-5-5` stays selectable per mission (Opus verified working on Claude Code 2.1.310).
 
 ## Invocation mechanisms (verified 2026-10-24)
 - Built-in sub-agents (`--agents`): Explore (haiku), quick-edit (haiku), coder (sonnet), tester (haiku), reviewer (sonnet, read-only), researcher (sonnet, read-only web; ORACLE, added 2026-10-31), architect (sonnet; moved from opus 2026-12-06, Opus is the orchestrator only), debugger (sonnet, read+Bash, no edits; SHERLOCK), security (sonnet, read-only; AEGIS), docs (haiku; SCRIBE).
@@ -31,7 +31,7 @@ First word is one status: VERIFIED (checked, with evidence) / PARTIALLY VERIFIED
 - Responsibilities: split tasks, pick the cheapest model, flag if a task will not fit the 4 h session.
 - Habits (from the Ruflo review, 2026-10-24, in the contract in `src/mission.ts`): Tier 0, a mechanical step that an existing command already does goes to `coder` on haiku with only that command, no hand edits; before planning, Explore reads `.paddock/patterns.md` for matching past work; after a verified task, quick-edit appends a 3-line pattern entry there (no secrets). Gideon mirrors the file to the vault as `Gideon/Patterns.md` with each run log.
 - Boundaries: does not edit code itself; never merges without the user.
-- Tools: Agent, `Bash(paddock:*)` plus read-only checks (`npx tsc`, `npm test`, `npm run build`, `git diff/status/log`) without a prompt. Model: claude-opus-5-5 (Mission node).
+- Tools: Agent, `Bash(paddock:*)` plus read-only checks (`npx tsc`, `npm test`, `npm run build`, `git diff/status/log`) without a prompt. Model: claude-sonnet-5-5 by default, claude-opus-5-5 selectable (Mission node).
 
 ### ATLAS — architect
 - Role: design decisions, risk analysis. Personality: skeptical, big-picture.

@@ -17,7 +17,7 @@ import { mountCode, pickSession } from "./codesession";
 import { mountGit } from "./panels";
 import { mountFileEdit } from "./fileedit";
 import { budgetLevel, startOfLocalDay } from "./budget";
-import { MODELS } from "./models";
+import { DEFAULT_MISSION_MODEL, MODELS } from "./models";
 import { memoryAll, openProposals } from "./memoryio";
 import { memoryUserAction, userApproveProposal, userRejectProposal, migratePatterns } from "./memoryadmin";
 import type { LProposal } from "./learning";
@@ -467,9 +467,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const st = ctx.settings(), out: string[] = [], fam = FAMILY.exec(m.id)?.[0].toLowerCase();
     const hit = (spec: unknown) => { const x = String(spec ?? "").trim(); return m.provider === "nvidia" ? x === `nv:${m.id}` : m.provider === "ollama" ? x === `local:${m.id}` : m.provider === "antigravity" ? x === m.id : !!fam && !/^(nv|local|agy):/.test(x) && FAMILY.exec(x)?.[0].toLowerCase() === fam; };
     for (const [spec, label] of [[st.routeLight, "Light"], [st.routeGeneral, "General"], [st.routeStrong, "Strong"], [st.routeFallback, "Fallback"], [st.chatModel, "Chat"]] as const) if (hit(spec)) out.push(label);
-    if (m.provider === "claude" && fam) { // the mission consoles' own model family (default Opus 5.5)
-      const mf = ctx.state().boards.flatMap((b) => b.nodes).filter((n) => n.kind === "mission").map((n) => FAMILY.exec(String(n.data?.model ?? "claude-opus-5-5"))?.[0].toLowerCase());
-      if ((mf.length ? mf : ["opus"]).includes(fam)) out.push("GIDEON orchestrator");
+    if (m.provider === "claude" && fam) { // the mission consoles' own model family (default Sonnet 5.5)
+      const mf = ctx.state().boards.flatMap((b) => b.nodes).filter((n) => n.kind === "mission").map((n) => FAMILY.exec(String(n.data?.model ?? DEFAULT_MISSION_MODEL))?.[0].toLowerCase());
+      if ((mf.length ? mf : ["sonnet"]).includes(fam)) out.push("GIDEON orchestrator");
     }
     return out;
   }

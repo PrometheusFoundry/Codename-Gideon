@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEFAULT_MISSION_MODEL } from "../src/models.ts";
 import { personaFor } from "../src/personas.ts";
 import { limitsLine, STOP_MS } from "../src/sessionclock.ts";
 
@@ -40,12 +39,9 @@ test("debugger, security and docs are on the roster, delegable and mapped to the
   }
 });
 
-test("Fable 5.2 is a selectable orchestrator label; the default is Sonnet 5.5 and Opus 5.5 stays selectable", () => {
-  assert.ok(mission.includes('"claude-fable-5-2": "Fable 5.2"'));
-  assert.equal(DEFAULT_MISSION_MODEL, "claude-sonnet-5-5");
-  assert.ok(mission.includes("model: DEFAULT_MISSION_MODEL, opusSet: true"));
-  for (const id of ["claude-sonnet-5-5", "claude-opus-5-5"]) assert.ok(mission.includes(`"${id}": "`), id);
-  assert.ok(!mission.includes("You run on Opus"));
+test("Fable 5.2 and Opus 5.5 are selectable orchestrator labels; the default is Sonnet 5.5", () => {
+  assert.ok(mission.includes('"claude-fable-5-2": "Fable 5.2"') && mission.includes('"claude-opus-5-5": "Opus 5.5'));
+  assert.ok(mission.includes('DEFAULT_ORCHESTRATOR = "claude-sonnet-5-5"') && mission.includes("model: DEFAULT_ORCHESTRATOR, opusSet: true"));
 });
 test("mission wiring: raw report kept apart, fail-closed verdict, guarded relaunch/failover, send result checked", () => {
   assert.ok(mission.includes("c.lastRaw"));

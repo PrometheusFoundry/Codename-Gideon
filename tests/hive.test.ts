@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spiral, deriveHives, deriveFlow, toLangflow } from "../src/hive.ts";
 import { deriveBoard, type Input } from "../src/agile.ts";
-import { DEFAULT_MISSION_MODEL } from "../src/models.ts";
 import { PERSONA, PERSONAS, personaFor, personaModel } from "../src/personas.ts";
 import { sprite } from "../src/sprites.ts";
 
@@ -78,7 +77,7 @@ test("flow: idle project shows standby roster and a placeholder task", () => {
 test("personas: every crew member shows a model, from its sub-agent type or its agent file; STANDBY has none", () => {
   const all = { ...roster, architect: { model: "opus" } };
   for (const p of PERSONAS) assert.equal(!!personaModel(p, all), p.id !== "standby", p.id);
-  assert.equal(personaModel(PERSONA.gideon, all), DEFAULT_MISSION_MODEL);
+  assert.equal(personaModel(PERSONA.gideon, all), "claude-sonnet-5-5");
   assert.equal(personaModel(PERSONA.forge, all), "sonnet"); assert.equal(personaModel(PERSONA.safo, all), "haiku"); assert.equal(personaModel(PERSONA.critic, all), "opus");
   assert.equal(PERSONAS.filter((p) => !p.ghost).length, 17);
 });

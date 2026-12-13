@@ -3,7 +3,7 @@
 Verified against the agent files, `src/mission.ts` and `src/types.ts` on 2026-12-11. Lines marked PROPOSED are suggestions, not enforced settings.
 
 ### 1. Orchestrator: GIDEON (main session)
-- Model: opusplan in `~/.claude/settings.json` (Opus in plan mode, Sonnet otherwise); effort high. Missions in the Gideon app still start on claude-opus-5-5.
+- Model: opusplan in `~/.claude/settings.json` (Opus in plan mode, Sonnet otherwise); effort high. New missions in the Gideon app start on claude-sonnet-5-5 (2026-12-12).
 - Does: understand the request, plan, split work, choose agent and model, integrate, check evidence, report.
 - Does not: write code, search broadly, read large files or merge. A trivial one-step action is done directly.
 - Before each Agent call, write one line: `-> agent/model: why`. Always pass `subagent_type` and `model`.

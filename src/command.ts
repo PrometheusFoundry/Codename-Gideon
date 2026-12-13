@@ -4,7 +4,7 @@ import { md, mountVault } from "./studios";
 import { PORT as LF_PORT, startProgress, pollEveryMs, flowUrl, isUp as lfIsUp, projectUrl, start as lfStart, stop as lfStop, dataDir as lfDataDir, freeGb, NEEDS_GB, syncProject, type Run } from "./langflow";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, moveCard, parseOutcomes, parseWork, fmtAge, shortModel, toolSummary, type Card, type Col, type ExecState, type Input, type OutcomeIn, type WorkIn } from "./agile";
-import { ROSTER, type MissionControl } from "./mission";
+import { ROSTER, DEFAULT_ORCHESTRATOR, type MissionControl } from "./mission";
 import { openInBrowser } from "./nodes";
 import { nvidiaReady, ollamaHas } from "./router";
 import { CODE_EXT, buildGraph, vaultNoteFor, type NFile, type NGraph } from "./neural";
@@ -467,9 +467,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const st = ctx.settings(), out: string[] = [], fam = FAMILY.exec(m.id)?.[0].toLowerCase();
     const hit = (spec: unknown) => { const x = String(spec ?? "").trim(); return m.provider === "nvidia" ? x === `nv:${m.id}` : m.provider === "ollama" ? x === `local:${m.id}` : m.provider === "antigravity" ? x === m.id : !!fam && !/^(nv|local|agy):/.test(x) && FAMILY.exec(x)?.[0].toLowerCase() === fam; };
     for (const [spec, label] of [[st.routeLight, "Light"], [st.routeGeneral, "General"], [st.routeStrong, "Strong"], [st.routeFallback, "Fallback"], [st.chatModel, "Chat"]] as const) if (hit(spec)) out.push(label);
-    if (m.provider === "claude" && fam) { // the mission consoles' own model family (default Opus 5.5)
-      const mf = ctx.state().boards.flatMap((b) => b.nodes).filter((n) => n.kind === "mission").map((n) => FAMILY.exec(String(n.data?.model ?? "claude-sonnet-5-5"))?.[0].toLowerCase());
-      if ((mf.length ? mf : ["opus"]).includes(fam)) out.push("GIDEON orchestrator");
+    if (m.provider === "claude" && fam) { // the mission consoles' own model family (default DEFAULT_ORCHESTRATOR)
+      const mf = ctx.state().boards.flatMap((b) => b.nodes).filter((n) => n.kind === "mission").map((n) => FAMILY.exec(String(n.data?.model ?? DEFAULT_ORCHESTRATOR))?.[0].toLowerCase());
+      if ((mf.length ? mf : [FAMILY.exec(DEFAULT_ORCHESTRATOR)?.[0].toLowerCase()]).includes(fam)) out.push("GIDEON orchestrator");
     }
     return out;
   }

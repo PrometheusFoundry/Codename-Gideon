@@ -30,8 +30,8 @@ Sessions started from Claude Desktop run inside its MSIX package, so anything th
 
 ## Rules
 - Before pushing or running `/ship`, run `/code-review` on the branch and fix valid findings. Review rules: `REVIEW.md`; invariants every change keeps: `docs/invariants.md`.
-- Never commit unless asked. Merges are local; never push, except through Claude Ship: run `/ship` without asking once a branch is finished and checks pass (user rule 2026-12-01, `docs/integrations/claude-ship.md`). Never merge.
-- Involve agents by need, not by count (user decision 2026-12-11, replaces the 2026-11-08 "all 17 agents in every wave" rule): pick the sub-agents whose context the task needs, skip the rest, report only the ones that ran. Delegating work from Opus to Haiku/Sonnet stays.
+- Commit only when asked or as part of Claude Ship: run `/ship` without asking once a branch is finished and `npm run gate` passes (user rule 2026-12-01, `docs/integrations/claude-ship.md`); it commits, pushes the feature branch and opens a draft PR. Never push otherwise. Never merge: Mubeen merges PRs.
+- Involve agents by need, not by count (user decision 2026-12-11, replaces the 2026-11-08 "all 17 agents in every wave" rule): pick the sub-agents whose context the task needs, skip the rest, report only the ones that ran. Delegation to Haiku/Sonnet sub-agents stays, whichever model the main session runs on.
 - Prefer Bash over PowerShell on this machine.
 - Patch files with the Edit tool or raw-string scripts, not fragile shell escaping.
 - Secrets: `NVIDIA_API_KEY` comes from the environment only. Never log it, write it to files, or put it in a prompt.
@@ -41,7 +41,7 @@ Sessions started from Claude Desktop run inside its MSIX package, so anything th
 General routing, token and approval rules are in the global file and not repeated here. Operating spec: `docs/master-orchestration-v2.md` (17 agents, approved 2026-10-25). Registry and provider details: `AGENTS.md`. Full agent cards: `docs/claude-md-gideon-parameters.md`.
 
 ### Agents and skills
-GIDEON (main session) plus 16 named agents. "Always" skills load on every run; "when needed" skills have triggers in `~/.claude/agents/<name>.md`, at most two per task. Name a skill in the brief to force it.
+GIDEON (main session) plus 16 named agents in `~/.claude/agents/`, for Claude Code sessions. Pass the model in the agent's row on every Agent call; pass sonnet for a haiku row only after a haiku attempt at the same step failed, and say so. Missions inside the app use a different mapping (see below). "Always" skills load on every run; "when needed" skills have triggers in `~/.claude/agents/<name>.md`, at most two per task. Name a skill in the brief to force it.
 
 | Agent | Model | Use for | Not for | Skills: always | Skills: when needed |
 |---|---|---|---|---|---|
@@ -75,7 +75,7 @@ BUGHUNTER (sonnet, read-only) is a helper for AEGIS, SHERLOCK and SENTINEL on Gi
 | Release | SENTINEL, RELEASE; PHOENIX on failure |
 
 ### Agents inside the app
-Missions use `ROSTER` in `src/mission.ts`, not the files above. Haiku: Explore, quick-edit, tester, docs. Sonnet: coder, reviewer, researcher, debugger, security, architect. New missions start on `claude-sonnet-5-5` (user decision 2026-12-13, bench in `docs/integrations/model-layout-2026-12.md`); pick Opus 5.5 per mission for refactors and architecture work.
+Missions use `ROSTER` in `src/mission.ts`, not the files above (there ORACLE is `researcher` on sonnet, SENTINEL is `tester` on haiku). Haiku: Explore, quick-edit, tester, docs. Sonnet: coder, reviewer, researcher, debugger, security, architect. New missions start on `claude-sonnet-5-5` (user decision 2026-12-13, bench in `docs/integrations/model-layout-2026-12.md`); pick Opus 5.5 per mission for refactors and architecture work.
 
 ### Free models
 - light `nvidia/nemotron-3.5-bolt-e4b`; general and brain `minimaxai/minimax-m3.1-flash`; strong `nvidia/nemotron-3.5-lightning-30b-a3b`; local fallback `qwen3.5:0.8b`.

@@ -1,4 +1,3 @@
-import { DEFAULT_MISSION_MODEL } from "./models";
 import { clockStep, pastLimit, migrateClock, limitsLine, STOP_MS } from "./sessionclock";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -61,7 +60,7 @@ export const ROSTER: Record<string, { description: string; prompt: string; tools
   architect: {
     description: "Advice only: hard design decisions, or a bug a coder attempt could not fix.",
     prompt: "Give a concise, decisive recommendation for the question asked: the approach, the files involved and the risks, in at most 15 lines. Read only what you need. Do not edit.",
-    tools: ["Read", "Grep", "Glob", "Skill"], model: "sonnet", effort: "high", maxTurns: 25, // Opus is the orchestrator only (user decision 2026-12-05)
+    tools: ["Read", "Grep", "Glob", "Skill"], model: "sonnet", effort: "high", maxTurns: 25, // Opus is never a sub-agent model (user decision 2026-12-05)
   },
   debugger: {
     description: "Reproduces a bug, finds the root cause and proposes a minimal fix. Does not edit; hand the fix to coder.",
@@ -92,7 +91,7 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
     "",
     "Delegate the doing:",
     "- Think and decide yourself; let sub-agents (the Agent tool) do the searching, reading, editing and testing. Do not do that work in this conversation.",
-    "- Your context is the longest, so every call you make costs the most: your own tool calls are only Agent, gideon commands and a single quick check (git status, git diff, one Read to verify a claim). A trivial one-step edit you may make yourself; anything more goes to a sub-agent.",
+    "- You run on a paid model (Sonnet 5.5 by default, Opus 5.5 when the user picks it), so your own tool calls are only Agent, gideon commands and a single quick check (git status, git diff, one Read to verify a claim). A trivial one-step edit you may make yourself; anything more goes to a sub-agent.",
     "- Give each call the cheapest model that can do it well (pass it as the Agent call's model):",
     "  haiku: finding files, reading and summarising code or logs, running tests and builds, mechanical edits (renames, docs, config).",
     "  sonnet: writing or fixing code from a clear brief, writing tests, focused refactors.",
@@ -107,6 +106,7 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
     "- Never run scripts/apply-baseline.sh with --apply: only the maintainer does that. Plan mode (no --apply) only prints commands; show them to the user.",
     "- Installing Department of Internal Arguments (scripts/install.py) into a project: run it without --apply, show the user the preview, and add --apply only after the user's own OK.",
     "- Any sub-agent may run on any of these models: pick per call by difficulty, not by agent name.",
+    "- Explore, tester and docs run on haiku. Pass sonnet for them only after a haiku attempt at the same step failed, and say so in the → line.",
     "- Your team: Explore (haiku, read-only search), quick-edit (haiku), coder (sonnet), tester (haiku, reports failures only), reviewer (sonnet, read-only review), researcher (sonnet, read-only web research), architect (sonnet, advice only), debugger (sonnet, reproduces and finds root cause, no edits), security (sonnet, read-only threat review), docs (haiku, README/HANDOFF/vault notes). Project sub-agents are available too when their description fits.",
     "- Involve agents by need: pick the ones whose context the task needs, skip the rest, and report only the ones that ran. No agent is required on every task.",
     "- Use debugger for a failing test or unexplained bug before coder; security for diffs touching network, credentials, hooks, subprocess or paths; docs for README, HANDOFF and vault note updates.",
@@ -249,8 +249,9 @@ const arg = (a: string) => (isWin ? crt(a) : sq(a));
 const fresh = (t: { input: number; output: number; cache_write: number }) => t.input + t.output; // fresh = input+output; cache reads and writes count as cached, as in usage.ts
 const fmt = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
 const family = (model: string) => (isFreeModelId(model) ? "free" : /opus/i.test(model) ? "opus" : /sonnet/i.test(model) ? "sonnet" : /haiku/i.test(model) ? "haiku" : /fable/i.test(model) ? "fable" : "other");
-// Sonnet 5.5 since 2026-12-12 (user decision, scripts/bench): same 5/8 tasks passed as Opus 5.5 at $1.74 against $2.74; Opus won only the architectural refactor.
-const MODEL_LABEL: Record<string, string> = { "claude-sonnet-5-5": "Sonnet 5.5 (GIDEON, recommended)", "claude-opus-5-5": "Opus 5.5 (architecture, large refactors)", sonnet: "Sonnet (latest)", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
+// Sonnet 5.5 is the default orchestrator (user decision 2026-12-13, docs/integrations/model-layout-2026-12.md): same pass rate as Opus 5.5 on the 8-task bench at ~37% less cost; Opus won only the refactor.
+export const DEFAULT_ORCHESTRATOR = "claude-sonnet-5-5";
+const MODEL_LABEL: Record<string, string> = { "claude-sonnet-5-5": "Sonnet 5.5 (GIDEON default)", "claude-opus-5-5": "Opus 5.5 (refactors, architecture)", sonnet: "Sonnet", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
 
 const git = (cwd: string, args: string[]) => invoke<{ code: number; stdout: string }>("run_cmd", { cwd, program: "git", args, stdin: null });
 async function gitSnap(cwd: string): Promise<GitSnap | undefined> {
@@ -264,9 +265,9 @@ const CAPPED_MSG = "Session limit reached: confirm a new session to continue";
 
 // ---------- the mission node ----------
 export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
-  const d: MissionData = (n.data ??= { task: "", model: DEFAULT_MISSION_MODEL, opusSet: true, effort: "medium", lean: true, ultracode: false, permission: "acceptEdits", allowCreate: true, history: [] });
-  if (!d.opusSet) { // missions saved before 2026-10-24 only; newer ones keep the model they have
-    d.model = "claude-opus-5-5"; d.sonnetSet = d.opusSet = true;
+  const d: MissionData = (n.data ??= { task: "", model: DEFAULT_ORCHESTRATOR, opusSet: true, effort: "medium", lean: true, ultracode: false, permission: "acceptEdits", allowCreate: true, history: [] });
+  if (!d.opusSet) { // a mission saved before the 2026-10-24 model move gets the current default; later picks are kept.
+    d.model = DEFAULT_ORCHESTRATOR; d.sonnetSet = d.opusSet = true;
     if (d.current?.chat && d.current.model !== d.model && d.current.status === "ready") d.current = undefined;
   }
   d.skills ??= true;

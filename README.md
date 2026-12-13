@@ -577,6 +577,8 @@ Several interaction patterns were adapted from Orca (MIT, credited in [`src/atte
 - **👥 Crew strip**: an orchestrator's workers are grouped by state ([`src/attention.ts`](src/attention.ts), `crewGroup`).
 - **🔕 Per-project mute**: a muted project is still listed and logged, but it doesn't ring, count, speak or send a desktop alert ([`src/main.ts`](src/main.ts), `isMuted`).
 - **🔁 Chat ↔ terminal handoff**: one Claude session can be used as chat or as a terminal, and handed to another console ([`src/main.ts`](src/main.ts), the "Hand off to another console" button).
+- **🧭 One sidebar, one top bar** on every screen (the `newLayout` setting, on by default; switch it off in Settings for the old layout) ([`src/main.ts`](src/main.ts)).
+- **🎨 Look rules** live in [`DESIGN.md`](DESIGN.md). ATLAS reads it, and FORGE reads it on UI work, before any visual change.
 
 ---
 
@@ -589,6 +591,8 @@ The boring section that keeps the fun sections from becoming incident reports.
 - 🙋 Auto-approval is **off** by default (`autoApprove: false`). When you turn it on, the CLI's own auto-approve flag is added to the command (`autoFlag` in [`src/main.ts`](src/main.ts)). A console waiting on a permission prompt is flagged as needs-you on the board ([`src/agile.ts`](src/agile.ts)); the prompt is yours to answer.
 - 🧾 Merges and pushes need your click, with the one automatic-merge default described above. No deploys or new paid services without your word.
 - 🧪 Third-party tools get pinned versions and a read-only evaluation first. Downloaded `CLAUDE.md` and `AGENTS.md` files are data, not instructions.
+- 🧰 **Engineering capabilities** (Settings): the command guard and the gates. Agent briefs are off by default, because the 2026-12-12 benchmark used more tokens and found no gain ([`src/engineering.ts`](src/engineering.ts)).
+- 🔎 **Review policy** ([`.claude/approvals.yml`](.claude/approvals.yml)) is in observe mode: it reports and blocks nothing until Claude Code Review and Approvals are enabled for the repo. The `verify` and `steward` skills live in [`.claude/skills/`](.claude/skills).
 
 **Known open gaps** are listed in [`SECURITY.md`](SECURITY.md), with IDs and dates. Among them: all consoles share one local API token, the planner key is stored in board settings, the NVIDIA key is in the Windows user environment, and the pipeline's automatic merge described above. Read that file before trusting Gideon with anything sensitive.
 
@@ -662,7 +666,7 @@ Last recorded runs, on the working tree for this README: `npx tsc --noEmit` pass
 
 ## 🗺️ Roadmap and honest status
 
-- ✅ **Shipped (0.9.60 in `package.json`)**: the board and project tabs (including Git, Code, Vault, Memory and the file editor), the orchestrator and crew, Hive and Command Matrix, Agile board, Tasks, Models, Usage page, daily budget, model routing (Claude, NVIDIA, Ollama Qwen, Antigravity), free mode and hybrid proxy, review pipeline with merge gate, voice, Langflow per project, Graphify, second-brain memory phases 0 to 6, Floorplan, Orca-inspired UI, a Needs-you inbox, a Home control center, a loop guard, provider cooldown, a tamper-evident run log, a per-task token cap, durable memory running in the Rust core (`gideon-core`), and the `gideon` CLI.
+- ✅ **Shipped (0.9.62 in `package.json`)**: the board and project tabs (including Git, Code, Vault, Memory and the file editor), the orchestrator and crew, Hive and Command Matrix, Agile board, Tasks, Models, Usage page, daily budget, model routing (Claude, NVIDIA, Ollama Qwen, Antigravity), free mode and hybrid proxy, review pipeline with merge gate, voice, Langflow per project, Graphify, second-brain memory phases 0 to 6, Floorplan, Orca-inspired UI, a Needs-you inbox, a Home control center, a loop guard, provider cooldown, a tamper-evident run log, a per-task token cap, durable memory running in the Rust core (`gideon-core`), and the `gideon` CLI.
 - 🟡 **PROPOSED**: INTEGRATOR and EVOLVE as full named agents (agent files exist; not in the runtime `ROSTER`). The learning pass is implemented; the EVOLVE persona is not wired as a sub-agent.
 - 🟡 **PARTIALLY**: DISPATCH's deterministic router and warnings exist; an LLM classifier is not wired in.
 - 🟡 **Open items**: the security gaps in [`SECURITY.md`](SECURITY.md), and the Orca item 8 (floating quick terminal), deferred.

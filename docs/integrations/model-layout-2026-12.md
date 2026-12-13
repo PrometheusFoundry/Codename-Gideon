@@ -1,6 +1,10 @@
 # Model layout per agent (2026-12-12)
 
-Goal: cut Claude token spend without losing quality. Status: PROPOSED. Only the contract line in `src/mission.ts` (Explore, tester and docs stay on haiku) is in this branch; every other row needs Mubeen's decision.
+Goal: cut Claude token spend without losing quality. In this branch: the contract line in `src/mission.ts` that keeps Explore, tester and docs on haiku, and Sonnet 5.5 as the default GIDEON orchestrator (Mubeen's decision 2026-12-13). Other rows are PROPOSED.
+
+## Orchestrator bench (2026-12-13)
+
+Same 8 tasks, `scripts/bench/run.mjs`, one run each side. Opus 5.5: $2.741, 2.38M tokens, 5 of 8 passed. Sonnet 5.5: $1.740, 2.69M tokens, 5 of 8 passed. Opus won the architectural refactor (5/5; Sonnet 2/5 in all four Sonnet runs). Opus hit the $0.50 task budget on handoff and resume, so that task went unscored; Sonnet passed it. Every other task scored the same, with Opus costing 1.2 to 3 times as much. Decision: Sonnet 5.5 default, Opus 5.5 picked per mission for refactors and architecture.
 
 ## Evidence
 

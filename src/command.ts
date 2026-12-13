@@ -468,7 +468,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const hit = (spec: unknown) => { const x = String(spec ?? "").trim(); return m.provider === "nvidia" ? x === `nv:${m.id}` : m.provider === "ollama" ? x === `local:${m.id}` : m.provider === "antigravity" ? x === m.id : !!fam && !/^(nv|local|agy):/.test(x) && FAMILY.exec(x)?.[0].toLowerCase() === fam; };
     for (const [spec, label] of [[st.routeLight, "Light"], [st.routeGeneral, "General"], [st.routeStrong, "Strong"], [st.routeFallback, "Fallback"], [st.chatModel, "Chat"]] as const) if (hit(spec)) out.push(label);
     if (m.provider === "claude" && fam) { // the mission consoles' own model family (default Opus 5.5)
-      const mf = ctx.state().boards.flatMap((b) => b.nodes).filter((n) => n.kind === "mission").map((n) => FAMILY.exec(String(n.data?.model ?? "claude-opus-5-5"))?.[0].toLowerCase());
+      const mf = ctx.state().boards.flatMap((b) => b.nodes).filter((n) => n.kind === "mission").map((n) => FAMILY.exec(String(n.data?.model ?? "claude-sonnet-5-5"))?.[0].toLowerCase());
       if ((mf.length ? mf : ["opus"]).includes(fam)) out.push("GIDEON orchestrator");
     }
     return out;

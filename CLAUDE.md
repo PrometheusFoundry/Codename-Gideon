@@ -75,7 +75,7 @@ BUGHUNTER (sonnet, read-only) is a helper for AEGIS, SHERLOCK and SENTINEL on Gi
 | Release | SENTINEL, RELEASE; PHOENIX on failure |
 
 ### Agents inside the app
-Missions use `ROSTER` in `src/mission.ts`, not the files above. Haiku: Explore, quick-edit, tester, docs. Sonnet: coder, reviewer, researcher, debugger, security, architect. New missions start on `claude-opus-5-5`; `opusplan` can be chosen per mission.
+Missions use `ROSTER` in `src/mission.ts`, not the files above. Haiku: Explore, quick-edit, tester, docs. Sonnet: coder, reviewer, researcher, debugger, security, architect. New missions start on `claude-sonnet-5-5` (user decision 2026-12-12); choose `claude-opus-5-5` for architecture and large refactors, or `opusplan`, per mission.
 
 ### Free models
 - light `nvidia/nemotron-3.5-bolt-e4b`; general and brain `minimaxai/minimax-m3.1-flash`; strong `nvidia/nemotron-3.5-lightning-30b-a3b`; local fallback `qwen3.5:0.8b`.

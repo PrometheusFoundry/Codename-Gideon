@@ -15,7 +15,7 @@ const STEEL: [string, string, string] = ["#6f7680", "#4c525a", "#a3aab3"], GREY:
 const WHITE: [string, string, string] = ["#b8bec6", "#8c939b", "#dfe3e8"], DARKS: [string, string, string] = ["#3b4149", "#2a2f35", "#5f6670"];
 
 export const PERSONAS: Persona[] = [
-  { id: "gideon", num: 1, name: "GIDEON", title: "Chief Orchestrator", usage: "System delegation, task decomposition, dependency resolution.", model: "claude-opus-5-5", head: "swept", torso: "armor", skin: LIGHT, hairC: "#b9bcc2", outfit: STEEL, accent: "#2bbcb3", extras: ["stubble", "orbit"] },
+  { id: "gideon", num: 1, name: "GIDEON", title: "Chief Orchestrator", usage: "System delegation, task decomposition, dependency resolution.", model: "claude-sonnet-5-5", head: "swept", torso: "armor", skin: LIGHT, hairC: "#b9bcc2", outfit: STEEL, accent: "#2bbcb3", extras: ["stubble", "orbit"] },
   { id: "safo", num: 2, name: "SAFO", title: "Workflow Steward", usage: "Task registration, workflow tracking, accountability.", model: "haiku", head: "helmet", torso: "armor", skin: LIGHT, hairC: "#8b929b", outfit: GREY, accent: "#4aa3df", eye: "#d8f1ff", extras: [] },
   { id: "dispatch", num: 3, name: "DISPATCH", title: "Router", usage: "Intelligent routing, model selection, resource allocation.", model: "haiku", head: "bun", torso: "armor", skin: LIGHT, hairC: "#d9b46a", outfit: WHITE, accent: "#2bbcb3", extras: ["headset", "cables"] },
   { id: "atlas", num: 4, name: "ATLAS", title: "Systems Architect", usage: "High-level design, dependency mapping, technical trade-offs.", roster: "architect", head: "helmet", torso: "armor", skin: LIGHT, hairC: "#4b525b", outfit: DARKS, accent: "#e8873a", eye: "#ffd9a8", extras: [] },

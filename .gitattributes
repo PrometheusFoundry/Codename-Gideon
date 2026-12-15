@@ -1,0 +1,2 @@
+# The vendored security-audit skill parses its own Markdown line by line and fails on CRLF.
+.claude/skills/security-audit/** text eol=lf

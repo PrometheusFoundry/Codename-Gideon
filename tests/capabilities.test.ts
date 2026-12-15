@@ -298,6 +298,12 @@ test("pipeline facts: only what the run records; tests, regression, tree, approv
   for (const n of [1, 2, 4, 7, 9]) assert.notEqual(g(r, n).result, "PASS", `gate ${n}`);
   assert.equal(g(r, 4).result, "BLOCKED");
 });
+test("pipeline: the gate's exit code is the tests fact (0 PASS, other or unfinished FAIL, no gate BLOCKED)", () => {
+  assert.equal(g(pg({ gateExit: 0 }), 4).result, "PASS");
+  assert.equal(g(pg({ gateExit: 1 }), 4).result, "FAIL");
+  assert.equal(g(pg({ gateExit: null }), 4).result, "FAIL");
+  assert.equal(g(pg(), 4).result, "BLOCKED");
+});
 test("pipeline: a failing review or security verdict is a FAIL; a missing one is BLOCKED", () => {
   assert.equal(g(pg({ reviews: { ...pass4, ux: "changes" } }), 6).result, "FAIL");
   assert.equal(g(pg({ files: ["src-tauri/x.rs"], reviews: { ...pass4, security: "changes" } }), 5).result, "FAIL");

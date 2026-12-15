@@ -34,3 +34,15 @@ test("shell wsl is a valid choice and is not reset", () => {
   assert.equal((repairSettings(bad({ shell: "wsl" })) as any).shell, "wsl");
   assert.equal(checkSettings(bad({ shell: "zsh" })).length, 1);
 });
+
+import { migrateModels } from "../src/settingscheck.ts";
+test("retired NVIDIA models: old default light route and gpt-oss-20b move off, a user's own choice stays", () => {
+  const r = migrateModels(bad({ routeLight: "nv:nvidia/nemotron-3.5-bolt-e4b", routeGeneral: "nv:openai/gpt-oss-20b", nvidiaModels: "nvidia/nemotron-3.5-bolt-e4b, openai/gpt-oss-20b" }));
+  assert.equal(r.settings.routeLight, DEFAULT_SETTINGS.routeLight);
+  assert.equal(r.settings.routeGeneral, DEFAULT_SETTINGS.routeGeneral);
+  assert.equal(r.settings.nvidiaModels, `nvidia/nemotron-3.5-bolt-e4b, ${DEFAULT_SETTINGS.routeLight.slice(3)}`);
+  assert.deepEqual(r.changed.sort(), ["nvidiaModels", "routeGeneral", "routeLight"]);
+  const mine = migrateModels(bad({ routeLight: "nv:minimaxai/minimax-m3.1-flash" }));
+  assert.equal(mine.settings.routeLight, "nv:minimaxai/minimax-m3.1-flash");
+  assert.deepEqual(migrateModels({ ...DEFAULT_SETTINGS }).changed, []);
+});

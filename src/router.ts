@@ -91,7 +91,8 @@ export function classifyError(msg: string): ErrClass {
   const code = (n: string) => new RegExp(`(?:^|HTTP|status|NVIDIA|Ollama|error)\\s*:?\\s*${n}\\b`, "i").test(m); // a status code, not a bare number ("timed out after 403 ms")
   if (/timed? ?out|timeout|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|fetch failed|network|unreachable/i.test(m)) return "transient";
   if (code("40[13]") || /unauthori[sz]ed|forbidden|invalid[ _-]?(api[ _-]?)?key/i.test(m)) return "auth";
-  if (code("404") || /unknown model|model not found|model .*not found|not enabled/i.test(m)) return "bad-model";
+  if (code("4(?:04|10)") || /unknown model|model not found|model .*not found|not enabled|end of life/i.test(m)) return "bad-model";
+  if (/DEGRADED/.test(m)) return "transient"; // NVIDIA 400 "DEGRADED function cannot be invoked": an outage, so the fallback runs
   if (code("429") || /rate[ _-]?limit|too many requests/i.test(m)) return "rate-limit";
   if (code("5\\d\\d") || /connection/i.test(m)) return "transient";
   return "unknown";

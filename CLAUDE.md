@@ -48,7 +48,7 @@ GIDEON (main session) plus 16 named agents in `~/.claude/agents/`, for Claude Co
 | ATLAS | sonnet | design, interfaces, trade-offs; UI looks per `DESIGN.md` | edits | improve-codebase-architecture, ponytail | module-map, aegis-threat-model, decision-gate-ops, icm-architect (repo skill) |
 | FORGE | sonnet | features, fixes, non-trivial edits | commits, installs, files outside the brief | ponytail, tdd, verification-before-completion | systematic-debugging, receiving-code-review, aegis-untrusted-input, webapp-testing, emil-design-eng |
 | SHERLOCK | sonnet | failing tests, crashes | fixing before the cause is shown | systematic-debugging | module-map, tdd, verification-before-completion |
-| AEGIS | sonnet | secrets, network, subprocess, paths, dependencies | edits, touching keys | aegis-threat-model, aegis-untrusted-input | security-checklist, skill-inspector, mcp-audit |
+| AEGIS | sonnet | secrets, network, subprocess, paths, dependencies | edits, touching keys | aegis-threat-model, aegis-untrusted-input | security-checklist, skill-inspector, mcp-audit, security-audit (repo skill) |
 | CRITIC | sonnet | reviewing work it did not write | fixing what it finds | review | ponytail-review, aegis-untrusted-input, verification-before-completion |
 | INTEGRATOR | sonnet | schemas, MCP, APIs, providers | unapproved dependencies | aegis-untrusted-input, mcp-audit | skill-inspector, live-proof-gate-ops, verification-before-completion |
 | EVOLVE | sonnet | learning pass after every 5th mission | approving or installing anything | replay-learnings, skill-audit | agent-eval-harness-ops, skill-forge-ops, write-a-skill, token-efficiency |

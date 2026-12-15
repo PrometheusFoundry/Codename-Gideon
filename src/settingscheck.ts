@@ -51,7 +51,7 @@ export function migrateModels(s: Settings): { settings: Settings; changed: strin
   if (typeof out.nvidiaModels === "string") {
     const ids = (out.nvidiaModels as string).split(",").map((x) => x.trim()).filter(Boolean), keep = ids.filter((x) => !RETIRED_NV.includes(x));
     const light = String(out.routeLight ?? ""); // the light route must be enabled, or the router refuses it
-    if (light.startsWith("nv:") && !keep.includes(light.slice(3))) keep.push(light.slice(3));
+    if (changed.includes("routeLight") && light.startsWith("nv:") && !keep.includes(light.slice(3))) keep.push(light.slice(3)); // only for a route this function just moved
     if (keep.join(",") !== ids.join(",")) { out.nvidiaModels = keep.join(", "); changed.push("nvidiaModels"); }
   }
   return { settings: out as unknown as Settings, changed };

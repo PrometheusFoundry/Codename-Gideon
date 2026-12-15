@@ -71,3 +71,6 @@ test("contract carries the ChiefGyk3D-suite rules (done means verified, shared t
   for (const s of ["Done means verified:", "Several sessions share this working tree", "npm run impacted --"]) assert.ok(mission.includes(s), s);
   assert.ok(mission.includes('import { checkCommand } from "./cmdguard"'));
 });
+test("contract carries stop/redact brief fields and live PR check", () => {
+  for (const s of ["Stop when (", "Redact (", "gh pr view", "npm run board:audit"]) assert.ok(mission.includes(s), s);
+});

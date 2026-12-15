@@ -48,7 +48,7 @@ const paintVoice = (v: string) => { const b = document.getElementById("micBtn");
 onVoiceState(paintVoice); queueMicrotask(() => paintVoice(voiceState()));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && voiceState() === "speaking") stopSpeaking(); });
 import { chirp, chirpFor, greet } from "./chirp";
-import { checkSettings, repairSettings } from "./settingscheck";
+import { checkSettings, repairSettings, migrateModels } from "./settingscheck";
 import { type Board, type Ctx, type Kind, type Link, type LinkType, type Node, type Profile, type Saved, type Settings, DEFAULT_SETTINGS, uid, esc } from "./types";
 import { safeToken, safeUrl, insideRoot } from "./guard";
 import { NAV, SETTINGS as NAV_SETTINGS, digitFor } from "./nav";
@@ -3970,6 +3970,7 @@ document.addEventListener("keydown", (e) => {
     const raw = await invoke<string>("load_state");
     if (raw) state = JSON.parse(raw);
     if (state.settings) { const bad = checkSettings({ ...DEFAULT_SETTINGS, ...state.settings }); if (bad.length) { console.warn("settings repaired:", bad.map((p) => `${p.field} (${p.problem})`).join(", ")); state.settings = repairSettings({ ...DEFAULT_SETTINGS, ...state.settings }); } }
+    if (state.settings) { const m = migrateModels({ ...DEFAULT_SETTINGS, ...state.settings }); if (m.changed.length) { console.warn("retired models replaced:", m.changed.join(", ")); state.settings = m.settings; } }
   } catch (e) {
     canSave = false;
     message(`Your saved boards (boards.json in the app data folder) could not be read, so Gideon will not save ` +

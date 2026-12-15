@@ -74,11 +74,12 @@ export const DEFAULT_SETTINGS: Settings = {
   // Matrix 2026-10-24 (docs/gideon-directive-assessment.md §5): bolt-e4b 0.2-0.5 s, minimax-m3.1-flash 0.2-0.7 s, lightning 2-5 s, all PASS
   // (text, classify, JSON, tools). super-vl answers as private/nvidia/nemotron-3.5-super-120b-a12b, gpt-oss-20b 7-13 s: kept as options only.
   // deepseek-v4.1-flash and glm-5.3-flash timed out at 60 s.
-  routeLight: "nv:nvidia/nemotron-3.5-bolt-e4b", routeGeneral: "nv:minimaxai/minimax-m3.1-flash", routeStrong: "nv:nvidia/nemotron-3.5-lightning-30b-a3b",
+  // Light: bolt-e4b answers 400 DEGRADED at NVIDIA (live check 2026-12-15); qwen4-35b-a3b 0.3-0.7 s, text and tool calls PASS.
+  routeLight: "nv:qwen/qwen4-35b-a3b", routeGeneral: "nv:minimaxai/minimax-m3.1-flash", routeStrong: "nv:nvidia/nemotron-3.5-lightning-30b-a3b",
   freeOnly: false, haikuOnNvidia: true, failover: true, engineeringLayer: false,
   routeBrain: "nv:minimaxai/minimax-m3.1-flash", // sharpest free model on a real code review, 2026-10-31 trial (AGENTS.md)
   routeFallback: "local:qwen3.5:0.8b", // PASS all four local cases 2026-10-24 (docs/olmatrix.mjs); qwen3.5:2b is no longer installed
-  nvidiaModels: "nvidia/nemotron-3.5-bolt-e4b, minimaxai/minimax-m3.1-flash, nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b, openai/gpt-oss-20b",
+  nvidiaModels: "nvidia/nemotron-3.5-bolt-e4b, minimaxai/minimax-m3.1-flash, nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b, qwen/qwen4-35b-a3b", // gpt-oss-20b reached end of life 2026-11-18 (410)
   langflowLinks: "",
   chatModel: "auto",
   langflowAuto: true,

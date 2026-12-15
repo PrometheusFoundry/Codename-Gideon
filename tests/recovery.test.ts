@@ -146,3 +146,8 @@ test("wave4: sidebar note shows unread always, read ones for an hour only", asyn
   assert.equal(showNote({ read: true, at: now - 1000 }, now), true);
   assert.equal(showNote({ read: true, at: now - HOUR_MS - 1 }, now), false);
 });
+
+test("NVIDIA outage and retirement are classified", () => {
+  assert.equal(classifyError(`NVIDIA 400: {"detail":"Function id '9fd8': DEGRADED function cannot be invoked"}`), "transient");
+  assert.equal(classifyError("NVIDIA 410: The model 'openai/gpt-oss-20b' has reached its end of life"), "bad-model");
+});

@@ -36,3 +36,23 @@ export function repairSettings(s: Settings): Settings {
   for (const p of checkSettings(s)) fixed[p.field] = p.fixed;
   return fixed as unknown as Settings;
 }
+
+// Models NVIDIA retired or that stopped answering. A saved value that is still the old default was never the user's choice,
+// so it follows the new default; a model the user picked on purpose is kept (the router's fallback covers an outage).
+const RETIRED_NV = ["openai/gpt-oss-20b"]; // 410 end of life, 2026-11-18
+const OLD_DEFAULTS: Partial<Record<keyof Settings, string>> = { routeLight: "nv:nvidia/nemotron-3.5-bolt-e4b" }; // 400 DEGRADED, 2026-12-15
+
+/** Moves saved settings off retired NVIDIA models. Pure; returns the changed field names (never values). */
+export function migrateModels(s: Settings): { settings: Settings; changed: string[] } {
+  const out = { ...s } as Record<string, unknown>, d = DEFAULT_SETTINGS as unknown as Record<string, unknown>, changed: string[] = [];
+  for (const [f, old] of Object.entries(OLD_DEFAULTS)) if (out[f] === old && d[f] !== old) { out[f] = d[f]; changed.push(f); }
+  for (const f of ["routeLight", "routeGeneral", "routeStrong", "routeBrain", "routeFallback", "chatModel", "dumpModel", "voiceBrain"])
+    if (typeof out[f] === "string" && RETIRED_NV.includes((out[f] as string).replace(/^nv:/, "").trim())) { out[f] = d[f]; changed.push(f); }
+  if (typeof out.nvidiaModels === "string") {
+    const ids = (out.nvidiaModels as string).split(",").map((x) => x.trim()).filter(Boolean), keep = ids.filter((x) => !RETIRED_NV.includes(x));
+    const light = String(out.routeLight ?? ""); // the light route must be enabled, or the router refuses it
+    if (light.startsWith("nv:") && !keep.includes(light.slice(3))) keep.push(light.slice(3));
+    if (keep.join(",") !== ids.join(",")) { out.nvidiaModels = keep.join(", "); changed.push("nvidiaModels"); }
+  }
+  return { settings: out as unknown as Settings, changed };
+}

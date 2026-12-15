@@ -14,7 +14,8 @@ function score(q: string, s: string) {
   return i === q.length ? sc - t.length * 0.01 : 0;
 }
 
-export function quickOpen(items: () => QuickItem[], files: () => Promise<QuickItem[]>) {
+/** `typed` adds rows made from the text in the box (e.g. "Ask GIDEON: ..."); they follow the matches, and lead when nothing matches. */
+export function quickOpen(items: () => QuickItem[], files: () => Promise<QuickItem[]>, typed?: (text: string) => QuickItem[]) {
   document.querySelector("#quickDlg")?.remove();
   const dlg = el("dialog") as HTMLDialogElement;
   dlg.id = "quickDlg";
@@ -29,6 +30,7 @@ export function quickOpen(items: () => QuickItem[], files: () => Promise<QuickIt
     const q = input.value.toLowerCase().trim();
     shown = all.map((it) => ({ it, s: score(q, it.label) * (it.kind === "file" ? 0.8 : 1) })).filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s).slice(0, 40).map((x) => x.it);
+    if (typed && input.value.trim()) shown = [...shown, ...typed(input.value.trim())];
     sel = Math.min(sel, Math.max(0, shown.length - 1));
     list.replaceChildren(...shown.map((it, i) => {
       const r = el("button", "qoRow" + (i === sel ? " on" : ""));

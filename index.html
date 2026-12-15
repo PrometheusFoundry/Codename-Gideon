@@ -33,6 +33,7 @@
       <span class="grow"></span>
       <div id="barStatus" data-panel="status"></div>
       <div id="mission"></div>
+      <button id="dockBtn" title="GIDEON panel: chat and approvals (Ctrl+Shift+G)" aria-label="GIDEON panel" aria-controls="gdock" aria-expanded="false"><i data-lucide="message-square"></i></button>
       <button id="ctrlBtn" title="Control center: every project at a glance" aria-label="Control center"><i data-lucide="layout-grid"></i></button>
       <div class="menu" id="inboxWrap">
         <button id="inboxBtn" title="Inbox: what needs you"><i data-lucide="inbox"></i><span id="inboxCount" hidden>0</span></button>
@@ -49,6 +50,8 @@
     </nav>
 
     <main id="board"></main>
+    <!-- GIDEON dock (new layout): the global chat and approvals beside every screen. Built by src/command.ts. -->
+    <aside id="gdock" aria-label="GIDEON panel"></aside>
     <div id="ctrl" role="dialog" aria-modal="true" aria-label="Control center" hidden></div>
 
     <!-- Board tools. Old layout: two floating icon rails. New layout: one labelled toolbar; the right rail becomes its More menu. -->

@@ -48,7 +48,7 @@ const paintVoice = (v: string) => { const b = document.getElementById("micBtn");
 onVoiceState(paintVoice); queueMicrotask(() => paintVoice(voiceState()));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && voiceState() === "speaking") stopSpeaking(); });
 import { chirp, chirpFor, greet } from "./chirp";
-import { checkSettings, repairSettings } from "./settingscheck";
+import { checkSettings, repairSettings, migrateModels } from "./settingscheck";
 import { type Board, type Ctx, type Kind, type Link, type LinkType, type Node, type Profile, type Saved, type Settings, DEFAULT_SETTINGS, uid, esc } from "./types";
 import { safeToken, safeUrl, insideRoot } from "./guard";
 import { NAV, SETTINGS as NAV_SETTINGS, digitFor } from "./nav";
@@ -59,7 +59,7 @@ import { checkHandoff as handoffProblems } from "./capabilities/checks";
 type Status = "stopped" | "idle" | "working" | "needs" | "exited";
 interface Live { ended?: boolean; /* this turn's end already fired */ term: Terminal; fit: FitAddon; ser: SerializeAddon; search: SearchAddon; el: HTMLElement; status: Status; last: number; running: boolean;
   since: number; hooked: boolean; loopAt: number; decoder: TextDecoder; mark?: IMarker /* where this app session's process output starts */
-  changed?: number /* Date.now() of the last status change, for the switcher's order and age */ }
+  changed?: number /* Date.now() of the last status change, for the switcher's order and age */; started?: number /* Date.now() when its process was spawned, for Processes uptime */ }
 interface Agent { id: string; name: string; command: string; resume?: string; configEnv?: string; autoFlag?: string }
 
 // Each agent is just the CLI the user already has on PATH. `resume` is that CLI's own native resume;
@@ -850,9 +850,20 @@ function openQuick() {
   const b = active();
   const cmd = (label: string, hint: string, run: () => void) => ({ label, hint, kind: "command" as const, run });
   // Same list, labels and number keys as the sidebar (src/nav.ts).
-  const navItems = [...NAV, NAV_SETTINGS].map((n) => cmd(`Go to ${n.label}`, digitFor(n.id) ? `${digitFor(n.id)} · ${n.hint}` : n.hint, () => gideon?.nav(n.id)));
-  if (!b) return quickOpen(() => navItems, async () => []);
+  const nl = newLayout();
+  const navItems = [...NAV, NAV_SETTINGS].filter((n) => nl || n.id !== "processes").map((n) => cmd(`Go to ${n.label}`, nl && digitFor(n.id) ? `${digitFor(n.id)} · ${n.hint}` : n.hint, () => gideon?.nav(n.id)));
+  // New layout: GIDEON's panel and every live process (open it, or stop it after a confirmation), and "Ask GIDEON: <typed text>".
+  const ctl = () => !nl ? [] : [
+    cmd("Toggle GIDEON panel", "Ctrl+Shift+G", () => gideon?.dock()),
+    ...(gideon?.procs() ?? []).filter((p) => p.status !== "stopped").flatMap((p) => [
+      cmd(`Open: ${p.name}`, `${p.kind} · ${p.project}`, () => goTo(p.go)),
+      ...(p.stop ? [cmd(`Stop: ${p.name}`, `${p.kind} · ${p.project} · asks first`, () => void gideon?.stop(p.stop!))] : []),
+    ]),
+  ];
+  const typed = nl ? (text: string) => [cmd(`Ask GIDEON: ${text}`, "opens the panel and sends it", () => gideon?.ask(text))] : undefined;
+  if (!b) return quickOpen(() => [...navItems, ...ctl()], async () => [], typed);
   quickOpen(() => [
+    ...ctl(),
     // Empty query: what needs you comes first (attention order), each row with its live dot and how long ago it changed.
     ...state.boards.filter((x) => x.cwd === b.cwd).flatMap((x) => consoles(x).map((n) => {
       const L = live.get(n.id), status = L?.status ?? "stopped", changed = L?.changed ?? 0;
@@ -896,7 +907,7 @@ function openQuick() {
     cmd("Settings", "", () => $<HTMLButtonElement>("#settingsBtn").click()),
     ...navItems,
   ], async () => (await invoke<string[]>("list_files", { root: b.cwd, ext: "*" })).map((f) => ({
-    label: f, hint: "file", kind: "file" as const, run: () => { addNode({ kind: "file", title: f.split("/").pop()!, data: { path: `${b.cwd}/${f}` } }); } })));
+    label: f, hint: "file", kind: "file" as const, run: () => { addNode({ kind: "file", title: f.split("/").pop()!, data: { path: `${b.cwd}/${f}` } }); } })), typed);
 }
 
 /** Drop files on a console: they're copied into the project's .paddock/drops (git-ignored) and their paths typed at the prompt. */
@@ -1049,6 +1060,7 @@ async function startConsole(b: Board, n: Node, resume: boolean) {
     await invoke("pty_spawn", { id: n.id, command, cwd: n.cwd ?? b.root ?? b.cwd, env: n.env ?? {}, shell: n.data?.shell ?? settings().shell,
       cols: L.term.cols, rows: L.term.rows });
     if (command.includes(" --remote-control ")) linkThread(n, spawnedAt).catch(() => {});
+    L.started = Date.now();
     setStatus(n.id, "idle");
     logEvent(`${n.title} started${b.floor ? ` on ${b.floor.branch}` : ""}`, n.id);
     if (!document.activeElement?.matches("input, textarea, select, [contenteditable]")) L.term.focus();
@@ -2631,6 +2643,7 @@ const SHORTCUTS: Record<string, [string, string]> = {
   home: ["Projects home", "Ctrl+Shift+H"],
   fit: ["Fit everything in view", "Ctrl+Shift+F"],
   quickOpen: ["Quick open: consoles, commands, files", "Ctrl+Shift+P"],
+  dock: ["GIDEON panel: chat and approvals", "Ctrl+Shift+G"],
 };
 const comboOf = (e: KeyboardEvent) => {
   if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return "";
@@ -2673,6 +2686,7 @@ function handleShortcut(e: KeyboardEvent) {
   if (action === "home") goHome();
   if (action === "fit") fitAll();
   if (action === "quickOpen") openQuick();
+  if (action === "dock") { if (!newLayout()) return false; gideon?.dock(); } // old layout: let the key reach the terminal
   return true;
 }
 
@@ -3970,6 +3984,7 @@ document.addEventListener("keydown", (e) => {
     const raw = await invoke<string>("load_state");
     if (raw) state = JSON.parse(raw);
     if (state.settings) { const bad = checkSettings({ ...DEFAULT_SETTINGS, ...state.settings }); if (bad.length) { console.warn("settings repaired:", bad.map((p) => `${p.field} (${p.problem})`).join(", ")); state.settings = repairSettings({ ...DEFAULT_SETTINGS, ...state.settings }); } }
+    if (state.settings) { const m = migrateModels({ ...DEFAULT_SETTINGS, ...state.settings }); if (m.changed.length) { console.warn("retired models replaced:", m.changed.join(", ")); state.settings = m.settings; } }
   } catch (e) {
     canSave = false;
     message(`Your saved boards (boards.json in the app data folder) could not be read, so Gideon will not save ` +

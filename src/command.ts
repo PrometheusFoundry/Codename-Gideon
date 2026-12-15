@@ -23,7 +23,8 @@ import { memoryUserAction, userApproveProposal, userRejectProposal, migratePatte
 import type { LProposal } from "./learning";
 import type { Memory } from "./memory";
 import { proposalView, actionsFor, bestSource, conflictGroups, filterNotes, projects as memProjects, scopeLabel, type MemAction } from "./memorytab.ts";
-import { NAV as NAV_ITEMS, SETTINGS as NAV_SETTINGS, digitFor, type NavId } from "./nav";
+import { NAV as NAV_ITEMS, SETTINGS as NAV_SETTINGS, digitFor, dockWidth, type NavId } from "./nav";
+import { buildProcs, filterProcs, runningCount, type Proc } from "./procs";
 import { COST_LABEL, dayBounds, liveLimits, type Totals, type UsageSummary } from "./usage";
 
 // GIDEON command center: the landing view. It only reads app state through the context main.ts hands in;
@@ -32,7 +33,7 @@ import { COST_LABEL, dayBounds, liveLimits, type Totals, type UsageSummary } fro
 export interface CommandCtx {
   state(): Saved;
   settings(): Settings;
-  live(): Map<string, { status: string; last: number; running: boolean; since: number }>;
+  live(): Map<string, { status: string; last: number; running: boolean; since: number; started?: number }>;
   events(): { at: number; text: string; node?: string; kind: "info" | "warn" | "error" }[];
   notifs(): { id: string; node?: string; title: string; body: string; at: number; read: boolean }[];
   agentName(id?: string): string;
@@ -64,8 +65,10 @@ export interface CommandCtx {
   kill(nodeId: string): void;
   save(): void;
 }
-export interface CommandApi { show(page?: Page): void; nav(id: string): void; hide(): void; visible(): boolean; openProject(cwd: string): void; openCode(cwd: string, sessionId: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void; runMigration(): Promise<void> }
-export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "usage" | "project";
+export interface CommandApi { show(page?: Page): void; nav(id: string): void; hide(): void; visible(): boolean; openProject(cwd: string): void; openCode(cwd: string, sessionId: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void; runMigration(): Promise<void>;
+  /** GIDEON dock (new layout): open, close or toggle it; send text to the global chat; live processes; stop one after asking. */
+  dock(open?: boolean): void; ask(text: string): void; procs(): Proc[]; stop(id: string): Promise<void> }
+export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "usage" | "processes" | "project";
 type PTab = "overview" | "chat" | "code" | "git" | "threads" | "tasks" | "files" | "instructions" | "memory" | "vault" | "workflows" | "settings";
 const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["code", "Code"], ["git", "Git"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["vault", "Vault"], ["workflows", "Workflows"], ["settings", "Settings"]];
 
@@ -77,7 +80,7 @@ const I: Record<string, string> = {
   workflows: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.3 11l7.4-4M8.3 13l7.4 4"/>',
   knowledge: '<path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5z"/><path d="M12 6v13.5"/>',
   agile: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="9.5" y="4" width="5" height="10" rx="1"/><rect x="16" y="4" width="5" height="13" rx="1"/>',
-  usage: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  usage: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', processes: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 14h3l1.5-3 2 6 1.5-3H17"/>',
   activity: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
   boards: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>', at: '<circle cx="12" cy="12" r="3.5"/><path d="M15.5 8.5v5a2.5 2.5 0 005 0V12a8.5 8.5 0 10-3.4 6.8"/>',
@@ -124,7 +127,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   // Usage (wave 4): rows come from the Rust scan of Claude transcripts plus llm-usage.jsonl; everything is derived in usage.ts.
   let uS: UsageSummary | undefined, uAt = 0, uTryAt = 0, uBusy = false, uTried = false; // uAt is set only together with uS
   const dismissed = new Set<string>();
-  let tFilter = "all", tQuery = "", aFilter = "all", outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false, hiveProj = "";
+  let procF: "running" | "all" = "running", tFilter = "all", tQuery = "", aFilter = "all", outcomes: OutcomeIn[] = [], work: WorkIn[] = [], view: "kanban" | "table" = "kanban", inspId: string | null = null, fModel = "", fState = "", fProj = "", fAgent = "", formFor: string | null = null /* "new" or a card id */, dragging = false, hiveProj = "";
   // Knowledge: one neural graph per project (a project = a board folder). Built on demand, kept until Rescan.
   let neural: NeuralView | null = null, nStatus = "", matrix: MatrixView | null = null;
   const nGraphs = new Map<string, { g: NGraph; abs: string[]; at: number }>(), nLoading = new Set<string>();
@@ -218,6 +221,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     }
     return out;
   }
+  const procs = () => buildProcs(ctx.state().boards, ctx.live(), projLabel, Date.now(), performance.now());
   function audit() {
     const rows: { at: number; text: string; sub: string; tone: string; kind: string }[] = [];
     for (const e of ctx.events()) rows.push({ at: e.at, text: e.text, sub: "", tone: e.kind === "error" ? "bad" : e.kind === "warn" ? "wait" : "info", kind: e.kind });
@@ -498,6 +502,22 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return card("Daily tokens", "last 7 days", `<div class="gdUChart">${cols}</div><div class="gdULegend"><span><i class="c"></i>Claude</span><span><i class="n"></i>NVIDIA</span><span><i class="o"></i>Ollama</span></div>`);
   }
 
+  // ----- Processes page: every live agent process, with Open and Stop -----
+  const PCHIP: Record<Proc["status"], [string, string]> = { working: ["run", "Working"], needs: ["wait", "Needs you"], idle: ["dim", "Idle"], stopped: ["bad", "Stopped"] };
+  function procBar() {
+    const all = procs();
+    return ([["running", "Running", runningCount(all)], ["all", "All", all.length]] as const).map(([id, l, n]) => `<button class="gdSeg${procF === id ? " on" : ""}" data-pf="${id}">${l}<i>${n}</i></button>`).join("");
+  }
+  function procList() {
+    const all = procs(), l = filterProcs(all, procF), now = Date.now();
+    if (!l.length) return richEmpty("processes", all.length ? "Nothing is running" : "No processes yet", all.length ? 'Choose "All" to see the ones that stopped.' : "Start an agent on a board or give GIDEON a task. Live processes appear here.", '<button class="gdBtn primary" data-nav="boards">Open Boards</button>');
+    const row = (p: Proc) => { const [c, t] = PCHIP[p.status];
+      return `<div class="gdTr gdProc" role="row"><span class="gdCell" role="cell"><b>${esc(p.name)}</b></span><span role="cell">${esc(p.project)}</span><span role="cell">${p.kind}</span><span role="cell">${p.model ? esc(shortModel(p.model)) : "Unknown"}</span>
+        <span role="cell"><span class="gdPill ${c}">${t}</span></span><span class="mut" role="cell">${p.status === "stopped" ? "Ended" : p.started ? fmtAge(now - p.started) : "Unknown"}</span><span class="mut" role="cell">${esc(ago(p.last))}</span>
+        <span class="gdKActs" role="cell"><button data-go="${esc(p.go)}" aria-label="Open ${esc(p.name)}">Open</button><button data-act="stopnode" data-id="${esc(p.stop ?? "")}" aria-label="Stop ${esc(p.name)}"${p.stop ? "" : ` disabled title="${p.kind === "sub-agent" ? "A sub-agent runs inside its GIDEON mission: stop the mission" : "Already stopped"}"`}>Stop</button></span></div>`; };
+    return `<div class="gdTable" role="table" aria-label="Processes"><div class="gdTr gdProc gdTh" role="row">${["Name", "Project", "Kind", "Model", "Status", "Uptime", "Last activity", ""].map((h) => `<span role="columnheader">${h}</span>`).join("")}</div>${l.map(row).join("")}</div>`;
+  }
+
   function topbar() {
     const exited = [...ctx.live().values()].some((l) => l.status === "exited");
     const errs = ctx.events().some((e) => e.kind === "error" && Date.now() - e.at < 600000);
@@ -512,7 +532,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const claude = claudeFound === undefined ? { c: "dim", t: "Not checked", s: "" } : claudeFound ? { c: "ok", t: "CLI found", s: "sign-in not checked" } : { c: "bad", t: "Claude CLI not found", s: "" };
     const nv = nvKey === undefined ? { c: "dim", t: "Not checked", s: "" } : nvKey ? { c: "ok", t: "Key set", s: "not tested" } : { c: "dim", t: "No NVIDIA key", s: "" };
     const ts = tasks(), busy = ts.some((t) => t.status === "Running" || t.status === "Waiting for approval");
-    const ph = phase();
+    const ph = phase(), nRun = runningCount(procs());
     const sess = ph === "none" ? `<span class="gdSLabel">No session</span><button data-act="start" class="gdMini">Start session</button>`
       : `<span class="gdVal"><span data-clock class="${ph === "low" || ph === "handoff" || ph === "over" ? "amber" : ""}">--:--:--</span>${ph === "low" || ph === "handoff" ? '<span class="gdPill wait">Low</span>' : ""}${ph === "over" ? '<span class="gdPill bad">Over</span>' : ""}</span>
          <button data-act="reset" class="gdMini" title="Restart the 4-hour session clock">Restart clock</button>`;
@@ -522,7 +542,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       ${cell("agents", "GIDEON", busy ? "run" : "dim", busy ? "Active" : "Idle", "")}
       ${cell("heart", "Health", health.c, health.t, health.s)}
       ${cell("models", "Claude", claude.c, claude.t, claude.s)}${cell("models", "NVIDIA", nv.c, nv.t, nv.s)}
-      <div class="gdStat gdSession" title="Time left in the 4-hour session">${svg("clock", 15)}${sess}</div>`;
+      <div class="gdStat gdSession" title="Time left in the 4-hour session">${svg("clock", 15)}${sess}</div>
+      <button class="gdStat gdProcPill" data-nav="processes" title="Open Processes" aria-label="${nRun} running: open Processes"><i class="gdDot ${nRun ? "run" : "dim"}"></i><b>${nRun} running</b></button>`;
   }
   function queue(full: boolean) {
     const ts = tasks();
@@ -762,8 +783,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const EMPTY: Record<string, string> = { backlog: "Add a card, or drag one here", progress: "No agents working", needs: "Nothing needs a decision", review: "Nothing in review", done: "Nothing finished yet" };
     return head ? `<i class="gdColDot"></i><h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdColEmpty">${svg(id === "done" ? "check" : id === "needs" ? "hand" : "agile", 18)}<span>${EMPTY[id]}</span></div>`;
   };
-  const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "tasksBar" ? tasksBar() : name === "tasksList" ? tasksList() : name === "budget" ? budgetCard() : name === "providers" ? providerCards() : name === "knowHead" ? knowHead() : name === "memBar" ? memBar() : name === "memList" ? memList() : name === "activityBar" ? activityBar() : name === "activityList" ? activityList() : name === "insp" ? inspector() : panel2(name);
-  const panel2 = (name: string) => (({ projNav, shellNav, shellFoot, projHead, projArch, crumb, status: statusCells, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: chatLog, queue: () => queue(false), queueFull: () => queue(true), models, usageClaude, usageModels, usageDaily, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+  const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "tasksBar" ? tasksBar() : name === "tasksList" ? tasksList() : name === "procBar" ? procBar() : name === "procList" ? procList() : name === "budget" ? budgetCard() : name === "providers" ? providerCards() : name === "knowHead" ? knowHead() : name === "memBar" ? memBar() : name === "memList" ? memList() : name === "activityBar" ? activityBar() : name === "activityList" ? activityList() : name === "insp" ? inspector() : panel2(name);
+  const panel2 = (name: string) => (({ projNav, shellNav, shellFoot, projHead, projArch, crumb, status: statusCells, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: () => chatLog(), dockLog: () => chatLog(""), dockApr, queue: () => queue(false), queueFull: () => queue(true), models, usageClaude, usageModels, usageDaily, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
   function projHead() {
     return `<div class="gdPHead"><small>Projects</small><span class="grow"></span><button data-act="pnew" title="New project">+</button><button data-act="popen" title="Open an existing folder">${svg("doc", 13)}</button></div>`;
@@ -794,7 +815,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   const shellFoot = () => shellBtn(NAV_SETTINGS);
   /** Where you are, for the top bar: "Gideon / Agile", or the project's name on its own page. */
-  const crumb = () => `<span>Gideon</span><span class="crSep">/</span><b>${esc(page === "project" ? projLabel(projCwd) : NAV.find((n) => n[0] === page)?.[1] ?? "")}</b>`;
+  const crumb = () => `<span>Gideon</span><span class="crSep">/</span><b>${esc(page === "project" ? projLabel(projCwd) : label(page as NavId))}</b>`;
   const pStat = (l: string, v: string, cls = "") => `<span class="gdSp ${cls}"><small>${esc(l)}</small><b>${esc(v)}</b></span>`;
   function pHead() {
     const c = projCwd;
@@ -842,8 +863,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       <section class="gdCard">${card("Archive", "", `<p class="mut gdPHint">Archive takes the project out of your lists. Nothing is deleted and running consoles keep running. Restore brings it back exactly as it was.</p><div class="gdBtns">${arch ? `<button class="gdBtn primary" data-act="prestore" data-cwd="${esc(c)}">Restore project</button>` : `<button class="gdBtn" data-act="parchive">Archive project</button>`}</div>`)}</section>
       <section class="gdCard gdPDanger">${card("Remove from Gideon", "", `<p class="mut gdPHint">Takes the project out of Gideon and stops its consoles. The folder stays on disk, and a copy of its boards is kept, so you can bring it back from Archived. You will be asked to type the name.</p><div class="gdBtns"><button class="gdBtn" data-act="premove">Remove project…</button></div>`)}</section>`;
   }
-  function chatLog() {
-    const key = chatKey();
+  function chatLog(key = chatKey()) {
     return chatMsgs(key).map((m) => {
       let html = mdHtml.get(m);
       if (html === undefined) { html = m.from === "gideon" && !m.error ? md(m.text) : esc(m.text); mdHtml.set(m, html); }
@@ -888,7 +908,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const P = (name: string, cls = "") => `<section class="gdCard ${cls}" data-panel="${name}"></section>`;
   function layout() {
     if (page === "project") return projectLayout();
-    if (page === "overview") return `${chatBox(greeting(), false)}
+    if (page === "overview") return `${dockOn() ? `<h1 class="gdH1 gdChatHero">${esc(greeting())}</h1>` : chatBox(greeting(), false)}
       <div class="gdChips" data-panel="chips"></div>
       <div class="gdHome" data-panel="homeCards"></div>
       <div data-panel="sprint"></div>
@@ -896,6 +916,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
         <div class="gdSide"><div class="gdApproval" data-panel="approval"></div>${P("roster")}${P("audit")}</div></div>`;
     if (page === "agile") return `${pageHead("Agile", "Every card GIDEON and your agents are working, by stage. Drag to move a card; moving never starts an agent.", `<button class="gdBtn primary" data-act="addcard">${svg("plus", 14)} New card</button>`)}${kanban()}`;
     if (page === "tasks") return `${pageHead("Tasks", "Everything running or finished across your projects. Click a row for details.")}<div class="gdFull"><div class="gdTBar"><label class="gdSearch">${svg("search", 14)}<input id="gdTQ" type="search" placeholder="Search tasks, agents, projects" value="${esc(tQuery)}" autocomplete="off" aria-label="Search tasks" /></label><div class="gdSegs" data-panel="tasksBar"></div></div><div class="gdFull" data-panel="tasksList"></div></div>`;
+    if (page === "processes") return `${pageHead("Processes", "Every live agent process across your projects. Open one, or stop it.")}<div class="gdFull"><div class="gdTBar"><div class="gdSegs" data-panel="procBar"></div></div><section class="gdCard gdFull" data-panel="procList"></section></div>`;
     if (page === "models") return `${pageHead("Models", "Which provider answers each tier, what it costs, and your daily Claude budget.", `<button class="gdBtn" data-act="opensettings">${svg("settings", 14)} Routing in Settings</button>`)}<div class="gdFull"><div data-panel="budget" class="gdFull"></div><div class="gdProvGrid" data-panel="providers"></div></div>`;
     if (page === "usage") return `${pageHead("Usage", "Claude tokens and estimated cost, plan limits, and every model Gideon can route to. Read-only; refreshes every minute.")}<div class="gdFull"><div data-panel="usageClaude" class="gdFull"></div><section class="gdCard" data-panel="usageDaily"></section><section class="gdCard" data-panel="usageModels"></section></div>`;
     if (page === "activity") return `${pageHead("Activity & Logs", "A timeline of events, alerts and handoffs, newest first.")}<div class="gdFull"><section class="gdCard"><div class="gdSegs gdSegsBar" data-panel="activityBar"></div><div data-panel="activityList"></div></section></div>`;
@@ -908,7 +929,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   function shell() {
     root.innerHTML = `<header class="gdTop" data-panel="topbar"></header>
       <nav class="gdNav">${NAV.slice(0, -2).map((n) => navBtn(n, page)).join("")}<div class="gdProjNav" data-panel="projNav"></div>${NAV.slice(-2).map((n) => navBtn(n, page)).join("")}</nav>
-      <main class="gdPage"><div class="gdBody${page === "project" && (projTab === "chat" || projTab === "code" || projTab === "vault" || projTab === "instructions" || projTab === "memory") || (page === "overview" && ui().chatFull) ? " chatFull" : ""}">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer><aside class="gdInsp" data-panel="insp" hidden></aside>`;
+      <main class="gdPage"><div class="gdBody${page === "project" && (projTab === "chat" || projTab === "code" || projTab === "vault" || projTab === "instructions" || projTab === "memory") || (page === "overview" && ui().chatFull && !dockOn()) ? " chatFull" : ""}">${layout()}</div></main><footer class="gdBanner" data-panel="banner"></footer><aside class="gdInsp" data-panel="insp" hidden></aside>`;
     neural?.destroy(); neural = null; matrix?.destroy(); matrix = null;
     const mh = root.querySelector<HTMLElement>("[data-matrix]");
     if (mh) matrix = mountMatrix(mh, { open: (id) => { inspId = id; refresh(); } });
@@ -972,7 +993,11 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   /** Sidebar, breadcrumb and status of the new layout: patched on every refresh, and every few seconds while the canvas shows. */
   function refreshShell() {
-    outside().flatMap((o) => [o, ...o.querySelectorAll<HTMLElement>("[data-panel]")]).filter((e) => e.dataset.panel).forEach((e) => patch(e, panel(e.dataset.panel!)));
+    outside().flatMap((o) => [o, ...o.querySelectorAll<HTMLElement>("[data-panel]")]).filter((e) => e.dataset.panel && (dockOn() || !e.closest("#gdock"))).forEach((e) => {
+      const near = e.scrollHeight - e.scrollTop - e.clientHeight < 90;
+      patch(e, panel(e.dataset.panel!));
+      if (e.dataset.panel === "dockLog" && near) e.scrollTop = e.scrollHeight;
+    });
     badges();
   }
   function refresh() {
@@ -998,8 +1023,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     tick();
   }
   function badges() {
-    const ts = tasks(), n: Record<string, number> = { overview: needing().length, tasks: ts.filter((t) => t.status === "Running").length, agile: ts.filter((t) => t.status === "Waiting for approval").length };
-    [root, ...outside()].flatMap((r) => [...r.querySelectorAll<HTMLElement>("[data-badge]")]).forEach((e) => { const v = n[e.dataset.badge!] ?? 0, t = v ? String(v) : ""; e.hidden = !v; e.classList.toggle("wait", e.dataset.badge !== "tasks"); if (e.textContent !== t) e.textContent = t; });
+    const ts = tasks(), n: Record<string, number> = { overview: needing().length, processes: runningCount(procs()), tasks: ts.filter((t) => t.status === "Running").length, agile: ts.filter((t) => t.status === "Waiting for approval").length };
+    [root, ...outside()].flatMap((r) => [...r.querySelectorAll<HTMLElement>("[data-badge]")]).forEach((e) => { const v = n[e.dataset.badge!] ?? 0, t = v ? String(v) : ""; e.hidden = !v; e.classList.toggle("wait", e.dataset.badge !== "tasks" && e.dataset.badge !== "processes"); if (e.textContent !== t) e.textContent = t; });
   }
   function tick() {
     if (root.hidden) return;
@@ -1012,14 +1037,15 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   const patchBanner = () => { const e = root.querySelector<HTMLElement>('[data-panel="banner"]'); if (e) { const h = banner(); patch(e, h); e.hidden = !h; e.classList.toggle("hand", phase() === "handoff"); } };
 
-  async function run(planFirst: boolean) {
-    const t = root.querySelector<HTMLTextAreaElement>("#gdText"), text = (t?.value ?? draft).trim();
+  /** Send to GIDEON's chat. viaDock: the dock's box and the global chat (key ""), whatever page is up; `said`: text given instead of the box (palette). */
+  async function run(planFirst: boolean, viaDock = false, said?: string) {
+    const t = viaDock ? dockText() : root.querySelector<HTMLTextAreaElement>("#gdText"), text = (said ?? t?.value ?? draft).trim(), logSel = `[data-panel="${viaDock ? "dockLog" : "chatlog"}"]`, host = viaDock ? dock : root;
     if (!text) return;
-    const key = chatKey(), msgs = chatMsgs(key), history = msgs.filter((m) => !m.report).map((m) => ({ from: m.from, text: m.text })); // reports are console output: they stay off the chat model
+    const key = viaDock ? "" : chatKey(), msgs = chatMsgs(key), history = msgs.filter((m) => !m.report).map((m) => ({ from: m.from, text: m.text })); // reports are console output: they stay off the chat model
     msgs.push({ from: "you", text, at: Date.now() });
-    draft = ""; if (t) { t.value = ""; t.style.height = "auto"; }
+    if (said === undefined) { if (!viaDock) draft = ""; if (t) { t.value = ""; t.style.height = "auto"; } }
     thinking.add(key);
-    const log = root.querySelector<HTMLElement>('[data-panel="chatlog"]');
+    const log = host?.querySelector<HTMLElement>(logSel);
     if (log) log.scrollTop = log.scrollHeight;
     refresh();
     if (log) log.scrollTop = log.scrollHeight;
@@ -1031,7 +1057,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     { const m = chatMsgs(key); m.splice(0, Math.max(0, m.length - 200)); } // re-read: "New chat" may have replaced the array while waiting
     ctx.save();
     refresh();
-    root.querySelector<HTMLElement>('[data-panel="chatlog"]')?.scrollTo({ top: 1e9 });
+    host?.querySelector<HTMLElement>(logSel)?.scrollTo({ top: 1e9 });
   }
   /** Buttons of the GIDEON row and "Give to GIDEON". A mission only starts its console while its board is the active one, so switch first (switchBoard keeps this page up). */
   async function gideonAct(what: string) {
@@ -1149,6 +1175,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (hv !== undefined) hiveProj = hv;
     const tf = q("[data-tf]")?.dataset.tf;
     if (tf) { tFilter = tf; return refresh(); }
+    const pf2 = q("[data-pf]")?.dataset.pf;
+    if (pf2) { procF = pf2 === "all" ? "all" : "running"; return refresh(); }
     const pact = q("[data-prop]");
     if (pact) return void propAct(pact.dataset.prop!, pact.dataset.id!);
     const mact = q("[data-mem]");
@@ -1178,8 +1206,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "run": return void run(false);
       case "plan": return void run(true);
       case "mic": return ctx.toggleVoice();
-      case "focus": return void root.querySelector<HTMLTextAreaElement>("#gdText")?.focus();
-      case "chip": { const ta = root.querySelector<HTMLTextAreaElement>("#gdText"); if (ta) { ta.value = act.dataset.t ?? ""; draft = ta.value; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } return; }
+      case "focus": return void (root.querySelector<HTMLTextAreaElement>("#gdText") ?? dockText())?.focus();
+      case "chip": { const ta = root.querySelector<HTMLTextAreaElement>("#gdText") ?? dockText(); if (ta) { ta.value = act.dataset.t ?? ""; draft = ta.value; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } return; }
       case "at": { const ta = root.querySelector<HTMLTextAreaElement>("#gdText"); if (ta) { ta.value = ta.value.startsWith("@") ? ta.value : "@" + ta.value; draft = ta.value; ta.focus(); ta.setSelectionRange(1, 1); } return; }
       case "start": ui().sessionStart = Date.now(); ctx.save(); return refresh();
       case "reset": return void (async () => {
@@ -1191,7 +1219,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "view": view = act.dataset.v === "table" ? "table" : "kanban"; shell(); return renderForm();
       case "closeinsp": inspId = null; return refresh();
       case "toclaude": return void ctx.moveToClaude(act.dataset.id!);
-      case "stopnode": { const id = act.dataset.id!; if (await ask("Stop this agent's console?", { kind: "warning" })) ctx.kill(id); return; }
+      case "stopnode": return void stopProc(act.dataset.id!);
+      case "dockrun": return void run(false, true);
+      case "dockclose": toggleDock(false); return void dockBtn?.focus();
+      case "dockchatnew": if (chatMsgs("").length && await ask("Clear the GIDEON chat and start a new one?", { kind: "warning", okLabel: "New chat" })) { (ui().chats ??= {})[""] = []; ctx.save(); } return refresh();
       case "addcard": formFor = formFor === "new" ? null : "new"; return renderForm();
       case "cancelcard": formFor = null; return renderForm();
       case "savecard": return saveForm();
@@ -1230,11 +1261,69 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   };
   root.addEventListener("click", onClick);
   // The new layout's sidebar and top bar live outside #gideon, so they stay on the canvas too; their buttons use the same handler.
-  const outside = () => [document.getElementById("shell"), document.getElementById("barStatus"), document.getElementById("crumb")].filter((x): x is HTMLElement => !!x);
+  const outside = () => [document.getElementById("shell"), document.getElementById("barStatus"), document.getElementById("crumb"), document.getElementById("gdock")].filter((x): x is HTMLElement => !!x);
   outside().forEach((x) => x.addEventListener("click", onClick));
+
+  // ----- GIDEON dock (new layout): the global chat and what waits for you, beside every screen, Boards included -----
+  const dock = document.getElementById("gdock"), dockBtn = document.getElementById("dockBtn");
+  const dockText = () => dock?.querySelector<HTMLTextAreaElement>("#gdDockText") ?? null;
+  /** Open and in the new layout; the Overview drops its own chat then, so the thread shows once. */
+  function dockOn() { return document.body.classList.contains("nl") && !!ui().dockOpen; }
+  function dockApr() {
+    const n = needing();
+    return n.length ? `<h3>${svg("alert", 14)} Waiting for you <span class="gdCount">${n.length}</span></h3>${n.map((f) => `<div class="gdkRow"><p><b>${esc(f.who)}</b> ${esc(f.what)}</p><button class="gdMini" data-go="${esc(f.id)}" aria-label="Open ${esc(f.who)}">Open</button></div>`).join("")}` : '<p class="mut gdkNone">Nothing is waiting on you.</p>';
+  }
+  function applyDock() {
+    document.body.classList.toggle("dockOpen", !!ui().dockOpen);
+    document.body.style.setProperty("--dock-full", `${dockWidth(ui().dockW ?? NaN)}px`);
+    dockBtn?.setAttribute("aria-expanded", String(!!ui().dockOpen));
+    dockBtn?.classList.toggle("on", !!ui().dockOpen);
+  }
+  function toggleDock(open = !ui().dockOpen) {
+    if (!document.body.classList.contains("nl")) return;
+    ui().dockOpen = open; ctx.save(); applyDock();
+    if (!root.hidden && page === "overview") shell(); else refreshShell();
+    window.dispatchEvent(new Event("resize")); // the canvas and its terminals refit
+    if (open) dockText()?.focus();
+  }
+  function askGideon(text: string) { toggleDock(true); void run(false, true, text); }
+  async function stopProc(id: string) {
+    const name = procs().find((p) => p.stop === id)?.name ?? "this agent";
+    // Re-checked after the confirm: the process may have ended while the dialog was open, and a second kill re-marks a dead console.
+    if (id && await ask(`Stop "${name}"?`, { kind: "warning" }) && ctx.live().get(id)?.running) ctx.kill(id);
+  }
+  if (dock) {
+    dock.innerHTML = `<div class="gdkGrip" role="separator" aria-orientation="vertical" aria-label="Resize the GIDEON panel" aria-valuemin="300" aria-valuemax="560" tabindex="0" title="Drag to resize"></div>
+      <header class="gdkHead"><h2>GIDEON</h2><span class="grow"></span><button class="gdMini" data-act="dockchatnew" title="Start over; this thread is cleared">New chat</button><button class="gdkX" data-act="dockclose" aria-label="Close the GIDEON panel" title="Close (Esc)">${svg("close", 14)}</button></header>
+      <div class="gdkApr" data-panel="dockApr"></div>
+      <div class="gdkLog" data-panel="dockLog" role="log" aria-label="GIDEON chat"></div>
+      <div class="gdCmd"><textarea id="gdDockText" rows="2" aria-label="Message GIDEON" placeholder="Message GIDEON, or describe a task…" spellcheck="false"></textarea>
+        <div class="gdCmdBar"><span class="gdHint">Enter sends, Shift+Enter for a new line</span><span class="grow"></span><button class="gdBtn primary" data-act="dockrun" aria-label="Send to GIDEON">${svg("play", 14)} Send</button></div></div>`;
+    const t = dockText()!;
+    t.oninput = () => { t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight, 160)}px`; };
+    t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void run(false, true); } };
+    dock.addEventListener("keydown", (e) => { if (e.key === "Escape" && !(e.target as HTMLElement).closest("dialog")) { e.stopPropagation(); toggleDock(false); dockBtn?.focus(); } });
+    // Drag the left edge to resize, like the sidebar; the arrow keys do the same from the keyboard.
+    const grip = dock.querySelector<HTMLElement>(".gdkGrip")!, setW = (px: number) => { ui().dockW = dockWidth(px); applyDock(); };
+    grip.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault(); grip.setPointerCapture(e.pointerId); document.body.classList.add("dockDragging");
+      const move = (m: PointerEvent) => setW(window.innerWidth - m.clientX);
+      const up = () => { grip.removeEventListener("pointermove", move); document.body.classList.remove("dockDragging"); ctx.save(); window.dispatchEvent(new Event("resize")); };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", up, { once: true }); grip.addEventListener("pointercancel", up, { once: true });
+    });
+    grip.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault(); setW(dockWidth(ui().dockW ?? NaN) + (e.key === "ArrowLeft" ? 20 : -20)); ctx.save(); window.dispatchEvent(new Event("resize"));
+    });
+    dockBtn?.addEventListener("click", () => toggleDock());
+    applyDock();
+  }
 
   /** Open a navigation item: a command-center page, the canvas (Boards) or Settings. Sidebar, palette and number keys all come here. */
   function goNav(nav: string) {
+    if (nav === "processes" && !document.body.classList.contains("nl")) return; // the page belongs to the new layout
     if (nav === "settings") return ctx.openSettings();
     if (nav === "boards") { ctx.goBoards(); return refreshShell(); }
     if (page === "project") { fProj = ""; hiveProj = ""; }
@@ -1263,7 +1352,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const heard = (you: string, reply: string) => { if (root.hidden) return; const m = chatMsgs(); m.push({ from: "you", text: you, at: Date.now() }); if (reply) m.push({ from: "gideon", text: reply, at: Date.now() }); ctx.save(); refresh(); };
   const viaGlobal = new Set<string>(); // projects the global chat acted on: their reports show there too
   const report = (cwd: string, text: string) => { const m = chatMsgs(cwd); m.push({ from: "gideon", text, at: Date.now(), report: true }); if (viaGlobal.delete(cwd)) { const g = chatMsgs(""); g.push({ from: "gideon", text: `**${cwd.split(/[\/]/).pop()}:** ${text}`, at: Date.now(), report: true }); g.splice(0, Math.max(0, g.length - 200)); } m.splice(0, Math.max(0, m.length - 200)); ctx.save(); refresh(); };
-  return { show, hide, nav: goNav, visible: () => !root.hidden, openProject: (cwd) => openProject(cwd), openCode: (cwd, id) => { pickSession(cwd, id); openProject(cwd, "code"); }, heard, report,
+  return { show, hide, nav: goNav, visible: () => !root.hidden, openProject: (cwd) => openProject(cwd), openCode: (cwd, id) => { pickSession(cwd, id); openProject(cwd, "code"); }, heard, report, dock: toggleDock, ask: askGideon, procs, stop: stopProc,
     // Command palette "Migrate patterns": a dry run first, then the user decides whether to write.
     async runMigration() {
       const v = mVault();

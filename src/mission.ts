@@ -15,6 +15,7 @@ import { isAsking } from "./stall";
 import { budgetLevel, taskBudgetVerdict, budgetMessage, startOfLocalDay, claudeSpend, isFreeModelId } from "./budget";
 import { fromMission, withGit } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
+import { saveCheckpoint } from "./checkpointio";
 import { recordCorrection, missionFinished } from "./memoryio";
 import { MAX_ACS, parseAcs, missingAcs, evidenceRows, missionVerdict, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, blockedAt, blockedKey, type GitSnap } from "./evidence";
 
@@ -584,6 +585,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
         tests: [...Object.keys(acs).map((a) => { const r = rows.find((x) => x.ac === a); return r ? `${a} ${r.result} (${r.by}): ${r.observation}${r.artifact ? ` [${r.artifact}]` : ""}` : `${a} NOT RUN: no verifier row`; }), ...rec.tests].slice(0, 50),
         incomplete: [...missingAcs(c.subs, Object.keys(acs)).map((a) => `${a}: ${acs[a]} (no verifier PASS)`), ...rec.incomplete].slice(0, 50) }; // records over 50 per list are refused on read
       await writeTaskFiles(host.cwd, host.vault(), rec, { gideon: true });
+      const head = await git(host.cwd, ["rev-parse", "HEAD"]).then((x) => (x.code ? undefined : x.stdout.trim()), () => undefined);
+      await saveCheckpoint(host.cwd, rec, head); // GAIL phase 1: one checkpoint per task end, stop or 3h15 handoff
     } catch { /* the run log and the chat report still say what happened */ }
   }
 

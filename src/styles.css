@@ -2183,3 +2183,57 @@ body.nl #railR .orchBtn svg { color: var(--accent); }
 @media (max-width: 1380px) { body.nl:not(.shRail) #railL .tl { display: none; } body.nl:not(.shRail) #railL > button, body.nl:not(.shRail) #railL .menu > button { padding: 0 10px; } }
 @media (max-width: 1180px) { body.nl #railL .tl { display: none; } }
 :root[data-reduce-effects] body.nl #shell { transition: none; }
+
+/* ===================== UI redesign phase 3: Processes page and the GIDEON dock (body.nl) =====================
+   The dock sits right of every screen and pushes the content over (--dock-w). Old layout: none of this shows. */
+#gdock { display: none; }
+body:not(.nl) :is(#dockBtn, .gdProcPill) { display: none; }
+body.nl { --dock-w: 0px; --dock-pad: 0px; --canvas-mid: calc(var(--shell-w) + (100vw - var(--shell-w) - var(--dock-w) - 16px) / 2); }
+body.nl.dockOpen { --dock-w: var(--dock-full, 380px); --dock-pad: 160px; }
+body.nl.dockOpen #gdock { display: flex; }
+body.nl #bar > #dockBtn { order: 11; }
+body.nl #dockBtn { width: 32px; padding: 0; display: grid; place-items: center; }
+body.nl #dockBtn.on { background: var(--panel-2); color: var(--accent); }
+body.nl.ongideon #gideon { right: var(--dock-w); }
+body.nl #board { right: calc(16px + var(--dock-w)); }
+body.nl.athome #home, body.nl #home, body.nl #ctrl { right: var(--dock-w); }
+body.nl #dock { width: min(760px, calc(100vw - var(--shell-w) - var(--dock-w) - var(--dock-pad) - 140px)); }
+body.nl.dockOpen:not(.shRail) #railL .tl { display: none; }
+body.nl.dockOpen:not(.shRail) :is(#railL > button, #railL .menu > button) { padding: 0 10px; }
+body.nl #zoomCtl { right: calc(30px + var(--dock-w)); }
+body.nl #map { right: calc(30px + var(--dock-w)); }
+body.nl #activity { right: calc(24px + var(--dock-w)); }
+body.nl #inspector { right: calc(16px + var(--dock-w)); }
+body.nl #teamPanel { right: calc(30px + var(--dock-w)); }
+body.nl #focusStrip { right: calc(28px + var(--dock-w)); }
+
+body.nl #gdock { --gd-soft: var(--card); position: fixed; z-index: 15; top: var(--top-h); right: 0; bottom: 0; width: var(--dock-w); flex-direction: column; gap: 10px; padding: 4px 16px 16px 14px; background: var(--bg); border-left: 1px solid var(--line); }
+body.nl.dockDragging, body.nl.dockDragging * { cursor: col-resize !important; user-select: none; }
+body.nl .gdkGrip { position: absolute; top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; z-index: 1; }
+body.nl .gdkGrip:hover, body.nl.dockDragging .gdkGrip { background: var(--accent-line); }
+body.nl #gdock :is(button, .gdkGrip):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.nl .gdkHead { display: flex; align-items: center; gap: 8px; flex: none; height: 36px; }
+body.nl .gdkHead h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.14em; }
+body.nl .gdkHead .grow { flex: 1; }
+body.nl .gdkX { width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-pill); display: grid; place-items: center; color: var(--muted); background: transparent; }
+body.nl .gdkX:hover { background: var(--tint); color: var(--ink); }
+body.nl .gdkApr { flex: none; max-height: 34%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+body.nl .gdkApr h3 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--needs); }
+body.nl .gdkRow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-well); background: var(--panel); }
+body.nl .gdkRow p { flex: 1; min-width: 0; margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
+body.nl .gdkNone { margin: 0; font-size: 12.5px; }
+body.nl .gdkLog { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 6px 0; }
+body.nl .gdkLog .gdMsg { max-width: 94%; }
+body.nl .gdkLog .gdBubble { font-size: 13.5px; }
+body.nl #gdock .gdCmd { flex: none; padding: 10px 12px 8px; border-radius: var(--r-card); }
+body.nl #gdock .gdCmd textarea { font-size: 14px; min-height: 44px; max-height: 160px; }
+@media (max-width: 1360px) { body.nl #barStatus .gdStat.gdProcPill:not(.gdSession) { display: inline-flex; } }
+
+body.nl #barStatus .gdProcPill { cursor: pointer; border: 0; }
+body.nl #barStatus .gdProcPill:hover { background: var(--panel-2); }
+body.nl #barStatus .gdStat.gdProcPill:not(.gdSession) b { display: inline; font-weight: 500; }
+body.nl .gdProc { grid-template-columns: minmax(100px, 2.2fr) minmax(56px, 1fr) 72px minmax(70px, 1fr) 100px 56px 84px 108px; gap: 8px; }
+body.nl .gdProc .gdKActs button { padding: 2px 7px; }
+body.nl .gdProc .gdKActs { margin: 0; padding: 0; border: 0; flex-wrap: nowrap; }
+body.nl .gdProc .gdKActs button:disabled { opacity: 0.4; cursor: default; }
+body.nl .gdProc > span:first-child b { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

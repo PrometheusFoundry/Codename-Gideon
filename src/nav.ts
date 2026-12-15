@@ -1,7 +1,7 @@
 // One list drives the sidebar, the command palette and the number keys, so the three always agree (UI redesign phase 2).
 // Pure: no DOM, so tests/nav.test.ts can run it under Node.
 
-export type NavId = "overview" | "boards" | "agile" | "tasks" | "workflows" | "agents" | "models" | "usage" | "knowledge" | "activity" | "settings";
+export type NavId = "overview" | "boards" | "agile" | "tasks" | "processes" | "workflows" | "agents" | "models" | "usage" | "knowledge" | "activity" | "settings";
 export interface NavItem { id: NavId; label: string; group: string; hint: string }
 
 const ITEMS: [NavId, string, string, string][] = [
@@ -9,6 +9,7 @@ const ITEMS: [NavId, string, string, string][] = [
   ["boards", "Boards", "", "the canvas of consoles and agents"],
   ["agile", "Agile", "Work", "every card by stage"],
   ["tasks", "Tasks", "Work", "everything running or finished"],
+  ["processes", "Processes", "Work", "every live agent process: stop or open it"],
   ["workflows", "Workflows", "Work", "agent hive, flow and Langflow"],
   ["agents", "Agents", "Crew", "the roster and its models"],
   ["models", "Models", "Crew", "tiers, routing and fallbacks"],
@@ -46,3 +47,7 @@ export function shellWidth(px: number): { w: number; rail: boolean } {
   if (px < SHELL_MIN - 60) return { w: SHELL_DEFAULT, rail: true };
   return { w: Math.round(Math.min(SHELL_MAX, Math.max(SHELL_MIN, px))), rail: false };
 }
+
+export const DOCK_MIN = 300, DOCK_MAX = 560, DOCK_DEFAULT = 380;
+/** GIDEON dock width after a drag, clamped; a bad value gives the default. */
+export const dockWidth = (px: number) => (Number.isFinite(px) ? Math.round(Math.min(DOCK_MAX, Math.max(DOCK_MIN, px))) : DOCK_DEFAULT);

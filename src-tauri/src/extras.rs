@@ -448,7 +448,9 @@ pub fn serve_doc(app: &AppHandle, uri_path: &str) -> tauri::http::Response<Vec<u
     let path = if cfg!(windows) { rel } else { format!("/{rel}") };
     // Sandboxed pages have an opaque origin, so their own fetches and module scripts need CORS. Only Graphify's
     // generated output allows it; placed documents stay unable to read any file.
-    let graphify = scope::normalize(Path::new(&path)).to_string_lossy().to_lowercase().split('/').any(|c| c == "graphify-out");
+    // Both the requested and the resolved path must pass through a graphify-out folder: a link named graphify-out must not open CORS for files elsewhere.
+    let has_graphify = |p: &Path| p.components().any(|c| c.as_os_str().to_string_lossy().eq_ignore_ascii_case("graphify-out"));
+    let graphify = has_graphify(&scope::normalize(Path::new(&path))) && std::fs::canonicalize(&path).map(|r| has_graphify(&r)).unwrap_or(false);
     let resp = |status: u16, ctype: &str, body: Vec<u8>| {
         let mut r = tauri::http::Response::builder()
             .status(status)

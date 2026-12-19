@@ -2060,6 +2060,9 @@ async function executePlan(p: Plan) {
   const did: string[] = [];
   const one = (to: string) => targets(String(to ?? ""))[0];
   for (const a of p.actions) {
+    // The plan comes from a prompt that holds console text and notes, so what can run code or type into a console is confirmed.
+    const risky = a.type === "tell" || a.type === "loop" || (a.type === "spawn" && String(a.agent ?? "").toLowerCase() === "shell");
+    if (risky && !(await ask(`The planner wants to ${a.type === "tell" ? `type into ${String(a.to ?? "")}: ${String(a.text ?? "").slice(0, 200)}` : a.type === "loop" ? `start a loop on ${String(a.to ?? "")}` : "open a shell console"}. Allow it?`, { kind: "warning" }))) { did.push(`skipped ${a.type}`); continue; }
     if (a.type === "spawn") {
       const ag = findAgent(String(a.agent ?? ""));
       if (!ag) continue;

@@ -2,7 +2,21 @@
   "mcpServers": {
     "bla": {
       "command": "npx",
-      "args": ["-y", "bla-agents@3.7.0", "mcp"]
+      "args": [
+        "-y",
+        "bla-agents@3.7.0",
+        "mcp"
+      ]
+    },
+    "context-mode": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "context-mode@2.2.22",
+        "mcp",
+        "--agent",
+        "claude-code"
+      ]
     }
   }
 }

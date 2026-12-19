@@ -8,6 +8,7 @@ import { fromPipeline } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
 import { mergeDecision } from "./approval";
 import { pipelineGates, withGates, gateReasons } from "./capabilities/facts";
+import { parseGate, gateFailText, gateNext } from "./gatecmd";
 import { parseVerdictLine } from "./modelout";
 import { overLimit, startOrNow } from "./sessionclock";
 import { isAsking } from "./stall";
@@ -63,8 +64,9 @@ interface Run {
   approver?: { verdict: "approve" | "human"; reasons: string[] }; doneSeen: number; log: { at: number; text: string }[];
   pending?: string; sentAt?: number; startedAt?: number; // builder launch, for the 4-hour cap
   files?: string[]; // changed files at the approver step, for the completion gates (engineering layer)
+  gateExit?: number | null; // exit code of the pipeline's own gate this round (null = did not finish); undefined = no gate set
 }
-interface Data { request: string; models: Record<StageKey, string>; autoMerge: boolean; maxRounds: number; run?: Run; history: { at: number; request: string; outcome: string }[] }
+interface Data { request: string; models: Record<StageKey, string>; autoMerge: boolean; maxRounds: number; gate?: string; run?: Run; history: { at: number; request: string; outcome: string }[] }
 
 /** Ollama models installed on this machine ("local:<name>" in the model pickers). */
 let localModels: string[] = [];
@@ -74,6 +76,7 @@ export async function loadLocalModels() {
   return localModels;
 }
 export const isLocal = isExternal; // local Ollama or NVIDIA: text-only, fed the spec and diff in the prompt
+const GATE_SECS = 1800; // the gate's wall-clock cap; run_cmd kills the process tree at the limit (not cancelled by Start again: the run guard drops its result)
 
 export function mountPipeline(body: HTMLElement, n: Node, host: PipelineHost) {
   const d: Data = (n.data ??= { request: "", models: { ...DEFAULT_MODELS }, autoMerge: false, maxRounds: 2, history: [] });
@@ -214,7 +217,44 @@ ${d.request.trim()}${pack ? `\n\n${pack}\nCarry what matters from these notes in
     const lines = host.read(id, 200).map((l) => l.replace(/^[\s│┃|⎿●>]+/, "").trimEnd());
     const at = lines.map((l) => l.trim()).findLastIndex((l) => /^@@DONE\b/.test(l));
     log(`Builder finished round ${run.round + 1}: ${reportAfter(lines, at).slice(0, 200)}`);
-    review();
+    gate();
+  }
+
+  /** Run the pipeline's own gate command in the worktree before any review: a failure goes back to the builder (it uses a round) with the output.
+   *  ponytail: the builder could still edit the script the gate calls (package.json); the reviewers see that diff. */
+  async function gate() {
+    const run = r()!;
+    const g = parseGate(d.gate ?? "");
+    run.gateExit = undefined;
+    if (!g) return review();
+    if ("error" in g) return fail(`Gate command refused: ${g.error}`);
+    const cmd = (d.gate ?? "").trim();
+    run.stage = "reviewing";
+    // The gate must test what the reviewers diff and what merges: committed work only.
+    const dirty = (await host.git(["status", "--porcelain"], run.path)).stdout.trim();
+    if (d.run !== run) return;
+    if (dirty) return fail("The builder left uncommitted changes, so the gate would test files that do not merge. Ask it to commit, then press Re-review.");
+    log(`Running the gate: ${cmd}`);
+    const out = await invoke<{ code: number; stdout: string; stderr: string }>("run_cmd", { cwd: run.path, program: g.program, args: g.args, stdin: null, timeoutSecs: GATE_SECS })
+      .catch((e) => ({ code: null as number | null, stdout: "", stderr: String(e) }));
+    if (d.run !== run) return; // "Start again" replaced this run while the gate ran
+    run.gateExit = out.code;
+    appendOutcome(run.repo, { kind: "review", mission: run.id, role: "gate", model: "none", verdict: out.code === 0 ? "pass" : "changes", gate_exit: out.code, review_rounds: run.round + 1 });
+    const next = gateNext(out.code, run.round, d.maxRounds);
+    if (next === "review") { log("Gate passed (exit 0)."); return review(); }
+    const why = out.code === null ? "could not start" : `exit ${out.code}`;
+    if (next === "human") {
+      run.stage = "human";
+      outcome("human", [`gate failed (${why})`], "gideon");
+      log(`Gate failed (${why}) after ${d.maxRounds} rounds: needs you.`);
+      host.notify("Pipeline needs you", `The gate still fails (${why}).`);
+      return;
+    }
+    run.round++;
+    run.files = undefined;
+    run.stage = "fixing";
+    run.pending = gateFailText(cmd, out.code, `${out.stdout}\n${out.stderr}`);
+    log(`Gate failed (${why}): sent the output back to the builder (round ${run.round + 1} of ${d.maxRounds}).`);
   }
 
   async function review() {
@@ -308,9 +348,9 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
       const j = parseVerdictLine(out, { labels: ["approve", "human"], keys: ["verdict", "confidence", "issues"] });
       const reviews = Object.fromEntries(REVIEWS.map((k) => [k, last[k]?.verdict ?? "missing"]));
       run.files = host.settings().engineeringLayer ? changedFiles ?? undefined : undefined;
-      const dec0 = mergeDecision({ approver: j.ok ? j.value : null, reviews, changedFiles }); // no tester/gate exit code is recorded by the pipeline, so none is checked
+      const dec0 = mergeDecision({ approver: j.ok ? j.value : null, reviews, changedFiles, gateExit: run.gateExit }); // undefined when no gate is set
       // engineering layer: the completion gates may only add reasons for a person; an auto merge is an agent's, so gate 10 stays open
-      const dec = host.settings().engineeringLayer ? withGates(dec0, pipelineGates({ request: d.request, branch: run.branch, reviews, files: changedFiles, merging: d.autoMerge, byUser: false }).gates) : dec0;
+      const dec = host.settings().engineeringLayer ? withGates(dec0, pipelineGates({ request: d.request, branch: run.branch, reviews, files: changedFiles, merging: d.autoMerge, byUser: false, gateExit: run.gateExit }).gates) : dec0;
       run.approver = { verdict: dec.action === "merge" ? "approve" : "human", reasons: dec.action === "merge" ? [] : [...(j.ok ? [] : [`approver output refused (${j.reason})`]), ...dec.reasons] };
     } catch (e) { if (d.run !== run) return; run.approver = { verdict: "human", reasons: [`Approver failed: ${String(e).slice(0, 200)}`] }; }
     appendOutcome(run.repo, { kind: "approver", mission: run.id, role: "approver", model: d.models.approver, verdict: run.approver.verdict });
@@ -343,7 +383,7 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
     if (run.stage === "merged") return;
     const id = ["-c", "user.name=Gideon", "-c", "user.email=gideon@localhost"];
     if (who === "user" && host.settings().engineeringLayer) { // the click always merges; the open gates go in the log
-      const last = run.rounds.at(-1), open = gateReasons(pipelineGates({ request: d.request, branch: run.branch, reviews: Object.fromEntries(REVIEWS.map((k) => [k, last?.[k]?.verdict ?? "missing"])), files: run.files, merging: true, byUser: true }).gates);
+      const last = run.rounds.at(-1), open = gateReasons(pipelineGates({ request: d.request, branch: run.branch, reviews: Object.fromEntries(REVIEWS.map((k) => [k, last?.[k]?.verdict ?? "missing"])), files: run.files, merging: true, byUser: true, gateExit: run.gateExit }).gates);
       if (open.length) log(`Merging on your click; ${open[0]}`);
     }
     const m = await host.git([...id, "merge", "--no-ff", "--no-edit", run.branch], run.repo);
@@ -435,7 +475,13 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
     cb.checked = d.autoMerge;
     cb.onchange = () => { d.autoMerge = cb.checked; host.save(); };
     auto.append(cb, document.createTextNode(host.settings().engineeringLayer ? "Merge to main when the approver passes. While the engineering layer is on, every run waits for your click, because some gate facts are not recorded yet" : "Merge to main when the approver passes (local merge, never pushed)"));
-    opts.append(auto, el("span", "grow"), go);
+    const gin = el("input", "pgate");
+    gin.placeholder = "Gate command (optional), e.g. npm run gate -- --fast";
+    gin.title = "Gideon runs this plain command in the run's worktree after each build round, before the reviews. A non-zero exit goes back to the builder, and a merge needs exit 0. Empty = no gate. It runs the worktree's own scripts (which the builder can change) with Gideon's rights, outside any agent sandbox: use it only on projects you trust.";
+    gin.value = d.gate ?? "";
+    gin.disabled = busy();
+    gin.onchange = () => { d.gate = gin.value.trim(); host.save(); };
+    opts.append(auto, gin, el("span", "grow"), go);
     parts.push(req, opts);
 
     const flow = el("div", "pflow");
@@ -459,7 +505,7 @@ ${REVIEWS.map((k) => `${LABEL[k]} (${last[k].model}): ${last[k].verdict}`).join(
       if (run.builderId && host.exists(run.builderId)) b("Builder console", () => host.focus(run.builderId!));
       if (run.spec) b("Spec", () => host.showText("Spec", run.spec!));
       if (["approved", "human"].includes(run.stage)) b("Merge to main", () => merge("user"), "primary");
-      if (["human", "failed"].includes(run.stage) && run.builderId) b("Re-review", () => { run.files = undefined; run.stage = "reviewing"; review(); });
+      if (["human", "failed"].includes(run.stage) && run.builderId) b("Re-review", () => { run.files = undefined; run.stage = "reviewing"; gate(); });
       if (["human", "failed"].includes(run.stage) && run.builderId) b("Send back to builder", () => { run.files = undefined; run.stage = "fixing"; run.pending = "A human asked for another pass: re-check the reviews' issues, fix what's left, commit, and end with @@DONE."; render(); });
       if (!["merged"].includes(run.stage)) b("Discard", () => discard());
       parts.push(acts);

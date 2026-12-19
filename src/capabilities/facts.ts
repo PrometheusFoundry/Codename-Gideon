@@ -11,14 +11,15 @@ export interface Gated { level: Level; gates: Gate[] }
 const NOTE = { proven: "red-green shown", unproven: "claimed without both runs", "not claimed": "" } as const;
 
 /** Pipeline run: branch and worktree, the four review verdicts of the last round, changed files (null/undefined = not listed), and who asks to merge.
- *  Not recorded by the pipeline: requirements and plan approval, tester verdict, full test run, tree state, completion verdict. */
-export function pipelineGates(p: { request: string; branch: string; reviews: Record<string, string>; files?: string[] | null; merging: boolean; byUser: boolean }): Gated {
+ *  `gateExit`: exit code of the pipeline's own gate command (0 = tests pass); undefined = no gate set, so the tests fact stays unrecorded.
+ *  Not recorded by the pipeline: requirements and plan approval, tester verdict, tree state, completion verdict. */
+export function pipelineGates(p: { request: string; branch: string; reviews: Record<string, string>; files?: string[] | null; merging: boolean; byUser: boolean; gateExit?: number | null }): Gated {
   const files = p.files ?? undefined, v = Object.entries(p.reviews);
   const check = (k: string): Check => p.reviews[k] === "pass" ? "pass" : p.reviews[k] ? "fail" : "none";
   const review: Check = !v.length ? "none" : v.some(([, x]) => x !== "pass") ? "fail" : "pass";
   const level = riskLevel(classifyTask(p.request), files, p.request);
   const f: GateFacts = {
-    branch: p.branch, isWorktree: true, evidence: { tests: "none", review, codeChanged: files?.length !== 0 },
+    branch: p.branch, isWorktree: true, evidence: { tests: p.gateExit === undefined ? "none" : p.gateExit === 0 ? "pass" : "fail", review, codeChanged: files?.length !== 0 },
     securityVerdict: check("security") === "none" ? "none" : check("security") === "pass" ? "pass" : "fail",
     riskPathChanged: files ? humanPathHits(files).length > 0 : undefined, merging: p.merging, mergeApprovedByUser: p.byUser,
   };

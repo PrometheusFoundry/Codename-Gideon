@@ -64,6 +64,7 @@ The five tiers come from the GIDEON master plan: 1 read approved docs and permit
 9. **Open (0.9.49, 2026-11-16).** Any process running as the same user can read the NVIDIA key through `reg query HKCU\Environment`. Closing this needs the key moved out of the user environment, for example into Windows Credential Manager.
 10. **Open (0.9.49, 2026-11-16).** The local API can be held by a slow pre-auth connection, which holds a thread.
 11. **Open (0.9.49, 2026-11-16).** The CSP allows all of cdn.jsdelivr.net, not only the voice models' ONNX runtime.
+12. **Open (2026-12-15).** The pipeline's optional gate command (Data.gate, `src/gatecmd.ts`) runs through `run_cmd` in the run's worktree, outside any agent sandbox and with Gideon's rights. The command is the user's and refuses shell syntax, but the scripts it calls (for example `package.json` scripts) live in the worktree and the builder can change them. Off by default (empty). Use it only on trusted projects; reviewers see any script change in the diff.
 
 ## Key rotation
 

@@ -1,46 +1,45 @@
 :root {
-  /* TKNL OS palette (tknl-os/src/shared_tokens.html, Dispatch.html, Dashboard.html) */
-  --bg: #161618;
-  --panel: #1f1f22;
-  --panel-2: #29292d;
-  --panel-3: #333338;
-  --term: #111113;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-2: rgba(255, 255, 255, 0.14);
-  --ink: #f5f5f5;
-  --ink-soft: #c4c4c8;
-  --muted: #9a9aa2;
-  --dim: #7c7c85;
-  --accent: #e8604d;      /* brand coral: primary actions and selection, used sparingly */
-  --accent-soft: rgba(232, 96, 77, 0.12);
-  --accent-line: rgba(232, 96, 77, 0.35);
+  /* LED Wall Tool look (samandrsn/ledwalltool, MIT, Sam Anderson): macOS-style neutral greys, blue accent, compact controls. */
+  --bg: #1d1d1f;
+  --panel: #252527;
+  --panel-2: #2b2b2d;
+  --panel-3: #3a3a3d;
+  --term: #141416;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-2: rgba(255, 255, 255, 0.16);
+  --ink: rgba(255, 255, 255, 0.88);
+  --ink-soft: rgba(255, 255, 255, 0.72);
+  --muted: rgba(255, 255, 255, 0.56);
+  --dim: rgba(255, 255, 255, 0.42);
+  --accent: #0a84ff;      /* system blue: primary actions and selection */
+  --accent-soft: rgba(10, 132, 255, 0.16);
+  --accent-line: rgba(10, 132, 255, 0.45);
   --on-accent: #ffffff;
-  --work: #2bbcb3;        /* teal: working */
-  --ok: #6db86d;          /* green: idle / ready */
-  --needs: #e8b048;       /* gold: needs you */
+  --work: #64d2ff;        /* working */
+  --ok: #32d74b;          /* idle / ready */
+  --needs: #ff9f0a;       /* needs you */
   --on-needs: #1f1500;
-  --bad: #d94545;         /* red: exited, errors */
-  --info: #5a8fd4;        /* blue: links */
-  --glass: rgba(31, 31, 34, 0.94);
-  --tint: rgba(255, 255, 255, 0.06);   /* button hover, faint fills */
-  --tint-2: rgba(255, 255, 255, 0.14); /* canvas dots, stronger hover */
-  --note: #29292d;
-  --card: var(--panel);   /* cards separate by tone, not borders */
-  --r-card: 20px; --r-well: 14px; --r-input: 12px; --r-pill: 999px;
-  --dur: 0.15s;
-  --mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, Consolas, monospace;
-  --sans: "Geist Variable", Geist, Inter, system-ui, "Segoe UI", sans-serif;
+  --bad: #ff453a;         /* exited, errors */
+  --info: #64d2ff;
+  --glass: rgba(44, 44, 46, 0.88);
+  --tint: rgba(255, 255, 255, 0.07);
+  --tint-2: rgba(255, 255, 255, 0.16);
+  --note: #2b2b2d;
+  --card: var(--panel);
+  --r-card: 10px; --r-well: 8px; --r-input: 6px; --r-pill: 999px;
+  --dur: 0.12s;
+  --mono: ui-monospace, "JetBrains Mono Variable", "JetBrains Mono", Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
 }
-/* Light theme: warm off-white surfaces, dark text; accents darkened to keep text contrast >= 4.5:1. */
 :root[data-theme="light"] {
-  --bg: #f5f3ee; --panel: #fbfaf7; --panel-2: #efece5; --panel-3: #e5e1d8; --term: #fbfaf7;
-  --line: rgba(0, 0, 0, 0.10); --line-2: rgba(0, 0, 0, 0.18);
-  --ink: #1f1d1a; --ink-soft: #4a4640; --muted: #6b665e; --dim: #8a847a;
-  --accent: #c2432f; --accent-soft: rgba(194, 67, 47, 0.10); --accent-line: rgba(194, 67, 47, 0.35);
-  --work: #0b7a74; --ok: #2f7a35; --needs: #8a5a00; --on-needs: #ffffff; --bad: #b32d2d; --info: #2a5fa8;
-  --glass: rgba(251, 250, 247, 0.94); --tint: rgba(0, 0, 0, 0.05); --tint-2: rgba(0, 0, 0, 0.18); --note: #f6efdc;
-  --card: color-mix(in srgb, var(--ink) 4%, var(--panel));
+  --bg: #ffffff; --panel: #e4e4e6; --panel-2: #f6f6f6; --panel-3: #ececec; --term: #ffffff;
+  --line: rgba(0, 0, 0, 0.10); --line-2: rgba(0, 0, 0, 0.16);
+  --ink: rgba(0, 0, 0, 0.86); --ink-soft: rgba(0, 0, 0, 0.72); --muted: rgba(0, 0, 0, 0.58); --dim: rgba(0, 0, 0, 0.42);
+  --accent: #007aff; --accent-soft: rgba(0, 122, 255, 0.12); --accent-line: rgba(0, 122, 255, 0.4);
+  --work: #1a7fb0; --ok: #1f8a3a; --needs: #9a5b00; --on-needs: #ffffff; --bad: #d1281e; --info: #1a7fb0;
+  --glass: rgba(246, 246, 246, 0.92); --tint: rgba(0, 0, 0, 0.06); --tint-2: rgba(0, 0, 0, 0.16); --note: #f6efdc;
+  --card: color-mix(in srgb, var(--ink) 3%, var(--bg));
   color-scheme: light;
 }
 * { box-sizing: border-box; }

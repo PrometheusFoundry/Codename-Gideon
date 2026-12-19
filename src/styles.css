@@ -2267,3 +2267,13 @@ body.nl #gdock { background: var(--panel); border-left-width: 0.5px; }
 .gdBubble { font-size: 13px; line-height: 1.5; }
 .gdMsg time { font-size: 10px; }
 :root[data-theme="light"] .node.note textarea { color: #3a3426; }
+
+/* ---- LED Wall Tool look, step 5: Settings dialog as grouped inspector rows (samandrsn/ledwalltool, MIT) ---- */
+dialog#settings { border-width: 0.5px; border-color: var(--line-2); border-radius: 12px; background: var(--panel); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45); }
+dialog#settings h2 { font-size: 15px; font-weight: 600; }
+dialog#settings fieldset { border: 0; border-radius: 10px; background: var(--panel-2); padding: 10px 12px 12px; margin: 0 0 14px; }
+dialog#settings legend { float: left; width: 100%; padding: 0 0 6px; margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+dialog#settings legend + * { clear: both; }
+dialog#settings label { font-size: 12px; }
+dialog#settings select, dialog#settings input:not([type="checkbox"]), dialog#settings textarea { background: var(--bg); border: 0.5px solid var(--line-2); border-radius: 6px; padding: 3px 8px; min-height: 24px; }
+dialog#settings code { color: var(--accent); }

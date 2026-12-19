@@ -2268,6 +2268,25 @@ body.nl #gdock { background: var(--panel); border-left-width: 0.5px; }
 .gdMsg time { font-size: 10px; }
 :root[data-theme="light"] .node.note textarea { color: #3a3426; }
 
+/* ---- LED Wall Tool look, step 6: Mission page (samandrsn/ledwalltool, MIT) ---- */
+.node.mission { border-color: var(--line-2); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), 0 0 0 0.5px rgba(0, 0, 0, 0.3); }
+.mstatus { border: 0; border-radius: 10px; background: var(--panel-2); padding: 12px 14px; }
+.mpill { font: 500 11px var(--sans); border-width: 0.5px; border-radius: 6px; }
+.mtotal { font: 600 22px var(--sans); font-variant-numeric: tabular-nums; }
+.mlegend { font: 11px var(--sans); }
+.mmodel { font: 600 10px var(--sans); border-radius: 6px; }
+.mbar { height: 8px; }
+.msub { border-bottom-width: 0.5px; }
+:root[data-theme="light"] .node.mission, :root[data-theme="light"] .node.console { background: #fbfbfb; }
+/* ---- LED Wall Tool look, step 5: Settings dialog as grouped inspector rows (samandrsn/ledwalltool, MIT) ---- */
+dialog#settings { border-width: 0.5px; border-color: var(--line-2); border-radius: 12px; background: var(--panel); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45); }
+dialog#settings h2 { font-size: 15px; font-weight: 600; }
+dialog#settings fieldset { border: 0; border-radius: 10px; background: var(--panel-2); padding: 10px 12px 12px; margin: 0 0 14px; }
+dialog#settings legend { float: left; width: 100%; padding: 0 0 6px; margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+dialog#settings legend + * { clear: both; }
+dialog#settings label { font-size: 12px; }
+dialog#settings select, dialog#settings input:not([type="checkbox"]), dialog#settings textarea { background: var(--bg); border: 0.5px solid var(--line-2); border-radius: 6px; padding: 3px 8px; min-height: 24px; }
+dialog#settings code { color: var(--accent); }
 /* ---- LED Wall Tool look, step 4: Agile board and section headings (samandrsn/ledwalltool, MIT) ---- */
 .gdHead h3, .abox h4, .gdInsp h4, .tgroup, #teamPanel h3, .mdGroup { font-family: var(--sans); text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
 .gdHead h3 { color: var(--ink-soft); font-size: 13px; }
@@ -2279,3 +2298,13 @@ select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), te
 select { min-height: 22px; font-size: 12px; }
 .gdColH h3 { font-family: var(--sans); text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
 .gdCol { border-radius: 10px; }
+
+/* ---- LED Wall Tool look, step 7: filter segments and status badges on Tasks, Processes, Models, Usage, Knowledge (samandrsn/ledwalltool, MIT) ---- */
+.gdSegs { display: inline-flex; gap: 0; padding: 2px; border-radius: 8px; background: var(--tint); }
+.gdSeg { padding: 3px 10px; min-height: 24px; border-radius: 6px; background: transparent; box-shadow: none; font-size: 12px; }
+.gdSeg:hover { background: transparent; color: var(--ink); }
+.gdSeg.on { background: var(--panel-3); color: var(--ink); font-weight: 500; box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.08); }
+:root[data-theme="light"] .gdSeg.on { background: #fff; box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.2); }
+.gdSeg i { border-radius: 4px; }
+:root[data-theme="light"] .gdSeg:not(.on) { background: transparent; border-color: transparent; box-shadow: none; }
+:root[data-theme="light"] .gdSeg.on { color: var(--ink); }

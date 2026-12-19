@@ -2277,3 +2277,14 @@ dialog#settings legend + * { clear: both; }
 dialog#settings label { font-size: 12px; }
 dialog#settings select, dialog#settings input:not([type="checkbox"]), dialog#settings textarea { background: var(--bg); border: 0.5px solid var(--line-2); border-radius: 6px; padding: 3px 8px; min-height: 24px; }
 dialog#settings code { color: var(--accent); }
+/* ---- LED Wall Tool look, step 4: Agile board and section headings (samandrsn/ledwalltool, MIT) ---- */
+.gdHead h3, .abox h4, .gdInsp h4, .tgroup, #teamPanel h3, .mdGroup { font-family: var(--sans); text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.gdHead h3 { color: var(--ink-soft); font-size: 13px; }
+.agCard { border-radius: 8px; border-width: 0.5px; }
+.agCard:hover { transform: none; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+.agChip { border-radius: 6px; background: var(--tint); font-size: 12px; }
+.agStep { border-width: 0.5px; border-radius: 8px; }
+select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea { border-radius: 6px; border-width: 0.5px; }
+select { min-height: 22px; font-size: 12px; }
+.gdColH h3 { font-family: var(--sans); text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
+.gdCol { border-radius: 10px; }

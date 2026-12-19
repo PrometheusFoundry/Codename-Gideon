@@ -17,7 +17,8 @@ const ps = (s: string) => `'${s.replace(/'/g, "''")}'`;
 /** The PowerShell line that starts the server detached and hidden: it outlives Gideon until Stop or a reboot. */
 export function startScript(home: string) {
   const dir = dataDir(home);
-  const env: Record<string, string> = { LANGFLOW_CONFIG_DIR: dir, LANGFLOW_DATABASE_URL: `sqlite:///${dir}/langflow.db`, LANGFLOW_AUTO_LOGIN: "true", LANGFLOW_SKIP_AUTH_AUTO_LOGIN: "true",
+  const env: Record<string, string> = { LANGFLOW_CONFIG_DIR: dir, LANGFLOW_DATABASE_URL: `sqlite:///${dir}/langflow.db`, LANGFLOW_AUTO_LOGIN: "true", LANGFLOW_SKIP_AUTH_AUTO_LOGIN: "true", LANGFLOW_CORS_ORIGINS: BASE, // only Langflow's own pages may call it from a browser; Gideon uses curl, which has no origin
+   
     LANGFLOW_WORKERS: "1", LANGFLOW_OPEN_BROWSER: "false", DO_NOT_TRACK: "true", PYTHONIOENCODING: "utf-8" };
   return [`$ErrorActionPreference='Stop'`, `New-Item -ItemType Directory -Force ${ps(dir)} | Out-Null`, ...Object.entries(env).map(([k, v]) => `$env:${k}=${ps(v)}`),
     `Start-Process -FilePath ${ps(exePath(home))} -ArgumentList 'run','--host','127.0.0.1','--port','${PORT}','--no-open-browser' -WindowStyle Hidden -RedirectStandardOutput ${ps(`${dir}/server.log`)} -RedirectStandardError ${ps(`${dir}/server.err.log`)}`].join("; ");

@@ -2060,6 +2060,11 @@ async function executePlan(p: Plan) {
   const did: string[] = [];
   const one = (to: string) => targets(String(to ?? ""))[0];
   for (const a of p.actions) {
+    // The plan comes from a prompt that holds console text and notes, so whatever can run code or type into a console is confirmed.
+    const spawnAg = a.type === "spawn" ? findAgent(String(a.agent ?? "")) : undefined;
+    const risky = a.type === "loop" || a.type === "handoff" || a.type === "gideon" || (a.type === "tell" && targets(String(a.to ?? "")).some((n) => live.get(n.id)?.running)) || spawnAg?.id === "shell";
+    const what = a.type === "tell" ? `type into ${String(a.to ?? "")}: ${String(a.text ?? "").slice(0, 1000)}` : a.type === "loop" ? `loop on ${String(a.to ?? "")}: ${String(a.prompt ?? "").slice(0, 1000)}` : a.type === "handoff" ? `hand off ${String(a.from ?? "")} to ${String(a.to ?? "")}: ${String(a.note ?? "").slice(0, 1000)}` : a.type === "gideon" ? `give GIDEON this task: ${String(a.task ?? "").slice(0, 1000)}` : "open a shell console";
+    if (risky && !(await ask(`The planner wants to ${what}. Allow it?`, { kind: "warning" }))) { did.push(`skipped ${a.type}`); continue; }
     if (a.type === "spawn") {
       const ag = findAgent(String(a.agent ?? ""));
       if (!ag) continue;

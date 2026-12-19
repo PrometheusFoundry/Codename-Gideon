@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TASK_STATES, isTerminal } from "../src/taskstate.ts";
 import type { TaskState } from "../src/taskstate.ts";
-import { newRecord, advance, fromMission, fromTeamRun, fromPipeline, withGit, nextAction, renderTaskNote, taskNotePath, currentStateBlock, mergeHandoff, serializeRecord, parseRecord } from "../src/taskrecord.ts";
+import { newRecord, advance, completionGate,fromMission, fromTeamRun, fromPipeline, withGit, nextAction, renderTaskNote, taskNotePath, currentStateBlock, mergeHandoff, serializeRecord, parseRecord } from "../src/taskrecord.ts";
 
 const AT = "2026-11-22T10:00:00.000Z";
 const T0 = Date.parse("2026-11-22T09:00:00.000Z");
@@ -61,7 +61,7 @@ test("illegal transitions refused, same state is a no-op", () => {
   const a = advance(r, "analyzing", AT, "go"); assert.ok(a.ok);
   if (a.ok) { assert.equal(a.record.history.length, 2); assert.equal(r.history.length, 1); assert.match(a.record.next, /plan/i); }
   let cur = r;
-  for (const s of ["analyzing", "running", "completed"] as TaskState[]) { const x = advance(cur, s, AT); assert.ok(x.ok); if (x.ok) cur = x.record; }
+  for (const s of ["analyzing", "running", "verifying", "completed"] as TaskState[]) { const x = advance(cur, s, AT); assert.ok(x.ok); if (x.ok) cur = x.record; }
   assert.equal(cur.endedAt, AT);
   const dead = advance(cur, "running", AT); assert.equal(dead.ok, false);
 });
@@ -221,4 +221,18 @@ test("gate line: shown in the note, kept on load, absent record unchanged", () =
   assert.ok(!("gates" in old) && !serializeRecord(old).includes("gates") && !renderTaskNote(old).includes("Gates"));
   assert.equal(parseRecord(serializeRecord(old))?.gates, undefined);
   assert.equal(parseRecord(JSON.stringify({ ...old, gates: 5 })), null);
+});
+
+test("running -> completed needs a verified verdict and passing checks (completion gate)", () => {
+  const r = newRecord({ id: "g", engine: "mission", project: "P", request: "r", at: AT, state: "running" });
+  const no = advance(r, "completed", AT); assert.ok(!no.ok); if (!no.ok) assert.match(no.error, /no verdict/);
+  for (const v of ["unverified", "failed", "done (unverified)", ""]) assert.ok(!advance({ ...r, verdict: v }, "completed", AT).ok, v);
+  const v = { ...r, verdict: "verified" };
+  assert.ok(advance(v, "completed", AT).ok);
+  assert.ok(advance(v, "completed", AT, undefined, { checks: [{ name: "tsc", exit: 0 }, { name: "tests", exit: 0 }], gatesOk: true }).ok);
+  const bad = advance(v, "completed", AT, undefined, { checks: [{ name: "tests", exit: 1 }] }); assert.ok(!bad.ok); if (!bad.ok) assert.match(bad.error, /tests exited 1/);
+  assert.ok(!advance(v, "completed", AT, undefined, { gatesOk: false }).ok);
+  assert.ok(!completionGate(v, { checks: [{ name: "x", exit: 2 }] }).ok);
+  assert.ok(advance({ ...r, state: "verifying" }, "completed", AT).ok);
+  assert.ok(!advance({ ...v, incomplete: ["docs"] }, "completed", AT).ok);
 });

@@ -25,7 +25,7 @@ const ENGINES: readonly Engine[] = ["mission", "team", "pipeline"];
 // ---------- untrusted text ----------
 const redact = (s: string) => redactMore(SECRETS.reduce((t, re) => t.replace(re, "[redacted]"), s));
 /** One line, secrets redacted, cut to `n` characters. */
-const flat = (s: unknown, n = 200): string => {
+export const flat = (s: unknown, n = 200): string => {
   const t = redact(String(s ?? "")).replace(/[\x00-\x1f\x7f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
   return t.length > n ? t.slice(0, n - 1) + "…" : t;
 };
@@ -45,10 +45,28 @@ export function newRecord(i: { id: string; engine: Engine; project: string; requ
   return r;
 }
 
-export function advance(r: TaskRecord, to: TaskState, at: string, note?: string): { ok: true; record: TaskRecord } | { ok: false; error: string } {
+/** A check that ran: exit 0 is a pass. Same shape whether a pipeline gate or a shell command produced it. */
+export type GateCheck = { name: string; exit: number };
+export type GateOpts = { checks?: GateCheck[]; gatesOk?: boolean };
+/**
+ * May a task go from running straight to completed (skipping verifying)? Only with an explicit verified verdict, no failing
+ * exit-code check, and, when the caller passes them, the ten completion gates (capabilities/gates.ts gatesVerdict) all passing.
+ * Anything missing reads as not passed.
+ */
+export function completionGate(r: TaskRecord, o: GateOpts = {}): { ok: boolean; reason?: string } {
+  if (!isVerified(r.verdict)) return { ok: false, reason: r.verdict ? `verdict is not verified: ${flat(r.verdict, 60)}` : "no verdict recorded" };
+  if (r.incomplete.length) return { ok: false, reason: `${r.incomplete.length} open item(s) remain` };
+  const bad = (o.checks ?? []).find((c) => c.exit !== 0);
+  if (bad) return { ok: false, reason: `check ${flat(bad.name, 60)} exited ${bad.exit}` };
+  if (o.gatesOk === false) return { ok: false, reason: "a completion gate did not pass" };
+  return { ok: true };
+}
+
+export function advance(r: TaskRecord, to: TaskState, at: string, note?: string, o: GateOpts = {}): { ok: true; record: TaskRecord } | { ok: false; error: string } {
   if (!TASK_STATES.includes(to)) return { ok: false, error: `unknown state: ${flat(to, 40)}` };
   if (r.state === to) return { ok: true, record: r };
   if (!canTransition(r.state, to)) return { ok: false, error: `illegal transition ${r.state} -> ${to}` };
+  if (r.state === "running" && to === "completed") { const g = completionGate(r, o); if (!g.ok) return { ok: false, error: `cannot complete from running without verification: ${g.reason}` }; }
   const n: TaskRecord = { ...r, state: to, history: [...r.history, { at: flat(at, 40), state: to, ...(note ? { note: flat(note, 200) } : {}) }] };
   if (isTerminal(to)) n.endedAt = flat(at, 40);
   n.next = nextAction(n);

@@ -2236,3 +2236,21 @@ body.nl .gdProc .gdKActs button { padding: 2px 7px; }
 body.nl .gdProc .gdKActs { margin: 0; padding: 0; border: 0; flex-wrap: nowrap; }
 body.nl .gdProc .gdKActs button:disabled { opacity: 0.4; cursor: default; }
 body.nl .gdProc > span:first-child b { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- LED Wall Tool look, step 2 (samandrsn/ledwalltool, MIT): compact controls, segmented tabs, quiet sidebar rows ---- */
+button { border-width: 0.5px; border-radius: 6px; padding: 0 10px; min-height: 22px; font-size: 12px; line-height: 1.25; }
+:where(button:not(.primary):not(.on)) { background: var(--panel-3); border-color: transparent; box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.3), inset 0 0.5px 0 rgba(255, 255, 255, 0.07); }
+:where(button:not(.primary):not(.on)):hover { background: color-mix(in srgb, var(--panel-3) 82%, var(--ink)); }
+:root[data-theme="light"] :where(button:not(.primary):not(.on)) { background: #fff; border-color: var(--line-2); box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.14); }
+button.primary { border-radius: 6px; font-weight: 500; }
+.gdPTabs { display: inline-flex; align-self: flex-start; gap: 0; padding: 2px; border: 0; border-radius: 8px; background: var(--tint); max-width: 100%; margin: 4px 0 10px; }
+.gdPTabs button { border: 0; border-radius: 6px; padding: 4px 12px; min-height: 24px; color: var(--ink-soft); font-size: 12.5px; background: transparent; box-shadow: none; }
+.gdPTabs button:hover { background: transparent; color: var(--ink); }
+.gdPTabs button.on { background: var(--panel-3); color: var(--ink); box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.08); }
+:root[data-theme="light"] .gdPTabs button.on { background: #fff; box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.2); }
+body.nl .shList button { height: 28px; gap: 9px; padding: 0 10px; border-radius: 6px; font-size: 13px; }
+body.nl .shList button.on { background: var(--tint-2); }
+body.nl .shGroup { padding: 12px 10px 3px; font-size: 11px; font-weight: 600; color: var(--dim); }
+body.nl .shList button, body.nl #shellCollapse, .gdPTabs button:not(.on) { box-shadow: none; background-color: transparent; }
+body.nl .shList button:hover { background-color: var(--tint); }
+body.nl .shList button.on { background-color: var(--tint-2); }

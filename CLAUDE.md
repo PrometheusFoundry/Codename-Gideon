@@ -89,7 +89,7 @@ Missions use `ROSTER` in `src/mission.ts`, not the files above (there ORACLE is 
 - `npm run scan:skills`: static SkillSpector scan of proposed skills.
 - `npm run eval:routing`: compares NVIDIA, Haiku and Sonnet; uses paid Claude calls, so run it only after a routing change.
 - `npm run perf`, `npm run backup`, `npm run harden`.
-- MCP in this repo: `bla` only (hardens built artifacts).
+- MCP in this repo: `bla` (hardens built artifacts) and `context-mode` (pinned 2.2.22, ELv2, `docs/integrations/context-mode-assessment.md`). context-mode: use `ctx_execute`/`ctx_batch`/`ctx_search` only for read-only analysis of output over about 10 KB (big logs, test runs, `git log`); never for writes, installs, git, deletes or secrets, never `ctx_upgrade`/`ctx_purge`, never as memory. Its hooks and skills are not installed; needs Node 24.15+.
 - Design kit (2026-12-13): `DESIGN.md` (Gideon's look; read on UI work), `docs/design/references.md` (outside DESIGN.md files, on demand), repo skill `icm-architect`. OpenUI and Freehand assessed, not installed.
 - Rejected: token-optimizer, snyk agent-scan, skills-janitor. Not installed: squeez, claude-code-router. Reasons in `AGENTS.md`.
 

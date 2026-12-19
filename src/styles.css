@@ -2254,3 +2254,16 @@ body.nl .shGroup { padding: 12px 10px 3px; font-size: 11px; font-weight: 600; co
 body.nl .shList button, body.nl #shellCollapse, .gdPTabs button:not(.on) { box-shadow: none; background-color: transparent; }
 body.nl .shList button:hover { background-color: var(--tint); }
 body.nl .shList button.on { background-color: var(--tint-2); }
+
+/* ---- LED Wall Tool look, step 3 (samandrsn/ledwalltool, MIT): window-style node cards, inspector-style GIDEON dock ---- */
+.node { border-width: 0.5px; border-color: var(--line-2); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), 0 0 0 0.5px rgba(0, 0, 0, 0.3); }
+:root[data-theme="light"] .node { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.1); }
+.node header { height: 28px; background: var(--panel-2); font-family: var(--sans); font-size: 12px; border-bottom-width: 0.5px; }
+.node header .title { font-weight: 500; }
+.node .body { inset: 28px 0 0 0; }
+.node[data-status="working"] { border-color: color-mix(in srgb, var(--work) 60%, transparent); }
+body.nl #gdock { background: var(--panel); border-left-width: 0.5px; }
+.gdMsg.you .gdBubble { background: var(--accent-fill, #0a6ad6); color: var(--on-accent); border: 0; border-radius: 14px 14px 4px 14px; padding: 6px 12px; }
+.gdBubble { font-size: 13px; line-height: 1.5; }
+.gdMsg time { font-size: 10px; }
+:root[data-theme="light"] .node.note textarea { color: #3a3426; }

@@ -69,3 +69,7 @@ test("api: a non-JSON 200 answer is a clear error, not a SyntaxError", async () 
   const run: Run = async () => ({ code: 0, stdout: "<html>\n200" });
   await assert.rejects(syncProject(run, "Web", flow(1)), /not JSON/);
 });
+
+test("startScript: browser calls are limited to Langflow's own origin", () => {
+  assert.match(startScript("C:/Users/x"), /LANGFLOW_CORS_ORIGINS='http:\/\/127\.0\.0\.1:\d+'/);
+});

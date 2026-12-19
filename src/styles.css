@@ -2279,3 +2279,13 @@ select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), te
 select { min-height: 22px; font-size: 12px; }
 .gdColH h3 { font-family: var(--sans); text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
 .gdCol { border-radius: 10px; }
+
+/* ---- LED Wall Tool look, step 7: filter segments and status badges on Tasks, Processes, Models, Usage, Knowledge (samandrsn/ledwalltool, MIT) ---- */
+.gdSegs { display: inline-flex; gap: 0; padding: 2px; border-radius: 8px; background: var(--tint); }
+.gdSeg { padding: 3px 10px; min-height: 24px; border-radius: 6px; background: transparent; box-shadow: none; font-size: 12px; }
+.gdSeg:hover { background: transparent; color: var(--ink); }
+.gdSeg.on { background: var(--panel-3); color: var(--ink); font-weight: 500; box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.08); }
+:root[data-theme="light"] .gdSeg.on { background: #fff; box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.2); }
+.gdSeg i { border-radius: 4px; }
+:root[data-theme="light"] .gdSeg:not(.on) { background: transparent; border-color: transparent; box-shadow: none; }
+:root[data-theme="light"] .gdSeg.on { color: var(--ink); }

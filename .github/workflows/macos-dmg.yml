@@ -1,0 +1,29 @@
+name: macOS dmg (experimental)
+
+# Manual only (no paid Actions minutes, 2026-12-11). Gideon is a Windows app (ConPTY, windows-sys); this job
+# only checks whether a macOS .dmg can be bundled with Tauri's built-in bundler. It is unsigned and not notarized.
+# src-tauri/tauri.macos.conf.json is merged by Tauri on macOS builds only; Windows builds are unchanged.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: 22
+        cache: npm
+    - run: npm ci
+    - run: npx tauri build --bundles dmg
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: gideon-macos-dmg
+        path: src-tauri/target/release/bundle/dmg/*.dmg
+        if-no-files-found: error

@@ -10,7 +10,7 @@ Gideon is its own project. The only Paddock dependency left is technical: the ap
 Gideon is a Windows desktop canvas of real terminals and AI agents per project, with an always-on Mission orchestrator (GIDEON) that delegates to sub-agents on the cheapest model that fits. See `README.md`, `HANDOFF.md`, `docs/gideon-fit.md`.
 
 ## Stack
-Tauri 2 (Rust core, portable-pty/ConPTY), xterm.js, vanilla TypeScript + Vite. No React. Key files: `src/mission.ts` (ROSTER, contract), `src/router.ts` (model router), `src/types.ts` (DEFAULT_SETTINGS).
+Tauri 2 (Rust core, portable-pty/ConPTY), xterm.js, vanilla TypeScript + Vite. No React.
 
 ## Build and test
 - Type-check: `npx tsc --noEmit`
@@ -30,9 +30,9 @@ Sessions started from Claude Desktop run inside its MSIX package, so anything th
 
 ## Rules
 - Before pushing or running `/ship`, run `/code-review` on the branch and fix valid findings. Review rules: `REVIEW.md`; invariants every change keeps: `docs/invariants.md`.
-- Commit only when asked or as part of Claude Ship: run `/ship` without asking once a branch is finished and `npm run gate` passes (user rule 2026-12-01, `docs/integrations/claude-ship.md`); it commits, pushes the feature branch and opens a draft PR. Never push otherwise. Never merge: Mubeen merges PRs.
+- Commit only when asked or as part of Claude Ship: run `/ship` without asking once a branch is finished and `npm run gate` passes (user rule 2026-12-01, `docs/integrations/claude-ship.md`); it commits, pushes the feature branch and opens a draft PR. Never push otherwise. Never merge: Mubeen merges PRs. Several threads share one source tree, so never run `git checkout`, `stash` or `restore` over files another thread changed; work in a worktree. These two are enforced by deny rules and not by this sentence alone: see `docs/integrations/claude-dev-rethinking-best-practices.md`.
 - Involve agents by need, not by count (user decision 2026-12-11, replaces the 2026-11-08 "all 17 agents in every wave" rule): pick the sub-agents whose context the task needs, skip the rest, report only the ones that ran. Delegation to Haiku/Sonnet sub-agents stays, whichever model the main session runs on.
-- Prefer Bash over PowerShell on this machine.
+- Prefer Bash over PowerShell on this machine, because PowerShell 5 has no `&&` and mangles `~` in `git -C`.
 - Patch files with the Edit tool or raw-string scripts, not fragile shell escaping.
 - Secrets: `NVIDIA_API_KEY` comes from the environment only. Never log it, write it to files, or put it in a prompt.
 - UI follows the TKNL OS palette. Command palette: Ctrl+Shift+P.

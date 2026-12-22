@@ -33,7 +33,7 @@
 
 ## The mission
 
-GIDEON is a local-first desktop workspace for directing AI-assisted engineering work. It brings real command-line sessions, specialist agents, project context, model routing, review workflows and persistent knowledge into one operator-focused environment.
+GIDEON is a local-first desktop workspace for directing AI-assisted engineering work. It brings real command-line tools, specialist agents, project context, model routing, review workflows and persistent knowledge into one operator-focused environment.
 
 It is not another chat window that answers and waits. Give GIDEON an objective. It turns that objective into a plan, delegates bounded work, gathers test and review evidence, and brings the result back for your decision.
 
@@ -61,9 +61,9 @@ It is not another chat window that answers and waits. Give GIDEON an objective. 
 4. **Delegate.** Workers use separate Git worktrees and branches, keeping parallel changes isolated.
 5. **Verify.** Tests and reviewer evidence are checked. Failed work can be revised or escalated.
 6. **Review.** Inspect diffs, merge, discard or reassign. Merge decisions remain explicit.
-7. **Hand off.** GIDEON records context so a later session can continue without starting from zero.
+7. **Hand off.** GIDEON records context so future work can continue without starting from zero.
 
-The orchestrator has a four-hour session clock and can prepare a handoff before the session ends.
+The orchestrator supports bounded work periods and can prepare a handoff when work pauses.
 
 ## Meet the crew
 
@@ -100,7 +100,7 @@ GIDEON has an illustrated roster of specialist personas. The portraits below are
 
 </div>
 
-**Runtime reality:** the application has 18 illustrated personas, including GIDEON and STANDBY. They are mapped onto a smaller set of executable Claude Code sub-agent types; they are not 18 independent model processes. The current runtime roster is defined in [src/mission.ts](src/mission.ts), and persona metadata lives in [src/personas.ts](src/personas.ts).
+**Runtime reality:** the application has 18 illustrated personas, including GIDEON and STANDBY. They are mapped onto a smaller set of executable worker types; they are not 18 independent model processes. The current runtime roster is defined in [src/mission.ts](src/mission.ts), and persona metadata lives in [src/personas.ts](src/personas.ts).
 
 ## Inside the command center
 
@@ -119,7 +119,7 @@ A persistent workspace built around real consoles and project-level tools.
 
 <div align="center">
 
-<img src="docs/assets/gideon-animation-routing.svg" width="100%" alt="Animated model routing diagram showing Claude, NVIDIA Build and local Ollama routes" />
+<img src="docs/assets/gideon-animation-routing.svg" width="100%" alt="Animated model routing diagram showing configured provider and local-model routes" />
 
 </div>
 
@@ -127,7 +127,7 @@ GIDEON can route work across configured providers and local tools:
 
 | Provider / tool | Intended role |
 |---|---|
-| **Claude** | Planning, implementation and review using configured Claude models. |
+| **Configured providers** | Planning, implementation and review using the models selected in settings. |
 | **NVIDIA Build** | Free-tier model route for supported text tasks. |
 | **Ollama** | Local models, including Qwen configurations. |
 | **Antigravity CLI** | An additional configured command-line route. |
@@ -138,7 +138,7 @@ Routing considers task tier, provider availability and configured policy. Free a
 
 <div align="center">
 
-<img src="docs/assets/gideon-animation-memory.svg" width="100%" alt="Animated flow from task outcomes into project memory and the next session handoff" />
+<img src="docs/assets/gideon-animation-memory.svg" width="100%" alt="Animated flow from task outcomes into project memory and the next work-period handoff" />
 
 </div>
 
@@ -296,7 +296,7 @@ npx tauri build
 | `npm run perf` | Model latency report |
 | `npm run backup` | Full-history Git bundle backup |
 
-See [TESTING.md](TESTING.md) for test coverage and limitations, and [CLAUDE.md](CLAUDE.md) for development and installation notes.
+See [TESTING.md](TESTING.md) for test coverage and limitations, and [CLAUDE.md](CLAUDE.md) for repository development notes.
 
 
 ## External project references

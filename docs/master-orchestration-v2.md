@@ -1,6 +1,6 @@
 # Master Orchestration v2.0: audit, roster reconciliation and 0.9.17 plan
 
-Date: 2026-10-25. Spec: "GIDEON — Master Orchestration and 17-Agent Workflow, v2.0" (Mubeen, project thread, 2026-10-25 20:23Z). Status: roster option B APPROVED by Mubeen 2026-10-25 23:38Z and applied (section 3 steps 1-4).
+Date: 2026-10-25. Spec: "GIDEON — Master Orchestration and 17-Agent Workflow, v2.0" (Mubeen, 2026-10-25 20:23Z). Status: roster option B APPROVED by Mubeen 2026-10-25 23:38Z and applied (section 3 steps 1-4).
 
 Base audit reused, not redone: `gideon-master-audit-2026-10-25.md` (project library, 20 workstreams). This note only adds what v2.0 asks for that the audit did not cover.
 

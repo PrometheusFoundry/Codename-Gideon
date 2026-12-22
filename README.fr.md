@@ -10,7 +10,7 @@
 
 **Une tâche en entrée. Un résultat planifié, délégué, vérifié et contrôlé en budget en sortie. Votre code ne quitte votre machine que par les fournisseurs de modèles que vous choisissez.**
 
-[![Version](https://img.shields.io/badge/version-0.9.60-2bbcb3?style=for-the-badge)](package.json)
+[![Version](https://img.shields.io/badge/version-0.9.62-0a84ff?style=for-the-badge)](package.json)
 [![Platform](https://img.shields.io/badge/Windows-11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#-installation-compilation-et-tests)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-core-000000?style=for-the-badge&logo=rust&logoColor=white)](src-tauri)
@@ -594,6 +594,10 @@ La section sobre qui empêche les sections amusantes de devenir des rapports d'i
 - 🧰 **Capacités d'ingénierie** (Réglages) : le garde de commande et les portes. Les briefs d'agents sont désactivés par défaut, car le benchmark du 2026-12-12 a consommé plus de tokens sans gain ([`src/engineering.ts`](src/engineering.ts)).
 - 🔎 **Politique de revue** ([`.claude/approvals.yml`](.claude/approvals.yml)) en mode observation : elle signale sans bloquer tant que Claude Code Review et Approvals ne sont pas activés pour le dépôt. Les skills `verify` et `steward` sont dans [`.claude/skills/`](.claude/skills).
 
+- 🧩 **Serveurs MCP par référence** ([`.mcp.json`](.mcp.json)) : `bla` (`bla-agents@3.7.0`, durcit les artefacts compilés) et `context-mode` (`context-mode@2.2.22`, garde les grosses sorties d'outils hors de la fenêtre de contexte ; Elastic License 2.0, code source disponible). Seuls les serveurs MCP sont enregistrés. Les hooks et skills de context-mode sont écartés car ils dirigent le modèle ; aucun des deux serveurs n'est membre de l'équipage. Évaluation : [`docs/integrations/context-mode-assessment.md`](docs/integrations/context-mode-assessment.md) ; notice : [`docs/third-party/NOTICE-context-mode.md`](docs/third-party/NOTICE-context-mode.md).
+- 🛡️ **Skills du dépôt pour AEGIS** dans [`.claude/skills/`](.claude/skills) : `security-audit` (skill Cloudflare intégré, voir [`docs/integrations/security-audit-skill-assessment.md`](docs/integrations/security-audit-skill-assessment.md)), plus `verify`, `steward` et `icm-architect`.
+- 📐 **La configuration plutôt que les prompts** (d'après « Rethinking Claude Code best practices », [`docs/integrations/claude-dev-rethinking-best-practices.md`](docs/integrations/claude-dev-rethinking-best-practices.md)) : une règle qui doit tenir est une règle de refus, un hook ou un contrôle, pas une phrase. Une liste de refus (push forcé, `--hard`, `gh pr merge`, `npm publish`, etc.) et un hook Stop optionnel qui lance `scripts/gate.mjs --fast` sont **préparés** dans [`docs/proposed-claude-files/`](docs/proposed-claude-files). Ils ne sont pas actifs : Mubeen les copie dans `.claude/` après lecture. `CLAUDE.md` a été réduit à ce que le code ne montre pas. Pratiques du blog précédentes : [`docs/integrations/claude-dev-blog-practices.md`](docs/integrations/claude-dev-blog-practices.md).
+
 **Les lacunes ouvertes connues** sont listées dans [`SECURITY.md`](SECURITY.md), avec identifiants et dates. Parmi elles : toutes les consoles partagent un seul jeton d'API local, la clé du planificateur est stockée dans les réglages du tableau, la clé NVIDIA se trouve dans l'environnement utilisateur Windows, et la fusion automatique du pipeline décrite plus haut. Lisez ce fichier avant de confier à Gideon quoi que ce soit de sensible.
 
 ---
@@ -614,9 +618,9 @@ Verbes gérés par l'application ([`src/main.ts`](src/main.ts)) : `help`, `list`
 | 🔀 Proxy gratuit et hybride | [`src-tauri/src/freeproxy.rs`](src-tauri/src/freeproxy.rs) : traduit les appels de l'API Anthropic en appels de chat Ollama ou NVIDIA pour le mode gratuit et pour Haiku en mode hybride |
 | 🖼️ Interface | **TypeScript natif + Vite**, xterm.js (addon WebGL), pas de React, aucun regret |
 | 🎙️ Voix | Whisper via `@huggingface/transformers`, Kokoro via `kokoro-js` |
-| 🎨 Apparence | Palette TKNL OS, Geist et JetBrains Mono, thèmes clair et sombre |
-| 🧪 Tests | `node --test` avec suppression des types sur 44 fichiers de tests dans [`tests/`](tests). La plupart de la logique est dans des modules purs, donc les tests n'ont pas besoin de DOM |
-| 🤖 CI | [`.github/workflows/rust.yml`](.github/workflows/rust.yml) sur `windows-latest` : `npx tsc --noEmit`, `npm test`, `npx vite build`, `cargo test --lib` |
+| 🎨 Apparence | Le style du LED Wall Tool (samandrsn/ledwalltool, MIT) : gris neutres façon macOS, accent bleu (`--accent` dans [`src/styles.css`](src/styles.css)), commandes compactes, police système, thèmes clair et sombre |
+| 🧪 Tests | `node --test` avec suppression des types sur 55 fichiers de tests dans [`tests/`](tests). La plupart de la logique est dans des modules purs, donc les tests n'ont pas besoin de DOM |
+| 🤖 CI | [`.github/workflows/rust.yml`](.github/workflows/rust.yml) sur `windows-latest` : `npx tsc --noEmit`, `npm test`, `npx vite build`, `cargo test --lib`. Le workflow est manuel uniquement (pas de minutes Actions payantes) ; la porte locale est `npm run gate` ([`scripts/gate.mjs`](scripts/gate.mjs)) |
 
 Fichiers clés : [`src/mission.ts`](src/mission.ts) (roster et contrat), [`src/router.ts`](src/router.ts) (routeur de modèles), [`src/types.ts`](src/types.ts) (réglages par défaut), [`src/personas.ts`](src/personas.ts) (l'équipage), [`src/command.ts`](src/command.ts) (pages et onglets de projet).
 
@@ -632,7 +636,7 @@ Fichiers clés : [`src/mission.ts`](src/mission.ts) (roster et contrat), [`src/r
 | [`tests/`](tests) | Tests unitaires Node (`*.test.ts`) et fixtures, y compris une fixture de coffre pour le rappel |
 | [`scripts/`](scripts) | `check.mjs` (contrôles du dépôt et du coffre), `backup.mjs` (bundle de tout l'historique), `perf.mjs` et `perflib.mjs` (rapport de latence LLM) |
 | [`docs/`](docs) | Notes de conception, décisions, notes de version, recherche, évaluations d'intégrations et notes tierces |
-| [`.github/workflows/`](.github/workflows) | `rust.yml` (CI Windows) ; `datadog-synthetics.yml` |
+| [`.github/workflows/`](.github/workflows) | `rust.yml` (CI Windows) ; `datadog-synthetics.yml` ; `macos-dmg.yml` (expérimental, manuel : produit un .dmg macOS non signé et non notarié ; Gideon reste une application Windows) |
 | `index.html`, `vite.config.ts`, `tsconfig.json`, `package.json` | Point d'entrée du front-end, configuration de build et de types, scripts |
 | [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md) | Registre d'agents et instructions de projet pour Claude Code |
 | [`HANDOFF.md`](HANDOFF.md) | La dernière passation de session et les points ouverts |
@@ -658,7 +662,7 @@ npm run tauri dev
 | `npm run backup` | Bundle git de tout l'historique de ce dépôt, hors d'AppData (voir `scripts/backup.mjs`) |
 | `npx tauri build` | Programme d'installation NSIS Windows, dans `src-tauri/target/release/bundle/` |
 
-Dernières exécutions enregistrées, sur l'arbre de travail de ce README : `npx tsc --noEmit` a réussi avec le code 0, et `npm test` a réussi 414 tests sur 414. Voir [`TESTING.md`](TESTING.md) pour ce que couvrent les tests et ce qu'ils ne couvrent pas.
+Lancez `npm run gate` avant de livrer (vérification des types, tests, build Vite, tests Rust de `gideon-core`). Voir [`TESTING.md`](TESTING.md) pour ce que couvrent les tests et ce qu'ils ne couvrent pas.
 
 > 🪟 **Sécurité d'installation sous Windows.** Les sessions lancées depuis Claude Desktop tournent dans son paquet MSIX, donc les écritures sous AppData sont redirigées. Sauvegardez d'abord le vrai `%APPDATA%\com.paddock.app` vers `~/.paddock`, puis installez avec une tâche planifiée ponctuelle qui s'exécute hors du paquet. Vérifiez que `boards.json` contient toujours ses tableaux. Les étapes exactes se trouvent dans [`CLAUDE.md`](CLAUDE.md). Gardez environ 3 Go de mémoire commit libre pour un build, et arrêtez Langflow au préalable.
 
@@ -666,9 +670,10 @@ Dernières exécutions enregistrées, sur l'arbre de travail de ce README : `npx
 
 ## 🗺️ Feuille de route et état honnête
 
-- ✅ **Livré (0.9.62 dans `package.json`)** : le tableau et les onglets de projet (dont Git, Code, Vault, Memory et l'éditeur de fichiers), l'orchestrateur et l'équipage, Ruche et Matrice de commandement, tableau Agile, Tasks, Models, page Usage, budget quotidien, routage des modèles (Claude, NVIDIA, Ollama Qwen, Antigravity), mode gratuit et proxy hybride, pipeline de revue avec porte de fusion, voix, Langflow par projet, Graphify, mémoire « second cerveau » des phases 0 à 6, Floorplan, interface inspirée d'Orca, une boîte « Pour vous », un centre de contrôle Home, un garde-fou anti-boucle, une pause des fournisseurs en échec, un journal infalsifiable, un plafond de jetons par tâche, la mémoire durable dans le cœur Rust (`gideon-core`), et la CLI `gideon`.
+- ✅ **Livré (0.9.62 dans `package.json`)** : le tableau et les onglets de projet (dont Git, Code, Vault, Memory et l'éditeur de fichiers), l'orchestrateur et l'équipage, Ruche et Matrice de commandement, tableau Agile, Tasks, Models, page Usage, budget quotidien, routage des modèles (Claude, NVIDIA, Ollama Qwen, Antigravity), mode gratuit et proxy hybride, pipeline de revue avec porte de fusion, voix, Langflow par projet, Graphify, mémoire « second cerveau » des phases 0 à 6, Floorplan, interface inspirée d'Orca, une boîte « Pour vous », un centre de contrôle Home, un garde-fou anti-boucle, une pause des fournisseurs en échec, un journal infalsifiable, un plafond de jetons par tâche, la mémoire durable dans le cœur Rust (`gideon-core` ; mémoire, fiches de tâches, journal des résultats et calculs de la page Usage, 0.9.59 à 0.9.62), la CLI `gideon`, la refonte de l'interface en gris et bleu (cartes de nœuds en fenêtres, dock GIDEON sur chaque écran, gestionnaire de processus, réglages en lignes groupées), une porte d'achèvement et des points de reprise de tâche avec « Continuer depuis le relais » (GAIL phases 0 et 1), une commande de porte facultative que Gideon lance lui-même avant les revues, et un audit du tableau contre l'état réel des PR GitHub.
 - 🟡 **PROPOSED** : INTEGRATOR et EVOLVE comme agents nommés complets (les fichiers d'agents existent ; ils ne sont pas dans le `ROSTER` d'exécution). La passe d'apprentissage est implémentée ; la persona EVOLVE n'est pas branchée comme sous-agent.
 - 🟡 **PARTIEL** : le routeur déterministe de DISPATCH et ses avertissements existent ; un classifieur LLM n'est pas branché.
+- 🟡 **PROPOSÉ** : la suite de la mise à niveau GAIL (tâches parent-enfant, réservation de fichiers, clés d'idempotence, statistiques de réussite par agent) dans [`docs/architecture/gail-proposal.md`](docs/architecture/gail-proposal.md) ; les règles de refus et le hook Stop préparés ci-dessus ; une version macOS (le workflow dmg est une expérience).
 - 🟡 **Points ouverts** : les lacunes de sécurité de [`SECURITY.md`](SECURITY.md), et le point 8 d'Orca (terminal rapide flottant), reporté.
 - 🔭 Interface humanoïde 3D : sur la liste de souhaits, pas dans le code. Quand elle arrivera, elle figurera dans ce README avec une capture d'écran, pas avant.
 

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1120" viewBox="0 0 1600 1120" role="img" aria-labelledby="title desc">
+<title id="title">GIDEON agentic orchestration — nested execution and collaboration loops</title>
+<desc id="desc">Animated architecture diagram showing the operator objective entering GIDEON, specialist agents executing iterative tool-use loops, review and integration feedback returning findings to implementation, and GIDEON coordinating verification, approval and handoff.</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#111317"/><stop offset="1" stop-color="#20242b"/></linearGradient>
+ <linearGradient id="core" x2="1" y2="1"><stop stop-color="#123c5a"/><stop offset="1" stop-color="#102536"/></linearGradient>
+ <linearGradient id="worker" x2="1" y2="1"><stop stop-color="#252c35"/><stop offset="1" stop-color="#1b222a"/></linearGradient>
+ <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#d8e2ef" stroke-opacity=".045"/></pattern>
+ <filter id="glow"><feGaussianBlur stdDeviation="7"/></filter>
+ <marker id="arrowBlue" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8" fill="#38bdf8"/></marker>
+ <marker id="arrowAmber" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8" fill="#f4b860"/></marker>
+ <marker id="arrowTeal" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8" fill="#52d6c7"/></marker>
+ <style>
+ text{font-family:Arial,Helvetica,sans-serif}.heading{fill:#f5f7fa;font-size:25px;font-weight:700;letter-spacing:2px}.sub{fill:#9ba8b7;font-size:14px;letter-spacing:1.5px}.node{fill:url(#worker);stroke:#526170;stroke-width:1.5}.nodeTitle{fill:#f5f7fa;font-size:18px;font-weight:700}.nodeSub{fill:#a9b5c2;font-size:12px;letter-spacing:1px}.tag{fill:#8d9aaa;font-size:11px;letter-spacing:1.2px}.flow{fill:none;stroke:#38bdf8;stroke-width:2.5;opacity:.8;marker-end:url(#arrowBlue)}.feedback{fill:none;stroke:#f4b860;stroke-width:2.5;stroke-dasharray:9 7;opacity:.9;marker-end:url(#arrowAmber)}.collab{fill:none;stroke:#52d6c7;stroke-width:2;stroke-dasharray:4 8;opacity:.7;marker-end:url(#arrowTeal)}.pulse{fill:#78ddff;filter:url(#glow)}.small{fill:#b5c0cc;font-size:12px}
+ </style>
+</defs>
+<rect width="1600" height="1120" rx="24" fill="url(#bg)"/><rect width="1600" height="1120" rx="24" fill="url(#grid)"/>
+<text x="64" y="62" class="heading">GIDEON / AGENTIC ORCHESTRATION</text>
+<text x="64" y="92" class="sub">NESTED AGENT LOOPS · SPECIALIST FEEDBACK · HUMAN CONTROL</text>
+<g transform="translate(64 125)"><rect width="1472" height="74" rx="14" fill="#1c2732" stroke="#496176"/><text x="28" y="30" fill="#64d2ff" font-size="12" font-weight="700" letter-spacing="2">01 / OPERATOR OBJECTIVE</text><text x="28" y="55" fill="#f5f7fa" font-size="19" font-weight="700">Define the outcome, constraints, acceptance criteria and permitted scope</text><path d="M1380 37h48" stroke="#38bdf8" stroke-width="3" marker-end="url(#arrowBlue)"/></g>
+<path d="M800 199V240" class="flow"/>
+<!-- Outer orchestration band -->
+<rect x="64" y="245" width="1472" height="620" rx="24" fill="#101c27" fill-opacity=".55" stroke="#2f789b" stroke-width="2"/>
+<text x="92" y="282" fill="#64d2ff" font-size="14" font-weight="700" letter-spacing="2">02 / OUTER LOOP — GIDEON COORDINATES THE MISSION</text>
+<rect x="620" y="305" width="360" height="112" rx="18" fill="url(#core)" stroke="#38bdf8" stroke-width="2.5"/>
+<circle cx="800" cy="350" r="18" fill="#0a84ff" opacity=".25"><animate attributeName="r" values="18;27;18" dur="3s" repeatCount="indefinite"/></circle>
+<circle cx="800" cy="350" r="10" fill="#38bdf8"/><text x="800" y="389" fill="#fff" font-size="25" font-weight="700" text-anchor="middle" letter-spacing="3">GIDEON</text><text x="800" y="406" fill="#9ddcff" font-size="11" text-anchor="middle" letter-spacing="2">PLAN · ROUTE · EVALUATE · DECIDE</text>
+<!-- dispatch + work lanes -->
+<path d="M800 417V457H290V495M800 457H800V495M800 457H1310V495" class="flow"/>
+<text x="545" y="448" class="tag">BOUNDED ASSIGNMENTS / DEPENDENCIES / PERMISSIONS</text>
+<g>
+ <rect x="115" y="495" width="350" height="132" rx="15" class="node"/><text x="290" y="531" class="nodeTitle" text-anchor="middle">IMPLEMENTATION LANE</text><text x="290" y="556" class="nodeSub" text-anchor="middle">FORGE · ATLAS · SPECIALIST WORKERS</text><text x="290" y="588" class="small" text-anchor="middle">Build · inspect · edit · execute tools</text>
+ <rect x="625" y="495" width="350" height="132" rx="15" class="node"/><text x="800" y="531" class="nodeTitle" text-anchor="middle">REVIEW LANE</text><text x="800" y="556" class="nodeSub" text-anchor="middle">SENTINEL · CRITIC · AEGIS</text><text x="800" y="588" class="small" text-anchor="middle">Test · challenge · inspect risk</text>
+ <rect x="1135" y="495" width="350" height="132" rx="15" class="node"/><text x="1310" y="531" class="nodeTitle" text-anchor="middle">DIAGNOSIS / INTEGRATION</text><text x="1310" y="556" class="nodeSub" text-anchor="middle">SHERLOCK · INTEGRATOR · ORACLE</text><text x="1310" y="588" class="small" text-anchor="middle">Find causes · resolve conflicts · research</text>
+</g>
+<!-- lane links -->
+<path d="M465 561H625" class="flow"/><path d="M975 561H1135" class="collab"/>
+<text x="545" y="545" class="tag" text-anchor="middle">CHANGESET</text><text x="1055" y="545" class="tag" text-anchor="middle">FINDINGS</text>
+<!-- results return to Gideon -->
+<path d="M290 495V470H580V361H620" class="feedback"/>
+<path d="M800 495V417" class="feedback"/>
+<path d="M1310 495V470H1020V361H980" class="feedback"/>
+<text x="380" y="480" fill="#f4b860" font-size="11" letter-spacing="1">RESULTS + EVIDENCE</text>
+<text x="1035" y="480" fill="#f4b860" font-size="11" letter-spacing="1">DIAGNOSIS + RISKS</text>
+<!-- decision and loopback -->
+<rect x="590" y="674" width="420" height="82" rx="15" fill="#252a31" stroke="#f4b860" stroke-width="1.7"/>
+<text x="800" y="707" fill="#f8d49b" font-size="17" font-weight="700" text-anchor="middle">EVALUATE MISSION STATE</text><text x="800" y="732" class="small" text-anchor="middle">Requirements · tests · review · blockers · evidence</text>
+<path d="M800 417V674" class="feedback"/>
+<path d="M590 715H290V627" class="feedback"/>
+<path d="M1010 715H1310V627" class="feedback"/>
+<text x="430" y="700" fill="#f4b860" font-size="11" letter-spacing="1">REVISE / REASSIGN</text><text x="1120" y="700" fill="#f4b860" font-size="11" letter-spacing="1">INVESTIGATE / ESCALATE</text>
+<!-- inner agent loop inset -->
+<rect x="64" y="895" width="920" height="170" rx="20" fill="#111d28" stroke="#52d6c7" stroke-width="1.8"/>
+<text x="92" y="930" fill="#72e4d7" font-size="14" font-weight="700" letter-spacing="2">03 / INNER LOOP — EACH WORKER ITERATES WITH ITS TOOLS</text>
+<g>
+ <rect x="92" y="955" width="170" height="70" rx="12" class="node"/><text x="177" y="984" class="nodeTitle" text-anchor="middle" font-size="15">ASSIGNMENT</text><text x="177" y="1006" class="nodeSub" text-anchor="middle">Context + constraints</text>
+ <rect x="315" y="955" width="170" height="70" rx="12" class="node"/><text x="400" y="984" class="nodeTitle" text-anchor="middle" font-size="15">EVALUATE</text><text x="400" y="1006" class="nodeSub" text-anchor="middle">Choose next action</text>
+ <rect x="538" y="955" width="170" height="70" rx="12" class="node"/><text x="623" y="984" class="nodeTitle" text-anchor="middle" font-size="15">TOOL CALL</text><text x="623" y="1006" class="nodeSub" text-anchor="middle">CLI · files · tests · APIs</text>
+ <rect x="761" y="955" width="190" height="70" rx="12" class="node"/><text x="856" y="984" class="nodeTitle" text-anchor="middle" font-size="15">TOOL RESULT</text><text x="856" y="1006" class="nodeSub" text-anchor="middle">Observe · interpret</text>
+ <path d="M262 990H315M485 990H538M708 990H761" class="collab"/>
+ <path d="M856 955V941H400V955" class="feedback"/>
+</g>
+<text x="1007" y="930" fill="#9ba8b7" font-size="13" letter-spacing="1">EXIT CONDITION</text>
+<rect x="1010" y="955" width="240" height="70" rx="12" fill="#18332f" stroke="#52d6c7"/><text x="1130" y="984" fill="#d7fff9" font-size="16" font-weight="700" text-anchor="middle">FINAL RESULT</text><text x="1130" y="1006" fill="#a7dcd5" font-size="12" text-anchor="middle">Summary + evidence to GIDEON</text>
+<path d="M951 990H1010" class="flow"/>
+<rect x="1280" y="895" width="256" height="170" rx="20" fill="#1d242d" stroke="#697786"/>
+<text x="1304" y="930" fill="#f5f7fa" font-size="14" font-weight="700" letter-spacing="1">04 / HUMAN GATE</text>
+<text x="1304" y="965" class="small">Review diffs and evidence</text><text x="1304" y="990" class="small">Approve · request changes</text><text x="1304" y="1015" class="small">Merge · discard · hand off</text>
+<path d="M1250 990H1280" class="flow"/>
+<!-- animated data packets -->
+<g fill="#7de3ff"><circle r="5"><animateMotion dur="4.2s" repeatCount="indefinite" path="M800 199V305"/></circle><circle r="4"><animateMotion dur="5.2s" repeatCount="indefinite" path="M465 561H625"/></circle><circle r="4"><animateMotion dur="4.6s" repeatCount="indefinite" path="M975 561H1135"/></circle><circle r="4"><animateMotion dur="6s" repeatCount="indefinite" path="M400 990H623H856"/></circle></g>
+<g fill="#f4b860"><circle r="5"><animateMotion dur="6.5s" repeatCount="indefinite" path="M800 674V417"/></circle><circle r="4"><animateMotion dur="5.7s" repeatCount="indefinite" path="M590 715H290V627"/></circle><circle r="4"><animateMotion dur="5.9s" repeatCount="indefinite" path="M1010 715H1310V627"/></circle></g>
+<text x="64" y="1094" fill="#7f8d9b" font-size="11" letter-spacing="1">BLUE = DISPATCH / EXECUTION · AMBER = FEEDBACK / CORRECTION · TEAL = COLLABORATION / TOOL CYCLE</text>
+</svg>

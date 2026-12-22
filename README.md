@@ -1,191 +1,206 @@
 <div align="center">
 
-<a href="README.md">EN</a> · <a href="README.fr.md">FR</a>
-
-<img src="src-tauri/icons/128x128@2x.png" width="104" alt="GIDEON application icon" />
+<img src="src-tauri/icons/icon.png" width="112" alt="GIDEON application icon" />
 
 # G I D E O N
 
-### The command center for getting serious work done with AI.
+### An AI engineering command center.
 
-**One objective. One orchestrator. A coordinated crew of specialist agents. Verifiable work, visible decisions, and a human in control.**
+**One objective. One orchestrator. A coordinated crew. Real tools. Verifiable outcomes.**
 
 <p>
-  <img src="https://img.shields.io/badge/version-0.9.62-e8604d?style=flat-square" alt="Version 0.9.62" />
+  <img src="https://img.shields.io/badge/version-0.9.62-0a84ff?style=flat-square" alt="Version 0.9.62" />
   <img src="https://img.shields.io/badge/platform-Windows-777777?style=flat-square&logo=windows" alt="Windows" />
-  <img src="https://img.shields.io/badge/desktop-Tauri%202-777777?style=flat-square&logo=tauri" alt="Tauri 2" />
+  <img src="https://img.shields.io/badge/Tauri-2-777777?style=flat-square&logo=tauri" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/core-Rust-777777?style=flat-square&logo=rust" alt="Rust" />
   <img src="https://img.shields.io/badge/interface-TypeScript-777777?style=flat-square&logo=typescript" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/status-active%20development-e8604d?style=flat-square" alt="Active development" />
+  <img src="https://img.shields.io/badge/license-See%20repository-777777?style=flat-square" alt="License information in repository" />
 </p>
 
-[Architecture](#architecture) · [How it works](#the-workflow) · [Capabilities](#inside-gideon) · [Agent crew](#the-crew) · [Safety](#control-and-safety) · [Install](#get-started)
+[Overview](#the-mission) · [Workflow](#from-objective-to-evidence) · [Crew](#meet-the-crew) · [Architecture](#under-the-hood) · [Safety](#control-is-a-feature) · [Install](#get-started)
 
 </div>
 
 ---
 
 <div align="center">
-  <img src="docs/assets/gideon-command-center.svg" width="100%" alt="Conceptual GIDEON command-center architecture illustration" />
-  <sub>Concept illustration of the orchestration model, not an application screenshot.</sub>
+
+<img src="docs/assets/gideon-hero-animated.svg" width="100%" alt="Animated GIDEON command center with specialist agents connected to the orchestrator" />
+
+<sub>GIDEON at the center. Specialists around the work. You stay in command.</sub>
+
 </div>
 
-## The idea
+## The mission
 
 GIDEON is a local-first desktop workspace for directing AI-assisted engineering work. It brings real command-line sessions, specialist agents, project context, model routing, review workflows and persistent knowledge into one operator-focused environment.
 
-It is not designed around a chat window that simply answers and waits. GIDEON is designed to take an objective, turn it into an executable plan, coordinate the work, collect evidence and bring the result back for review.
+It is not another chat window that answers and waits. Give GIDEON an objective. It turns that objective into a plan, delegates bounded work, gathers test and review evidence, and brings the result back for your decision.
 
-| Principle | What it means |
+| Operating principle | What it means |
 |---|---|
-| **Plan before execution** | Work is decomposed into tasks with dependencies, tools, models and verification steps. You can inspect and edit the plan first. |
-| **One orchestrator** | GIDEON is the operator-facing coordinator. Specialist workers execute bounded assignments and report back. |
-| **Real tools** | Consoles run actual CLIs and shell processes, not simulated terminal output. |
-| **Evidence over confidence** | Completion is checked against test results, review outcomes and task requirements. |
-| **Cost-aware routing** | Models are selected by task tier, availability and configured constraints. |
-| **Human authority** | Approval, merge and other consequential actions remain visible and controlled. |
-| **Persistent context** | Projects, task records, handoffs and knowledge can survive beyond a single session. |
+| **Plan before execution** | Inspect and edit the proposed task plan before workers start. |
+| **One orchestrator** | GIDEON coordinates. Specialist workers execute bounded assignments. |
+| **Real tools, not theatre** | Consoles run actual CLIs and shell processes available on your machine. |
+| **Evidence over confidence** | A completion message is not proof. Tests and review evidence matter. |
+| **Cost-aware model routing** | Select a suitable configured model for the task and policy. |
+| **Human authority** | Review, approval and consequential actions remain visible. |
+| **Persistent project context** | Decisions, task records, notes and handoffs can outlive a session. |
 
-## The workflow
+## From objective to evidence
 
-A task moves through a controlled loop:
+<div align="center">
 
-```mermaid
-flowchart TD
-    A["Your objective"] --> B["GIDEON plans"]
-    B --> C["You inspect and approve the plan"]
-    C --> D["Workers execute in isolated worktrees"]
-    D --> E["Tests and independent review"]
-    E --> F{"Evidence passes?"}
-    F -->|No| G["Revise, retry or escalate"]
-    G --> D
-    F -->|Yes| H["Review changes and decide"]
-    H --> I["Merge / deliver / hand off"]
-    I --> J["Record outcomes and project knowledge"]
-```
+<img src="docs/assets/gideon-animation-workflow.svg" width="100%" alt="Animated five-stage workflow: plan, approve, delegate, verify and review" />
 
-1. **Understand.** GIDEON inspects the project and gathers relevant context.
-2. **Plan.** It proposes workers, task types, dependencies, model choices, permitted tools and verification commands.
-3. **Delegate.** Workers receive isolated Git worktrees and branches. Dependent work can build on upstream branches.
-4. **Verify.** Tests and reviewer evidence are checked. A worker saying it is finished is not, by itself, proof of completion.
-5. **Review.** Inspect diffs, merge, discard or reassign work. Automatic merge is disabled for newly created review pipelines by default.
-6. **Continue.** Session handoffs preserve the current state when work needs to resume later.
+</div>
+
+1. **Understand.** GIDEON reads the project context needed to shape the task.
+2. **Plan.** It proposes workers, dependencies, task types, model choices, permitted tools and verification commands.
+3. **Approve.** You can inspect and edit the plan before execution.
+4. **Delegate.** Workers use separate Git worktrees and branches, keeping parallel changes isolated.
+5. **Verify.** Tests and reviewer evidence are checked. Failed work can be revised or escalated.
+6. **Review.** Inspect diffs, merge, discard or reassign. Merge decisions remain explicit.
+7. **Hand off.** GIDEON records context so a later session can continue without starting from zero.
 
 The orchestrator has a four-hour session clock and can prepare a handoff before the session ends.
 
-## Inside GIDEON
+## Meet the crew
 
-### The command board
+GIDEON has an illustrated roster of specialist personas. The portraits below are the actual character assets bundled with the application, not generated README mockups.
 
-A project-oriented workspace built around live consoles and a persistent board.
+<div align="center">
 
-- Real terminal sessions for installed command-line tools.
-- Project workspaces with Overview, Chat, Code, Git, Board, Threads, Tasks, Files, Instructions, Memory, Vault, Workflows and Settings.
-- Console status, session resume, saved scrollback and notifications.
+<table>
+<tr>
+<td align="center"><img src="src/assets/crew/gideon.webp" width="88" alt="GIDEON"/><br/><b>GIDEON</b><br/><sub>Chief orchestrator</sub></td>
+<td align="center"><img src="src/assets/crew/safo.webp" width="88" alt="SAFO"/><br/><b>SAFO</b><br/><sub>Workflow steward</sub></td>
+<td align="center"><img src="src/assets/crew/dispatch.webp" width="88" alt="DISPATCH"/><br/><b>DISPATCH</b><br/><sub>Routing</sub></td>
+<td align="center"><img src="src/assets/crew/atlas.webp" width="88" alt="ATLAS"/><br/><b>ATLAS</b><br/><sub>Architecture</sub></td>
+<td align="center"><img src="src/assets/crew/forge.webp" width="88" alt="FORGE"/><br/><b>FORGE</b><br/><sub>Implementation</sub></td>
+<td align="center"><img src="src/assets/crew/sentinel.webp" width="88" alt="SENTINEL"/><br/><b>SENTINEL</b><br/><sub>QA and testing</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="src/assets/crew/critic.webp" width="88" alt="CRITIC"/><br/><b>CRITIC</b><br/><sub>Adversarial review</sub></td>
+<td align="center"><img src="src/assets/crew/aegis.webp" width="88" alt="AEGIS"/><br/><b>AEGIS</b><br/><sub>Security and privacy</sub></td>
+<td align="center"><img src="src/assets/crew/sherlock.webp" width="88" alt="SHERLOCK"/><br/><b>SHERLOCK</b><br/><sub>Debugging</sub></td>
+<td align="center"><img src="src/assets/crew/scribe.webp" width="88" alt="SCRIBE"/><br/><b>SCRIBE</b><br/><sub>Documentation</sub></td>
+<td align="center"><img src="src/assets/crew/phoenix.webp" width="88" alt="PHOENIX"/><br/><b>PHOENIX</b><br/><sub>Recovery</sub></td>
+<td align="center"><img src="src/assets/crew/transcriber.webp" width="88" alt="TRANSCRIBER"/><br/><b>TRANSCRIBER</b><br/><sub>Task decomposition</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="src/assets/crew/integrator.webp" width="88" alt="INTEGRATOR"/><br/><b>INTEGRATOR</b><br/><sub>Systems integration</sub></td>
+<td align="center"><img src="src/assets/crew/release.webp" width="88" alt="RELEASE"/><br/><b>RELEASE</b><br/><sub>Release and deployment</sub></td>
+<td align="center"><img src="src/assets/crew/evolve.webp" width="88" alt="EVOLVE"/><br/><b>EVOLVE</b><br/><sub>Continuous improvement</sub></td>
+<td align="center"><img src="src/assets/crew/oracle.webp" width="88" alt="ORACLE"/><br/><b>ORACLE</b><br/><sub>Research and evidence</sub></td>
+<td align="center"><img src="src/assets/crew/vector.webp" width="88" alt="VECTOR"/><br/><b>VECTOR</b><br/><sub>Performance</sub></td>
+<td align="center"><img src="src/assets/crew/standby.webp" width="88" alt="STANDBY"/><br/><b>STANDBY</b><br/><sub>Unassigned specialist</sub></td>
+</tr>
+</table>
+
+</div>
+
+**Runtime reality:** the application has 18 illustrated personas, including GIDEON and STANDBY. They are mapped onto a smaller set of executable Claude Code sub-agent types; they are not 18 independent model processes. The current runtime roster is defined in [src/mission.ts](src/mission.ts), and persona metadata lives in [src/personas.ts](src/personas.ts).
+
+## Inside the command center
+
+### The project board
+
+A persistent workspace built around real consoles and project-level tools.
+
+- Real CLI consoles for tools installed on your machine.
+- Project tabs for Overview, Chat, Code, Git, Board, Threads, Tasks, Files, Instructions, Memory, Vault, Workflows and Settings.
+- Saved boards, session resume and console scrollback.
+- A Mission node for project-level work.
 - Quick Open with `Ctrl+Shift+P`.
 - A local `gideon` command interface for interacting with the running application.
 
-### Orchestration and agents
-
-- A central GIDEON orchestrator.
-- A documented set of 17 named specialist personas.
-- Runtime mapping onto 10 Claude Code sub-agent types. The personas are not 17 independent model runtimes.
-- Parallel workers, task dependencies, isolated worktrees and branch-aware handoffs.
-- Retry and escalation paths, task checkpoints and completion evidence.
-
-### Work management
-
-- Agile board and task lifecycle.
-- Mission node for project-level work.
-- Review pipeline with spec, implementation, parallel reviews and approval.
-- Task records, handoffs and outcome history.
-- Git and GitHub visibility through the tools configured on your machine.
-
 ### Model routing
 
-GIDEON supports a mix of configured providers and local tools:
+<div align="center">
 
-| Provider / tool | Role |
+<img src="docs/assets/gideon-animation-routing.svg" width="100%" alt="Animated model routing diagram showing Claude, NVIDIA Build and local Ollama routes" />
+
+</div>
+
+GIDEON can route work across configured providers and local tools:
+
+| Provider / tool | Intended role |
 |---|---|
-| **Claude** | Primary planning, implementation and review models (Opus, Sonnet and Haiku, subject to configuration). |
+| **Claude** | Planning, implementation and review using configured Claude models. |
 | **NVIDIA Build** | Free-tier model route for supported text tasks. |
-| **Ollama** | Local Qwen models and local inference. |
-| **Antigravity CLI** | An additional configured CLI route. |
+| **Ollama** | Local models, including Qwen configurations. |
+| **Antigravity CLI** | An additional configured command-line route. |
 
-The router exposes light, general, strong and second-opinion paths. Free mode and hybrid mode have explicit routing rules; they are not a promise that every task can be completed by a free model. GIDEON does not silently switch to a paid provider when a free route fails.
+Routing considers task tier, provider availability and configured policy. Free and hybrid modes have explicit boundaries. GIDEON does not silently switch to a paid provider when a free route fails.
 
-### Knowledge and memory
+### Knowledge that carries forward
 
-- **Obsidian:** project notes, decisions, run logs and handoffs in a Markdown vault.
-- **Second-brain memory:** durable memories with provenance, review and user-controlled approval.
-- **Graphify:** repository knowledge graph and project exploration.
-- **Neural map:** a visual map of project notes and code relationships.
-- **Langflow:** a local project-specific flow workspace.
+<div align="center">
+
+<img src="docs/assets/gideon-animation-memory.svg" width="100%" alt="Animated flow from task outcomes into project memory and the next session handoff" />
+
+</div>
+
+- **Obsidian:** Markdown notes, decisions and handoffs.
+- **Second-brain memory:** durable project memories with provenance.
+- **Graphify:** a knowledge graph for exploring repository relationships.
+- **Neural map:** a visual map of project notes and code.
+- **Langflow:** a local, project-specific flow workspace.
+- **Outcome records:** task results and usage information that can inform future work.
 
 ### Voice
 
-- Push-to-talk and microphone input.
-- Local Whisper transcription through ONNX/WASM.
-- Local Kokoro speech output.
-- Barge-in and stop controls.
-- Voice chat is separated from privileged board commands; a small local chat model cannot independently authorize or execute a board action.
+- Whisper-based speech-to-text.
+- Kokoro text-to-speech.
+- Local voice processing by default.
+- Stop and interruption controls.
 
-## The crew
+Voice is an interface to the workspace, not a replacement for its permission and approval boundaries.
 
-GIDEON is the only operator-facing orchestrator. Specialist personas have distinct responsibilities, including:
+## Under the hood
 
-| Specialist | Focus |
-|---|---|
-| **ATLAS** | Architecture, system structure and technical direction |
-| **FORGE** | Implementation and code changes |
-| **ORACLE** | Research and technical investigation |
-| **SENTINEL** | Tests, verification and quality checks |
-| **CRITIC** | Independent review and challenge |
-| **DISPATCH** | Work classification and routing |
-
-The full roster, persona contracts and runtime mapping live in [AGENTS.md](AGENTS.md), [src/personas.ts](src/personas.ts) and [src/mission.ts](src/mission.ts).
-
-## Architecture
-
-GIDEON is a desktop application with a TypeScript interface and a Rust/Tauri core.
+GIDEON is a desktop application built with Tauri 2, Rust and a TypeScript interface.
 
 ```mermaid
-flowchart LR
-    UI["Desktop UI<br/>TypeScript + Vite"] <--> CORE["Tauri 2<br/>Rust core"]
+flowchart TB
+    UI["Desktop workspace<br/>TypeScript + Vite"] <--> CORE["Tauri 2 / Rust core"]
+    UI <--> ORCH["GIDEON orchestrator"]
+    ORCH <--> WORKERS["Specialist workers"]
+    WORKERS <--> WT["Git worktrees and branches"]
     CORE <--> PTY["PTY / real CLI sessions"]
-    CORE <--> LOCAL["Local project files"]
-    UI <--> ORCH["Orchestrator + workers"]
     ORCH <--> ROUTER["Model router"]
-    ROUTER <--> CLOUD["Configured model providers"]
-    ROUTER <--> OLLAMA["Ollama / local models"]
-    UI <--> VAULT["Obsidian + project memory"]
+    ROUTER <--> PROVIDERS["Configured model providers"]
+    ROUTER <--> LOCAL["Ollama / local models"]
+    UI <--> KNOWLEDGE["Obsidian · memory · Graphify"]
+    CORE <--> PROJECT["Local project files"]
 ```
 
 | Layer | Technology |
 |---|---|
 | Desktop shell | Tauri 2 |
 | Native core | Rust |
-| Interface | TypeScript, Vite and vanilla DOM |
-| Terminal | `portable-pty` / ConPTY and xterm.js |
-| Voice input | Whisper via Hugging Face Transformers |
-| Voice output | Kokoro |
-| Diagrams | Mermaid |
+| Interface | Vanilla TypeScript + Vite |
+| Terminal sessions | `portable-pty` / ConPTY and xterm.js |
+| Speech input | Whisper via Hugging Face Transformers |
+| Speech output | Kokoro |
 | Tests | Node test runner and Rust tests |
+| Diagrams | Mermaid |
 
-No React runtime. The interface is intentionally built from focused TypeScript modules.
+No React runtime. The interface is composed of focused TypeScript modules.
 
-## Control and safety
+## Control is a feature
 
-GIDEON can work with powerful local tools and remote model providers. That makes explicit boundaries essential.
+GIDEON coordinates tools that can have meaningful access to your machine and projects. Its boundaries should be understandable.
 
-- **Approval is off by default.** Agent permission prompts remain yours to answer.
-- **Review is visible.** Diffs and review outcomes are available before you accept changes.
-- **Merge is controlled.** New pipelines default to manual merge approval.
-- **Secrets are treated separately.** Provider credentials are not intended to be placed in prompts or committed files.
-- **Free-mode boundaries are explicit.** A failed free route does not silently become a paid route.
-- **Local execution is not risk-free.** A CLI running under your account can access whatever that account is permitted to access.
+- Agent permission prompts remain yours to answer.
+- Review diffs and test evidence before accepting work.
+- New review pipelines default to manual merge approval.
+- Provider credentials should never be committed or copied into prompts.
+- Free-mode routing does not silently fall back to paid providers.
+- A CLI running under your account can access whatever that account is permitted to access.
 
-Read [SECURITY.md](SECURITY.md) before connecting sensitive projects. It documents known gaps and trust boundaries; this README is not a security certification.
+Read [SECURITY.md](SECURITY.md) for the trust boundaries, known gaps and security notes. This README is not a security certification.
 
 ## Get started
 
@@ -193,11 +208,11 @@ Read [SECURITY.md](SECURITY.md) before connecting sensitive projects. It documen
 
 - Windows 10/11 (primary supported desktop target).
 - Node.js and npm.
-- Rust toolchain and the Tauri 2 prerequisites.
+- Rust toolchain and Tauri 2 prerequisites.
 - Git.
-- The CLI tools and provider accounts you choose to connect.
+- Any CLI tools and provider accounts you choose to connect.
 
-### Run in development
+### Clone and run
 
 ```bash
 git clone https://github.com/PrometheusFoundry/Codename-Gideon.git
@@ -206,14 +221,12 @@ npm install
 npm run tauri dev
 ```
 
-### Build and verify
+### Verify and build
 
 ```bash
 npm run gate
 npx tauri build
 ```
-
-Useful commands:
 
 | Command | Purpose |
 |---|---|
@@ -223,24 +236,24 @@ Useful commands:
 | `npm run perf` | Model latency report |
 | `npm run backup` | Full-history Git bundle backup |
 
-See [TESTING.md](TESTING.md) for test coverage and limitations, and [CLAUDE.md](CLAUDE.md) for the detailed development and installation notes.
+See [TESTING.md](TESTING.md) for test coverage and limitations, and [CLAUDE.md](CLAUDE.md) for development and installation notes.
 
 ## Project status
 
-<sub>Current repository version: **0.9.62**. Features below reflect the checked-in implementation and documentation, not a promise that every provider or integration is configured on every machine.</sub>
+<sub>Repository version at the time of this README update: **0.9.62**. Check [package.json](package.json) for the current version.</sub>
 
 - **Implemented:** desktop board, project workspaces, real CLI consoles, orchestration, task management, model routing, free and hybrid modes, review pipeline, voice, memory, Obsidian integration, Graphify, Langflow, CLI and local verification gate.
 - **Partially implemented:** some routing and workflow improvements remain deterministic or require manual configuration.
-- **Proposed / experimental:** further GAIL workflow capabilities, additional agent runtime roles and a macOS packaging experiment.
-- **Future direction:** a more expressive 3D GIDEON interface. It is a design direction, not a shipped feature.
+- **Proposed / experimental:** further GAIL workflow capabilities, additional agent runtime roles and macOS packaging experiments.
+- **Future direction:** a more expressive 3D GIDEON interface. This is a design direction, not a shipped feature.
 
-For the current engineering state, open [HANDOFF.md](HANDOFF.md). For design decisions, see [DESIGN.md](DESIGN.md). For architecture and implementation detail, browse [docs/](docs/).
+For the latest engineering handoff, see [HANDOFF.md](HANDOFF.md). For visual design rules, see [DESIGN.md](DESIGN.md). For the agent contracts, see [AGENTS.md](AGENTS.md).
 
 ---
 
 <div align="center">
 
-**GIDEON is built by Moe.**
+**GIDEON · Built by Moe**
 
 <sub>Plan deliberately. Delegate clearly. Verify everything. Keep the human in command.</sub>
 

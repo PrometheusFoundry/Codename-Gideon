@@ -82,10 +82,11 @@ Le canevas sur lequel tout se trouve. Code : [`src/main.ts`](src/main.ts) (table
 
 - **🧱 Vraies consoles.** Chaque console exécute une CLI déjà présente dans votre PATH. Le catalogue de `main.ts` comprend Claude Code, Codex, Gemini CLI, OpenCode, Aider, Copilot CLI, Grok CLI, Amp, Goose, Cline, Cursor CLI, Droid, Crush, Codebuff, Continue, Kilo Code, Qwen Code, Kimi CLI et Auggie, ainsi qu'un shell et n'importe quelle commande personnalisée. La boîte de lancement peut en démarrer jusqu'à **12 à la fois**.
 - **🚦 Statut.** En cours / inactif / besoin de vous, à partir des hooks de chaque CLI. Gideon écrit son propre fichier de réglages Claude pour chaque console ; vos réglages `~/.claude` ne sont pas modifiés.
-- **💾 Reprise.** Les tableaux sont enregistrés dans les données de l'application. Les consoles Claude reprennent leur session avec l'option de reprise propre à la CLI. Le défilement est sauvegardé toutes les 30 secondes.
-- **📱 Remote Control.** Les consoles Claude de Gideon démarrent avec Remote Control : elles apparaissent aussi sur claude.ai/code et sur votre téléphone ([`src/claudeapp.ts`](src/claudeapp.ts)).
+- **💾 Continuité.** Les tableaux sont enregistrés dans les données de l'application et le défilement est sauvegardé automatiquement.
+
+
 - **🗂️ Page projet.** Onglets : **Overview, Chat, Code, Git, Board, Threads, Tasks, Files, Instructions, Memory, Vault, Workflows, Settings** ([`src/command.ts`](src/command.ts), `PTABS`).
-  - **Code** : sessions Claude Code passées, un chat en direct qui pilote `claude -p` avec ses outils, et approbation du plan (un plan est affiché et ne s'exécute qu'après votre approbation) ([`src/codesession.ts`](src/codesession.ts), [`src/codeparse.ts`](src/codeparse.ts)). Un panneau **Changes** affiche les diffs par fichier.
+  - **Code** : espace de travail pour le code, l'exécution d'outils et l'approbation des plans ([`src/codesession.ts`](src/codesession.ts), [`src/codeparse.ts`](src/codeparse.ts)). Un panneau **Changes** affiche les diffs par fichier.
   - **Git** : branche, avance/retard, pull request, fichiers modifiés, commit, pull et push, le tout via votre propre `git` ([`src/panels.ts`](src/panels.ts)). Les listes GitHub (PR, issues, branches, commits) utilisent votre propre CLI `gh` ([`src/github.ts`](src/github.ts)).
   - **Fichiers et éditeur de fichiers** : modifier et enregistrer les fichiers du projet, avec un rendu pour le Markdown et le HTML ([`src/fileedit.ts`](src/fileedit.ts)).
   - **Vault** : les notes Obsidian du projet ; **Memory** : la mémoire « second cerveau » du projet.
@@ -576,7 +577,7 @@ Plusieurs patterns d'interaction ont été adaptés d'Orca (MIT, crédité dans 
 - **🔔 Ce qui a besoin de vous d'abord** : le sélecteur de consoles les classe ainsi : besoin de vous, puis nouvelles non lues, puis en cours, puis inactives ([`src/attention.ts`](src/attention.ts)). Ouverture rapide (**Ctrl+Shift+P**) cherche dans les consoles, les commandes et les fichiers, avec leur statut ([`src/quickopen.ts`](src/quickopen.ts)).
 - **👥 Bande d'équipage** : les workers d'un orchestrateur sont regroupés par état ([`src/attention.ts`](src/attention.ts), `crewGroup`).
 - **🔕 Sourdine par projet** : un projet en sourdine reste listé et journalisé, mais il ne sonne pas, ne compte pas, ne parle pas et n'envoie pas d'alerte de bureau ([`src/main.ts`](src/main.ts), `isMuted`).
-- **🔁 Passage chat ↔ terminal** : une session Claude peut servir de chat ou de terminal, et être transmise à une autre console ([`src/main.ts`](src/main.ts), le bouton « Hand off to another console »).
+- **🔁 Passage chat ↔ terminal** : une console de projet peut servir de chat ou de terminal, et être transmise à une autre console ([`src/main.ts`](src/main.ts), le bouton « Hand off to another console »).
 - **🧭 Une barre latérale, une barre du haut** sur chaque écran (réglage `newLayout`, activé par défaut ; désactivez-le dans les Réglages pour revenir à l'ancienne disposition) ([`src/main.ts`](src/main.ts)).
 - **🎨 Règles visuelles** dans [`DESIGN.md`](DESIGN.md). ATLAS le lit, et FORGE le lit pour le travail d'interface, avant tout changement visuel.
 
@@ -614,7 +615,7 @@ Verbes gérés par l'application ([`src/main.ts`](src/main.ts)) : `help`, `list`
 
 | Couche | Technologie |
 |---|---|
-| 🦀 Cœur | **Tauri 2**, Rust, `portable-pty` / ConPTY pour de vrais terminaux. Les commandes se trouvent dans [`src-tauri/src/lib.rs`](src-tauri/src/lib.rs) (terminaux, chargement et sauvegarde d'état) et [`src-tauri/src/extras.rs`](src-tauri/src/extras.rs) (analyse d'usage, fichiers, commandes, hooks, appels NVIDIA, sessions Claude) |
+| 🦀 Cœur | **Tauri 2**, Rust, `portable-pty` / ConPTY pour de vrais terminaux. Les commandes se trouvent dans [`src-tauri/src/lib.rs`](src-tauri/src/lib.rs) (terminaux, chargement et sauvegarde d'état) et [`src-tauri/src/extras.rs`](src-tauri/src/extras.rs) (analyse d'usage, fichiers, commandes, hooks, appels NVIDIA, consoles de développement) |
 | 🔀 Proxy gratuit et hybride | [`src-tauri/src/freeproxy.rs`](src-tauri/src/freeproxy.rs) : traduit les appels de l'API Anthropic en appels de chat Ollama ou NVIDIA pour le mode gratuit et pour Haiku en mode hybride |
 | 🖼️ Interface | **TypeScript natif + Vite**, xterm.js (addon WebGL), pas de React, aucun regret |
 | 🎙️ Voix | Whisper via `@huggingface/transformers`, Kokoro via `kokoro-js` |
@@ -664,7 +665,7 @@ npm run tauri dev
 
 Lancez `npm run gate` avant de livrer (vérification des types, tests, build Vite, tests Rust de `gideon-core`). Voir [`TESTING.md`](TESTING.md) pour ce que couvrent les tests et ce qu'ils ne couvrent pas.
 
-> 🪟 **Sécurité d'installation sous Windows.** Les sessions lancées depuis Claude Desktop tournent dans son paquet MSIX, donc les écritures sous AppData sont redirigées. Sauvegardez d'abord le vrai `%APPDATA%\com.paddock.app` vers `~/.paddock`, puis installez avec une tâche planifiée ponctuelle qui s'exécute hors du paquet. Vérifiez que `boards.json` contient toujours ses tableaux. Les étapes exactes se trouvent dans [`CLAUDE.md`](CLAUDE.md). Gardez environ 3 Go de mémoire commit libre pour un build, et arrêtez Langflow au préalable.
+> 🪟 **Sécurité d'installation sous Windows.** Les processus lancés depuis un environnement de bureau empaqueté peuvent tourner dans son paquet MSIX, donc les écritures sous AppData sont redirigées. Sauvegardez d'abord le vrai `%APPDATA%\com.paddock.app` vers `~/.paddock`, puis installez avec une tâche planifiée ponctuelle qui s'exécute hors du paquet. Vérifiez que `boards.json` contient toujours ses tableaux. Les étapes exactes se trouvent dans la documentation de développement. Gardez environ 3 Go de mémoire commit libre pour un build, et arrêtez Langflow au préalable.
 
 ---
 

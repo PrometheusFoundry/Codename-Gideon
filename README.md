@@ -189,6 +189,23 @@ A single task can be decomposed into independent work units. Where the workflow 
 
 </div>
 
+### The complete agentic orchestration map
+
+The animated map below brings the architecture together: the operator's objective enters GIDEON; GIDEON dispatches bounded assignments; each specialist runs its own iterative tool-use cycle; work products and findings move between specialist lanes; and the orchestrator evaluates evidence before routing corrections, approving completion or preparing a handoff.
+
+<div align="center">
+
+<img src="docs/assets/gideon-agentic-orchestration.svg" width="100%" alt="Animated GIDEON agentic orchestration diagram showing the outer mission loop, specialist collaboration and feedback, inner agent tool-use loop, and human approval gate" />
+
+<sub>Blue: dispatch and execution · Amber: feedback and correction · Teal: collaboration and tool cycles</sub>
+
+</div>
+
+The animation distinguishes three kinds of flow:
+- **Execution:** assignments, tool calls and returned results.
+- **Feedback:** failed checks, review findings, diagnosis and revision.
+- **Collaboration:** work products passed between implementation, testing, research and integration roles.
+
 ### The two loops that make the crew work
 
 GIDEON's architecture has **two nested feedback loops**. The first is the execution loop inside an individual agent. The second is the orchestration loop that coordinates specialists, compares their outputs and decides what happens next.

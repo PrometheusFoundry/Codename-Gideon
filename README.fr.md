@@ -19,7 +19,7 @@
 
 [La mission](#la-mission) · [Le flux de travail](#de-lobjectif-aux-preuves) · [L’équipe](#rencontrez-léquipe) · [Architecture](#sous-le-capot) · [Sécurité](#le-contrôle-est-une-fonctionnalité) · [Installation](#démarrage)
 
-[English](README.md) · **Français**
+[🇬🇧 English](README.md) · **🇫🇷 Français**
 
 </div>
 

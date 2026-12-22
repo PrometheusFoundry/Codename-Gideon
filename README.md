@@ -19,6 +19,8 @@
 
 [Overview](#the-mission) · [Workflow](#from-objective-to-evidence) · [Crew](#meet-the-crew) · [Architecture](#under-the-hood) · [Safety](#control-is-a-feature) · [Install](#get-started)
 
+**🇬🇧 English** · [🇫🇷 Français](README.fr.md)
+
 </div>
 
 ---

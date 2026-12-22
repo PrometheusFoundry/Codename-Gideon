@@ -158,6 +158,56 @@ Routing considers task tier, provider availability and configured policy. Free a
 
 Voice is an interface to the workspace, not a replacement for its permission and approval boundaries.
 
+
+## The system, mapped
+
+GIDEON is easiest to understand as a control plane over several execution surfaces. The desktop is the operator workspace; the orchestrator owns task coordination; workers perform bounded assignments; tools and providers do the actual work. The diagrams below describe the intended system boundaries, not a claim that every connector is enabled on every machine.
+
+<div align="center">
+
+<img src="docs/assets/gideon-system-map.svg" width="100%" alt="Animated architecture map connecting operator, desktop, orchestrator, workers, execution surfaces and providers" />
+
+<sub>System map · operator → desktop → orchestrator → execution, knowledge and model services</sub>
+
+</div>
+
+### Parallel work without losing control
+
+A single task can be decomposed into independent work units. Where the workflow supports it, workers operate in separate Git worktrees and branches. The integration point is deliberate: parallel output is not automatically trusted or merged.
+
+<div align="center">
+
+<img src="docs/assets/gideon-isolation.svg" width="100%" alt="Three isolated specialist workers using separate Git worktrees before an integration and review gate" />
+
+</div>
+
+### From task request to a reviewed result
+
+<div align="center">
+
+<img src="docs/assets/gideon-agent-lifecycle.svg" width="100%" alt="Animated lifecycle showing plan, approve, execute, verify, review and handoff" />
+
+</div>
+
+The stages are intentionally distinct:
+
+- **Plan** defines the outcome, constraints, owners, dependencies and verification.
+- **Approve** makes the execution boundary visible before work begins.
+- **Execute** delegates only the scoped work that was approved.
+- **Verify** runs the checks and gathers evidence.
+- **Review** evaluates the diff and the evidence, not just the worker's summary.
+- **Handoff** preserves the useful state and unresolved work for the next session.
+
+### The engineering toolchain
+
+<div align="center">
+
+<img src="docs/assets/gideon-toolchain.svg" width="100%" alt="GIDEON engineering toolchain map covering code and shell, Git, model routing, knowledge and voice" />
+
+</div>
+
+This view groups the major surfaces rather than implying they are all one process. GIDEON coordinates them; the local CLI, provider, knowledge store or voice component remains its own tool or service.
+
 ## Under the hood
 
 GIDEON is a desktop application built with Tauri 2, Rust and a TypeScript interface.
@@ -202,6 +252,16 @@ GIDEON coordinates tools that can have meaningful access to your machine and pro
 
 Read [SECURITY.md](SECURITY.md) for the trust boundaries, known gaps and security notes. This README is not a security certification.
 
+
+<div align="center">
+
+<img src="docs/assets/gideon-security-boundaries.svg" width="100%" alt="Animated trust-boundary diagram showing operator approvals, GIDEON coordination and external tools and providers" />
+
+<sub>Trust boundary · orchestration does not remove the permissions of the underlying process.</sub>
+
+</div>
+
+
 ## Get started
 
 ### Requirements
@@ -237,6 +297,29 @@ npx tauri build
 | `npm run backup` | Full-history Git bundle backup |
 
 See [TESTING.md](TESTING.md) for test coverage and limitations, and [CLAUDE.md](CLAUDE.md) for development and installation notes.
+
+
+## External project references
+
+GIDEON is part of a wider engineering-tooling ecosystem. These public projects from [ChiefGyk3D](https://github.com/ChiefGyk3D) are useful reference points for agent operations, workflow discipline, delivery automation, local inference and observability.
+
+> These are **reference projects**, not bundled GIDEON dependencies. A link here does not mean their code is vendored, installed, or fully integrated into this repository.
+
+| Project | What it contributes as a reference | Relationship to GIDEON |
+|---|---|---|
+| [Department of Internal Arguments](https://github.com/ChiefGyk3D/department-of-internal-arguments) | Shared agent roles and reusable domain packs across coding assistants. | Reference for separating the orchestrator role from implementer, reviewer, adversarial reviewer and research responsibilities. |
+| [Scrum Around and Find Out](https://github.com/ChiefGyk3D/scrum-around-and-find-out) | Board-as-code, agent routing recommendations, explicit work tracking and an operational playbook. | Reference for making work visible, assigning ownership and keeping agent activity tied to tracked tasks. |
+| [git-your-ship-together](https://github.com/ChiefGyk3D/git-your-ship-together) | Reusable GitHub Actions workflows, repeatable builds, tests, security scans and release practices. | Reference for consistent repository gates and delivery hygiene around GIDEON and its projects. |
+| [FrankenLLM](https://github.com/ChiefGyk3D/FrankenLLM) | A self-hosted multi-model inference setup designed to use separate GPUs and model services. | Reference for local inference infrastructure and provider flexibility; GIDEON's own Ollama route is configured separately. |
+| [FAFO — Framework Activity & Flow Observability](https://github.com/ChiefGyk3D/FAFO) | Read-only telemetry across agent sessions, processes, local models and CI runners. | Reference for observability that reports activity without silently controlling, killing or merging work. |
+
+### Principles worth carrying across
+
+- **Role clarity:** define what each worker may do, what it must return and who reviews the result.
+- **Visible work:** connect tasks, issues, branches and outcomes instead of allowing hidden agent activity.
+- **Repeatable gates:** use the same test and security expectations across repositories.
+- **Provider independence:** keep model routing configurable instead of tying the entire system to one inference backend.
+- **Observability before automation:** make activity inspectable before adding more autonomous actions.
 
 ## Project status
 

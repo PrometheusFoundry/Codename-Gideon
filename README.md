@@ -189,6 +189,84 @@ A single task can be decomposed into independent work units. Where the workflow 
 
 </div>
 
+### The two loops that make the crew work
+
+GIDEON's architecture has **two nested feedback loops**. The first is the execution loop inside an individual agent. The second is the orchestration loop that coordinates specialists, compares their outputs and decides what happens next.
+
+This distinction follows Anthropic's [Claude Agent SDK: How the agent loop works](https://code.claude.com/docs/en/agent-sdk/agent-loop): an agent evaluates its current context, requests tools, receives tool results and repeats until it can return a final result.
+
+#### 1. The individual agent loop
+
+Each worker invocation is an agentic cycle, not a single prompt-and-response. A worker can inspect files, call tools, interpret their results, change its approach and call more tools before reporting completion.
+
+```mermaid
+flowchart TD
+    P["Assignment + context"] --> E["Agent evaluates current state"]
+    E --> D{"What is needed next?"}
+    D -->|Tool call(s)| T["Execute permitted tool calls"]
+    T --> R["Return tool results to the agent"]
+    R --> E
+    D -->|No more tool calls| F["Final result + evidence"]
+    F --> G["Report to GIDEON"]
+```
+
+The return path from **tool results to evaluation** is the inner loop. It allows a specialist to investigate, test, correct and re-check within its own bounded assignment.
+
+#### 2. The GIDEON orchestration loop
+
+GIDEON runs the outer loop. It owns the objective, assigns work, receives worker results, evaluates evidence and decides whether to accept, revise, investigate further or escalate.
+
+```mermaid
+flowchart TD
+    U["Operator objective"] --> G["GIDEON: plan and coordinate"]
+    G --> W["Dispatch bounded specialist work"]
+    W --> A["Workers run their own agent loops"]
+    A --> C["GIDEON collects results and evidence"]
+    C --> Q{"Are requirements and checks satisfied?"}
+    Q -->|No: implementation change| B["Return findings to implementation"]
+    B --> W
+    Q -->|No: investigate or redesign| X["Route to relevant specialist / revise plan"]
+    X --> G
+    Q -->|Yes| V["Verification and review gate"]
+    V --> H{"Human decision required?"}
+    H -->|Approve / merge| DONE["Record outcome and handoff"]
+    H -->|Request changes| G
+```
+
+#### 3. Specialist collaboration and feedback
+
+The crew is not best represented as a flat list of agents that each run once. Work creates feedback relationships: implementation produces something to test; testing produces findings for implementation; security and adversarial review can challenge the design; debugging can uncover a root cause that requires an architectural decision; integration can expose conflicts that send work back for correction.
+
+```mermaid
+flowchart LR
+    G["GIDEON\nCoordinator"]
+    A["ATLAS\nArchitecture"]
+    F["FORGE\nImplementation"]
+    S["SENTINEL\nTesting"]
+    C["CRITIC / AEGIS\nIndependent review"]
+    SH["SHERLOCK\nRoot-cause analysis"]
+    I["INTEGRATOR\nIntegration"]
+
+    G --> A
+    A -->|Design constraints| F
+    F -->|Build / change set| S
+    F -->|Change set| C
+    S -->|Failures and test evidence| G
+    C -->|Findings and risks| G
+    G -->|Prioritized corrections| F
+    S -->|Failure requiring diagnosis| SH
+    SH -->|Root cause| G
+    SH -->|Diagnostic findings| A
+    A -->|Revised direction| F
+    S -->|Verified work| I
+    I -->|Conflicts / integration findings| G
+    I -->|Integration evidence| G
+```
+
+**How to read these connections:** the arrows describe work products, findings, decisions and feedback paths. They do not imply that every persona is an independent process or that every agent can directly invoke every other agent. GIDEON remains the coordination authority; collaboration is routed through assignments, returned results, shared project artifacts and review workflows.
+
+**What is implemented today:** the review pipeline already has a concrete correction loop: the builder's work is reviewed by parallel security, UX, UI and code reviewers; findings can send the work back to the builder for another round, with a bounded number of rounds before approval or human intervention. Worker results and verification status are also gathered by the mission orchestrator. The broader specialist-to-specialist paths above document the collaboration model and should not be mistaken for fully autonomous peer-to-peer messaging.
+
 The stages are intentionally distinct:
 
 - **Plan** defines the outcome, constraints, owners, dependencies and verification.

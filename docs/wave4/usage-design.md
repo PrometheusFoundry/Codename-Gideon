@@ -7,7 +7,7 @@ One Rust command reads transcripts. One pure TS module does all the maths. One t
 
 ## Rust (src-tauri/src/extras.rs, registered in lib.rs)
 - usage_scan(since_ms: u64, config_dir: String) -> Vec<ClaudeRow>; ClaudeRow {at: u64 ms, model, input, output, cache_read, cache_write_5m, cache_write_1h: u64}.
-- Walk <config_dir or ~/.claude>/projects with the existing jsonl_files (it recurses into <session>/subagents/, so subagents are included).
+- Read task and worker usage records from the application's configured project-data directory; include nested worker records where available.
 - Per line (prefilter contains "usage" as today): read top-level timestamp (ISO) to ms; FORGE checks whether chrono/time is already in Cargo.toml, else a small RFC3339 parser. Skip at < since_ms. Dedupe key message.id:requestId in ONE HashSet across all files (a resumed session can repeat a message in two files). 5m/1h from usage.cache_creation.ephemeral_5m_input_tokens and ephemeral_1h_input_tokens; if that object is absent, all cache_creation_input_tokens go to 5m.
 - Performance (VECTOR measures a baseline first): (1) skip files whose mtime < since_ms; (2) cap 200000 rows and 2 GB read, newest first so the cap drops the oldest; (3) per-file cache keyed (path, size, mtime) in a static Mutex<HashMap>; an unchanged file costs one stat; dedupe still runs on the merged rows; the cache holds numbers only, no text; (4) run in spawn_blocking; (5) the page asks for 8 days at most (7d window plus day edges).
 - usage_llm_log() -> String: last 2 MB of the usage_log(app) file. No path argument. Existing parseUsageLog parses it.

@@ -73,7 +73,7 @@ Each phase is one draft PR on its own branch from main, and leaves the app worki
 | E. Orchestration | Wire GEA records into `evidence.ts` and the pipeline: `completionVerdict` reads the record; bounded correction loop; GIDEON accepts only on VERIFIED | A failing run goes back to the agent with locations; after the retry limit it escalates to the maintainer; no agent can mark itself accepted |
 | F. Interface and events | Engineering Assurance page in the existing UI from real `.gea/` data; local event hooks (CI failure, PR, scheduled gardening) that create tasks and need approval to run | Page shows real records only; an event cannot run code or deploy without approval |
 
-Out of scope unless the maintainer asks: Slack, Datadog, Sentry, PlanetScale, building or installing the app, any StageBay, CablePath or TKNL work.
+Out of scope unless the maintainer asks: Slack, Datadog, Sentry, PlanetScale, building or installing the app, any StageBay, CablePath or client work.
 
 ## Phase A: the verification CLI
 

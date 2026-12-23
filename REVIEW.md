@@ -15,7 +15,7 @@ Read by Claude Code Review on GitHub (from the default branch) and by Gideon's r
 - Skip generated and vendored files: `dist/`, `src-tauri/target/`, `src-tauri/gen/`, `package-lock.json`, `Cargo.lock`, `node_modules/`.
 - New Tauri commands (`#[tauri::command]`) need a capability check and a test or a stated reason there is none.
 - Anything that reads or writes `%APPDATA%\com.paddock.app` must keep a backup path and must not change the saved format without a migration.
-- `GIDEON_GIDEON_NVIDIA_API_KEY` and other keys come from the environment only: never logged, written to files or put in prompts.
+- `NVIDIA_API_KEY` and other keys come from the environment only: never logged, written to files or put in prompts.
 - A change to `CLAUDE.md`, `AGENTS.md`, `REVIEW.md`, `.claude/` or `.github/` is a change to the rules: it needs the maintainer's approval.
 
 ## Promoting a comment to a rule

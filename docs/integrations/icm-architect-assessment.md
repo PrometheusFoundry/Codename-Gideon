@@ -23,4 +23,4 @@ a `CONTEXT.md` contract per stage (inputs, process, outputs, check), checks writ
 
 ## Wiring
 `.claude/skills/icm-architect/`, `docs/third-party/NOTICE-icm-architect.md`, CLAUDE.md ATLAS row, AGENTS.md decision entry.
-Reference copy without .git at `C:\Users\user\.paddock\ext\icm-architect` (the PC has no GitHub network from Claude's shell).
+Reference copy without .git at `<external-reference-directory>/icm-architect` (the PC has no GitHub network from Claude's shell).

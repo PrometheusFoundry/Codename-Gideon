@@ -272,7 +272,9 @@ async function loadGea(cwd: string, since: number): Promise<GeaSummary | undefin
     const records: GeaRecord[] = [];
     for (const f of files) { try { records.push(JSON.parse(await invoke<string>("read_text", { path: f.path }))); } catch { /* an unreadable record is not evidence */ } }
     const head = await git(cwd, ["rev-parse", "HEAD"]).then((h) => (h.code ? undefined : h.stdout.trim()), () => undefined);
-    const chain = await invoke<{ code: number }>("run_cmd", { cwd, program: "node", args: ["scripts/gea.mjs", "report", "--verify"], stdin: null }).catch(() => ({ code: 1 }));
+    // Exit 0: chain intact. Exit 1: the CLI found a tampered or inconsistent record. Anything else (node missing, script missing, call refused) means the check did not run: no GEA input at all, never a verdict change.
+    const chain = await invoke<{ code: number }>("run_cmd", { cwd, program: "node", args: ["scripts/gea.mjs", "report", "--verify"], stdin: null }).catch(() => undefined);
+    if (!chain || (chain.code !== 0 && chain.code !== 1)) return undefined;
     return summarizeGea(records, { since, head, chainOk: chain.code === 0 });
   } catch { return undefined; }
 }
@@ -411,7 +413,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     const lim = task === CONTINUE_TASK ? "" : limitsLine({ elapsedMs: Date.now() - (c.sessionAt ?? c.startedAt), sessionCapMs: STOP_MS, taskCap: Number(host.taskTokens?.()) || 0, dailyLimit: host.dailyTokens(), dailyUsed: host.spentToday(startOfLocalDay(Date.now())) });
     const pending = (d.pack ? `${task}\n\n${d.pack}` : task) + (lim ? `\n\n${lim}` : "");
     d.pack = undefined;
-    Object.assign(c, { task, pending, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], wrote: false, acs: undefined, gates: undefined, gitBefore: undefined, capLevel: undefined, sends: 0, acked: false,
+    Object.assign(c, { task, pending, status: "starting", startedAt: Date.now(), endedAt: undefined, subs: [], wrote: false, acs: undefined, gates: undefined, gea: undefined, geaAt: undefined, gitBefore: undefined, capLevel: undefined, sends: 0, acked: false,
       base: { fresh: t.fresh, cached: t.cached, byFamily: { ...t.byFamily } } });
     d.task = "";
     host.save(); render(); host.edges();
@@ -704,7 +706,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
   function checkReport(turnEnded: boolean) {
     const c = m();
     if (!c?.masterId || !active()) return;
-    if (c.task && host.cwd && Date.now() - (c.geaAt ?? 0) > 5000) { c.geaAt = Date.now(); void loadGea(host.cwd, c.startedAt).then((g) => { c.gea = g; }); } // ready by the time a @@DONE shows up; a miss means the old tester-and-reviewer rule
+    if (c.task && host.cwd && Date.now() - (c.geaAt ?? 0) > 5000) { c.geaAt = Date.now(); const started = c.startedAt; void loadGea(host.cwd, started).then((g) => { if (c.startedAt === started) c.gea = g; }); } // ready by the time a @@DONE shows up; a miss means the old tester-and-reviewer rule
     const lines = screenLines(c.masterId);
     const trimmed = lines.map((l) => l.trim());
     const bAt = blockedAt(trimmed, c.mark, c.lastBlocked);

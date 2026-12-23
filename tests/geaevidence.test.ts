@@ -16,6 +16,10 @@ test("a record for another commit or before the task is ignored", () => {
   assert.equal(sum([rec({ finishedAt: "2026-12-23T17:59:00Z" })]), undefined);
   assert.equal(sum([rec({ finishedAt: "nonsense" })]), undefined);
 });
+test("a record without a commit hash is ignored, and order in the list does not matter", () => {
+  assert.equal(sum([rec({ git: {} })]), undefined);
+  assert.equal(sum([rec({ id: "late", finishedAt: "2026-12-23T18:40:00Z" }), rec({ id: "early" })])?.id, "late");
+});
 test("testsPass needs a PASS test or regression check; trust comes from the chain check", () => {
   assert.equal(sum([rec()])?.testsPass, true);
   assert.equal(sum([rec({ checks: [{ id: "test", status: "NOT_APPLICABLE" }] })])?.testsPass, false);

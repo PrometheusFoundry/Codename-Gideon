@@ -3,7 +3,7 @@
 ## Integration Architecture and Implementation Specification
 
 **Status:** Proposed, pending Gideon architecture review\
-**Repository:** `owner/Codename-Gideon`\
+**Repository:** `PrometheusFoundry/Codename-Gideon`\
 **Upstream project:** `backnotprop/plannotator`\
 **Integration type:** Local-first human-review subsystem\
 **Implementation owner:** Gideon orchestrator and delegated specialist agents\

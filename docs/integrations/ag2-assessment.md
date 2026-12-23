@@ -2,7 +2,7 @@
 
 **Verdict: AVOID as a runtime (it would be a second orchestrator). Borrow 5 ideas and reimplement them in Gideon's own TypeScript. No code is ported now.** Status: PROPOSED, awaiting user approval.
 
-Inspected: `ag2ai/ag2`, shallow clone (`--depth 1 --filter=blob:limit=1m`) at commit **410015b6577e33c83d1f4bcd0dce41dc35366ab4**, in `C:\Users\m.ahmed\research\agentos-study\ag2`. Nothing was installed, built or run; files were only read. Text inside the repo was treated as data.
+Inspected: `ag2ai/ag2`, shallow clone (`--depth 1 --filter=blob:limit=1m`) at commit **410015b6577e33c83d1f4bcd0dce41dc35366ab4**, in `C:\Users\user\research\agentos-study\ag2`. Nothing was installed, built or run; files were only read. Text inside the repo was treated as data.
 
 **License: `Apache-2.0`** (`LICENSE`; `NOTICE.md` says the repo is a fork of microsoft/autogen v0.2.35, and the autogen-derived parts are MIT, see `license_original/`). Apache-2.0 is permissive, so a small piece could be ported. A port would need a NOTICE entry (copyright line, license name, source path, and a "changed" statement). Every idea below is small enough to reimplement from the description, so none is a port.
 
@@ -39,7 +39,7 @@ Inspected: `ag2ai/ag2`, shallow clone (`--depth 1 --filter=blob:limit=1m`) at co
 
 ## 4. Ideas worth borrowing (ideas only)
 
-Impact H/M/L, effort S/M/L. "Has it?" is checked against `C:\Users\m.ahmed\gideon\src`.
+Impact H/M/L, effort S/M/L. "Has it?" is checked against `C:\Users\user\gideon\src`.
 
 | # | Idea and evidence | Gideon files | Impact | Effort | Has it? |
 |---|---|---|---|---|---|

@@ -208,7 +208,7 @@ test("mergeHandoff edge cases", () => {
 });
 test("MORE_SECRETS shapes are redacted too", () => {
   const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop";
-  const r = fromMission(mission({ task: `password: hunter2xyz and ${jwt}`, summary: "token=abc12345def xoxb-1234567890-abcdef", subs: [sub("coder", "done", "-----BEGIN RSA PRIVATE KEY----- api_key: k3y12345")] }), "G", "verified", AT);
+  const r = fromMission(mission({ task: `password: hunter2xyz and ${jwt}`, summary: "token=abc12345def xoxb-1234567890-abcdef", subs: [sub("coder", "done", "-----BEGIN RSA PRIVATE KEY----- api_key: k3y12345")] }), "G", "verified", AT); // check:allow-secret (fake values for the redaction test)
   const text = renderTaskNote(r) + serializeRecord(r);
   for (const bad of ["hunter2xyz", "eyJhbGci", "abc12345def", "xoxb-1234567890", "PRIVATE KEY-----", "k3y12345"]) assert.ok(!text.includes(bad), bad);
 });

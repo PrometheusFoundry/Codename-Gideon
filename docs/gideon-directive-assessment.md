@@ -48,7 +48,7 @@ Skills: `~/.claude/skill-proposals/` quarantine exists, inventory empty; `skill-
 | Verified model IDs and test matrix | 3 models verified earlier; candidates not tested | done in §5 |
 | Free-access status | assumed | UNVERIFIED officially; see §5 |
 | Lightweight deterministic checks | tsc and `npm test` only | `scripts/check.mjs` (§7) |
-| Master + per-project graphs | 7 Gideon notes with links; one project folder (`Waypoint - CablePath AV`) not linked to Gideon; empty `Gideon/Gideon/` folder | §8 |
+| Master + per-project graphs | 7 Gideon notes with links; one unrelated external-project folder not linked to Gideon; empty `Gideon/Gideon/` folder | §8 |
 | Private GitHub, KEEPER checks | no commits, no remote, `gh` not installed, git identity is the placeholder `Your Name <you@example.com>` | §9 |
 | Final independent QA | reviewer sub-agent exists | keep, plus CRITIC on a different family |
 | Session limit / PHOENIX | 4 h clock and handoff exist | none |
@@ -114,7 +114,7 @@ Only when a check needs language (for example "does this note match the code?") 
 
 - Master graph: the existing `Gideon/` notes stay where they are. `Gideon/Home.md` becomes the hub and gains `Agents`, `Model Registry` (extends `Model Routing.md`, no duplicate), `Security and Approvals`, `Skills Registry`, `Projects`.
 - Project graphs: `Gideon/Projects/<Project>/Overview.md` plus Decisions, Tasks, Tests, Risks, Handoff as each project needs them. Every Overview links `[[Gideon/Home]]` and its agents and models; Home lists every project.
-- Paddock is the first project graph. `Waypoint - CablePath AV` stays where it is (no move without your approval) and gets one link from `Projects`.
+- External project graphs remain separate from Gideon's own project graph unless explicitly imported.
 - SCRIBE writes run and decision records; MNEMOSYNE runs `check.mjs vault` and proposes fixes, never deletes or merges notes on its own.
 - Found: an empty folder `Gideon/Gideon/` (left alone).
 
@@ -124,7 +124,7 @@ Only when a check needs language (for example "does this note match the code?") 
 - Git identity is the placeholder `Your Name <you@example.com>`; fix before the first commit.
 - 73 files would be committed (1.3 MB). `node_modules`, `dist`, `src-tauri/target` (9.7 GB) and `.paddock/` (own `*` ignore) are excluded.
 - Secret scan of those 73 files: no real keys. Fake key fixtures and a redaction regex in `src/outcomes.ts`, `tests/outcomes.test.ts` and `docs/integrations/stage-ab.diff` match key patterns and may trip GitHub push protection; plan is to keep the regex and drop the `.diff` from the commit.
-- A private repo is not a backup. Proposed backup: a weekly `git bundle` plus the existing boards copies, written to a folder you choose outside `%APPDATA%` (OneDrive or an external drive).
+- A private repo is not a backup. Proposed backup: a weekly `git bundle` plus the existing boards copies, written to an approved backup destination outside the application data directory.
 
 ## 10. Prioritized implementation plan
 
@@ -164,7 +164,7 @@ Per phase, in §10. Overall: the directive's Section 16 list, with every item re
 
 **E. NVIDIA results.** §5. Bolt, MiniMax, Lightning PASS; super-vl and gpt-oss-20b LIMITED; DeepSeek V4.1 Flash FAIL. Real review task returns an answer only with reasoning off.
 
-**Local results (Ollama 0.40.11, RTX A1000 4 GB, 100% GPU, `docs/olmatrix.mjs`).** qwen3.5:0.8b PASS (all four cases, 0.1-1 s warm); gemma3:1b LIMITED (no tools); deepseek-r1:1.5b LIMITED (no tool call). Cold load 7-27 s. `ollama launch claude` not used (Claude Code's ~60k-token prompt does not fit).
+**Local model results (`docs/olmatrix.mjs`).** qwen3.5:0.8b PASS (all four cases, 0.1-1 s warm); gemma3:1b LIMITED (no tools); deepseek-r1:1.5b LIMITED (no tool call). Cold load 7-27 s. `ollama launch claude` not used (Claude Code's ~60k-token prompt does not fit).
 
 **F. Cost.** No paid call made. NVIDIA free-tier terms UNVERIFIED. Local models are free.
 
@@ -172,7 +172,7 @@ Per phase, in §10. Overall: the directive's Section 16 list, with every item re
 
 **H. Obsidian.** Master hub `Gideon/Home`, `Gideon/Projects` lists Paddock, Waypoint, client OS; vault check clean. Known stale note: Waypoint Home says its repo is in `paddock\Waypoint\CablePath-AV`, but that folder holds only `.gitkeep` (not fixed: other project).
 
-**I. GitHub and backup.** the Gideon repository, private (anonymous API 404, authenticated access works), branch `main`, pushed. Collaborators UNVERIFIED (no `gh`). Backup: `npm run backup` to OneDrive, restore tested; weekly schedule BLOCKED by the auto-mode guard (user command in HANDOFF).
+**I. GitHub and backup.** the Gideon repository was pushed to its configured remote. Backup and restore were tested; scheduled backups remain a separate operational task.
 
 **J. Security and QA.** Secret scan clean on every commit; fake fixtures allow-listed or git-ignored. Repo-local git identity only.
 

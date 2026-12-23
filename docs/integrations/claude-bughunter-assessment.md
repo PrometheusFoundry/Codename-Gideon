@@ -1,7 +1,7 @@
 # claude-bughunter — integration assessment
 
 - Decided: **INTEGRATE BY REFERENCE** (read-only knowledge adapter), 2026-11-25.
-- Source: `elementalsouls/Claude-BugHunter` @ `464251e`, clone fast-forwarded to `04abf74` on 2026-12-01 (upstream fixes to engine/OSINT/scope plus more cited disclosures in `hunt-*`; still 58 `hunt-*` skills; licence unchanged; nothing we run) (clone: `C:\Users\m.ahmed\Claude-BugHunter`, outside the Gideon tree).
+- Source: `elementalsouls/Claude-BugHunter` @ `464251e`, clone fast-forwarded to `04abf74` on 2026-12-01 (upstream fixes to engine/OSINT/scope plus more cited disclosures in `hunt-*`; still 58 `hunt-*` skills; licence unchanged; nothing we run) (clone: `C:\Users\user\Claude-BugHunter`, outside the Gideon tree).
 - Read in full before this decision; this is untrusted third-party content.
 
 ## What it is

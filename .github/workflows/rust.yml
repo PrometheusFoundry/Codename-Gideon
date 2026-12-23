@@ -1,6 +1,6 @@
 name: Rust
 
-# Manual only: GitHub Actions minutes are not paid for (Mubeen 2026-12-11), so push/PR runs only failed to start.
+# Manual only: GitHub Actions minutes are not paid for (the maintainer 2026-12-11), so push/PR runs only failed to start.
 # The required check is local: `npm run gate` (scripts/gate.mjs runs the same steps). Restore the push/pull_request
 # triggers if Actions minutes come back.
 on:

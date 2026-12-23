@@ -1,6 +1,6 @@
 # Integration assessment — SkillSpector (NVIDIA)
 
-- Source: https://github.com/NVIDIA/SkillSpector, clone `C:\Users\m.ahmed\ext\SkillSpector` at `7a9e5a5` (pyproject 2.13.9), Apache-2.0.
+- Source: https://github.com/NVIDIA/SkillSpector, clone `C:\Users\user\ext\SkillSpector` at `7a9e5a5` (pyproject 2.13.9), Apache-2.0.
 - Decided: **INTEGRATE BY REFERENCE — static CLI only, over the quarantine folder.** No MCP registration, no LLM mode.
 - Status: PROPOSED wiring; assessment VERIFIED from source and README. Installed CLI is `skillspector v2.12.0` (older than the clone's 2.13.9). No scan was run for this assessment.
 
@@ -24,7 +24,7 @@ A scanner for AI agent skills. `--no-llm` runs deterministic rules only (`README
 USE as is (static). AVOID MCP and LLM mode.
 
 ## Scan of the seven candidate repos (2026-12-09, static `--no-llm`, CLI 2.12.0)
-Reports: `C:\Users\m.ahmed\ext\_scans\*.ss.json` (outside the repo). Every target came back CRITICAL / DO_NOT_INSTALL, which says more about the static rules than the code: these tools are themselves security scanners, red-team kits or Claude Code hook packs, so they contain attack strings, YARA rules and `.claude/` paths by design.
+Reports: `C:\Users\user\ext\_scans\*.ss.json` (outside the repo). Every target came back CRITICAL / DO_NOT_INSTALL, which says more about the static rules than the code: these tools are themselves security scanners, red-team kits or Claude Code hook packs, so they contain attack strings, YARA rules and `.claude/` paths by design.
 
 | Target | Crit | High | Med | Main rule hits | Spot-check result |
 |---|---|---|---|---|---|

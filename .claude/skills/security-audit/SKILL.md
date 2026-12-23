@@ -7,8 +7,8 @@ description: Cloudflare security-audit method, vendored for AEGIS. Use only when
 
 > **Gideon local rules (these win over the text below).** Vendored from Cloudflare's security-audit-skill @ `b76cf16` (MIT); see `docs/third-party/NOTICE-security-audit-skill.md`. Owner: AEGIS.
 > - GIDEON is the only orchestrator. Start reviewers only with the Agent tool, on `sonnet` (checks and search may use `haiku`), never on Opus or Fable, and never as external harness processes. `delegate/` and `DELEGATION.md` were removed on purpose.
-> - Default to guidance mode or diff review mode. A full audit (unit review or six-phase) starts only after Mubeen approves the agent count, model and time estimate.
-> - `deps/scan-deps.cjs` with `--advisories`, `--outdated`, `--fetch-sources`, `--sizes` or `--yes` sends package names out and downloads archives: run it only with Mubeen's explicit approval for that run.
+> - Default to guidance mode or diff review mode. A full audit (unit review or six-phase) starts only after the maintainer approves the agent count, model and time estimate.
+> - `deps/scan-deps.cjs` with `--advisories`, `--outdated`, `--fetch-sources`, `--sizes` or `--yes` sends package names out and downloads archives: run it only with the maintainer's explicit approval for that run.
 > - Write audit output to the session scratchpad, never into the repository. Never run `diff-review/build-packet.cjs --write-host-instructions`.
 > - Reviewers stay read-only. Never execute target code outside an OS sandbox (see HUNTING.md); otherwise mark results `needs_validation`.
 

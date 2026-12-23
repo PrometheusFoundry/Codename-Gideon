@@ -1,7 +1,7 @@
 # Orca UI/UX patterns for Gideon: findings and proposal
 
-Status: items 1–7 implemented on 2026-11-25 (0.9.57) after Mubeen said "use whats best" and "continue". Item 8 (floating quick terminal) is deferred: a console that lives outside the board would need changes to fit, tidy, the map and dragging. It needs its own design pass.
-Date: 2026-11-25. Source: `stablyai/orca` 1.4.214, shallow clone at `C:\Users\m.ahmed\orca-repo` (outside the Gideon tree).
+Status: items 1–7 implemented on 2026-11-25 (0.9.57) after the maintainer said "use whats best" and "continue". Item 8 (floating quick terminal) is deferred: a console that lives outside the board would need changes to fit, tidy, the map and dragging. It needs its own design pass.
+Date: 2026-11-25. Source: `stablyai/orca` 1.4.214, shallow clone at `C:\Users\user\orca-repo` (outside the Gideon tree).
 
 ## License
 Orca is MIT (Copyright 2026 Lovecast Inc.). Ideas are free to take. Code may be copied with the MIT notice kept.

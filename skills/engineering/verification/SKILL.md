@@ -32,6 +32,7 @@ Fix the cause, not the symptom. Reproduce first. A test you delete or skip to ge
 | `performance` | LLM latency regression (`scripts/perf.mjs`) | the app's `llm-usage.jsonl` |
 | `arch` | architecture rules: no cycles, tested core free of DOM and Tauri, forbidden patterns | none |
 | `garden` | gardener report (never edits): stale doc references, unused dependencies, duplicate blocks, dead exports, large modules, and rules it proposes; `--fail-on medium` for a cleanup branch | none |
+| `handoff check <file>` | validates your handoff against `skills/engineering/playbooks/README.md` | none |
 | `map check` | feature map valid and covers every `src/` module | none |
 | `report --last` | shows the newest record; re-checks its hash | a prior run |
 
@@ -41,6 +42,9 @@ For a whole change use `node scripts/gea.mjs verify --profile quick|standard|dee
 - `PASS` is the only pass. `NOT_RUN`, `BLOCKED` and `NOT_APPLICABLE` are never reported as passed.
 - Exit 0 verified, 1 failed, 2 usage, 3 incomplete, 4 awaiting approval.
 - A failure record names the failing tests, tsc errors with file and line, or map findings. Fix those and run again. After two failed rounds, stop and report to GIDEON.
+
+## Playbooks
+How to work, by task type: `skills/engineering/playbooks/` (debug, feature, prototype, refactor, review).
 
 ## Handoff (always)
 Report to GIDEON: objective, files changed, decisions, commands run with the evidence record id, what was NOT run and why, open issues, next action. Start with one status word from `AGENTS.md`.

@@ -34,7 +34,7 @@ Status: PROPOSED. Nothing applied. Evidence: `git log`, `git show --stat`, and `
 
 ## Skill candidate
 
-Changes 1 to 3 form one repeatable procedure. Drafted only as `C:\Users\user\.claude\skill-proposals\gideon-wave-brief\SKILL.md`, status PROPOSED. Not installed, not activated, not in any skills directory. Only the user can approve it.
+Changes 1 to 3 form one repeatable procedure. Drafted only as `<user-config-directory>/claude/skill-proposals\gideon-wave-brief\SKILL.md`, status PROPOSED. Not installed, not activated, not in any skills directory. Only the user can approve it.
 
 ## Experiment record
 

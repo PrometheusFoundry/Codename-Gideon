@@ -30,6 +30,7 @@ Fix the cause, not the symptom. Reproduce first. A test you delete or skip to ge
 | `regression` | all tests, and fails if the test count fell | node_modules |
 | `runtime` | serves `dist/`, drives it over CDP in a throwaway headless Chrome or Edge (Tauri layer stubbed), walks every nav item, checks console and page errors, failed requests, DOM, load time, heap, long tasks against `runtime-budget.json`; `--baseline` stores a baseline, later growth over 25% warns; screenshots go to `.gea/runtime/` | `dist/` (`npx vite build`) and a Chrome, Edge or Chromium (`GIDEON_CHROME` to override) |
 | `performance` | LLM latency regression (`scripts/perf.mjs`) | the app's `llm-usage.jsonl` |
+| `arch` | architecture rules: no cycles, tested core free of DOM and Tauri, forbidden patterns | none |
 | `map check` | feature map valid and covers every `src/` module | none |
 | `report --last` | shows the newest record; re-checks its hash | a prior run |
 

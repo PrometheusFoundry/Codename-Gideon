@@ -1,0 +1,13 @@
+{
+  "exceptions": {
+    "types.ts": "tested; holds the small el() DOM helper next to the shared types. Move el() out, then delete this exception.",
+    "router.ts": "tested; calls the native layer for provider routing and announces model calls with window events. Needs an adapter module.",
+    "modelout.ts": "tested; uses a local variable named window, not the global (false positive of the DOM scan)."
+  },
+  "knownCycles": [],
+  "forbidden": [
+    { "id": "no-ts-ignore", "pattern": "@ts-(ignore|nocheck)", "message": "do not silence the type checker; fix the type or use @ts-expect-error with a reason" },
+    { "id": "no-eval", "pattern": "(^|[^\\w.])eval\\s*\\(|new Function\\s*\\(", "message": "no dynamic code evaluation" },
+    { "id": "no-secret-logging", "pattern": "console\\.(log|info|debug)\\([^)]*(API_KEY|apiKey|nvidia_key|Authorization)", "message": "never log keys or authorization headers" }
+  ]
+}

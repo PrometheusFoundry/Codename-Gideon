@@ -82,6 +82,13 @@ const RUN = {
     if (r.exit !== 0 && looksOffline(r.out)) return { status: "BLOCKED", reason: "npm audit could not reach the registry", ...base(r) };
     return { status: r.exit === 0 ? "PASS" : "FAIL", ...base(r) };
   },
+  arch() {
+    const cli = join(root, "skills", "engineering", "verification", "gideon-verify.mjs");
+    if (!existsSync(cli)) return { status: "NOT_RUN", reason: "skills/engineering/verification is missing" };
+    const r = run(node, [cli, "arch"]);
+    const findings = [...r.out.matchAll(/^(FAIL|WARN) (\S+): (.*) \((.*)\)$/gm)].map((m) => ({ level: m[1], area: m[2], message: m[3], path: m[4] }));
+    return { status: r.exit === 0 ? "PASS" : "FAIL", findings: findings.slice(0, 50), ...base(r) };
+  },
   "feature-map"() {
     const cli = join(root, "skills", "engineering", "verification", "gideon-verify.mjs");
     if (!existsSync(cli)) return { status: "NOT_RUN", reason: "skills/engineering/verification is missing" };

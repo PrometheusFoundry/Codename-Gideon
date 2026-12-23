@@ -127,3 +127,56 @@ export function settle<T>(p: Promise<T>, ms: number, fallback: T): Promise<{ ok:
   const late = new Promise<{ ok: boolean; value: T }>((res) => { timer = setTimeout(() => res({ ok: false, value: fallback }), ms); });
   return Promise.race([p.then((value) => ({ ok: true, value }), () => ({ ok: false, value: fallback })), late]).finally(() => clearTimeout(timer));
 }
+
+// ---- periods (Session / Day / Week / Month / Year views) ---------------------------------------------------------------
+export type Period = "session" | "day" | "week" | "month" | "year";
+export const PERIODS: Period[] = ["session", "day", "week", "month", "year"];
+/** Days the history request covers: enough for 5 calendar years is overkill; the store keeps this many (gideon-core KEEP_DAYS). */
+export const HISTORY_DAYS = 800;
+export type Bucket = { key: string; label: string; total: Totals };
+export type SessionBlock = { startMs: number; endMs: number; live: boolean; total: Totals };
+
+export const addTotals = (a: Totals, b: Totals): Totals => ({ calls: a.calls + b.calls, fresh: a.fresh + b.fresh, cached: a.cached + b.cached, costUsd: a.costUsd + b.costUsd, unpriced: a.unpriced + b.unpriced });
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** Group daily buckets ("YYYY-MM-DD", oldest first) into the last `count` weeks (Monday start), months or years. Empty periods inside the range are kept at zero so a gap shows as a gap.
+ *  Years run from the first year with activity to the current one. Malformed day keys are dropped. */
+export function rollup(days: { day: string; total: Totals }[], period: "day" | "week" | "month" | "year", nowMs: number, count = 12): Bucket[] {
+  const zero = (): Totals => ({ calls: 0, fresh: 0, cached: 0, costUsd: 0, unpriced: 0 });
+  const keyOf = (day: string): { key: string; label: string } | undefined => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+    if (!m) return undefined;
+    const d = new Date(+m[1], +m[2] - 1, +m[3]);
+    if (period === "day") return { key: day, label: day.slice(5) };
+    if (period === "month") return { key: day.slice(0, 7), label: `${MONTHS[+m[2] - 1]} ${m[1].slice(2)}` };
+    if (period === "year") return { key: m[1], label: m[1] };
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return { key: ymd(d), label: `Wk ${ymd(d).slice(5)}` };
+  };
+  const map = new Map<string, Bucket>();
+  for (const d of days) { const k = keyOf(d.day); if (k) { const b = map.get(k.key) ?? { ...k, total: zero() }; b.total = addTotals(b.total, d.total); map.set(k.key, b); } }
+  const now = new Date(nowMs), keys: { key: string; label: string }[] = [];
+  const first = [...map.keys()].sort()[0];
+  for (let i = period === "year" ? -1 : count - 1; i >= 0; i--) {
+    const d = period === "day" ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+      : period === "week" ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7 * i)
+      : period === "month" ? new Date(now.getFullYear(), now.getMonth() - i, 1) : now;
+    const k = keyOf(ymd(d)); if (k) keys.push(k);
+  }
+  if (period === "year") {
+    const y0 = first ? Math.min(+first, now.getFullYear()) : now.getFullYear();
+    for (let y = y0; y <= now.getFullYear(); y++) keys.push({ key: String(y), label: String(y) });
+    keys.splice(0, keys.length - count);
+  }
+  return keys.map((k) => map.get(k.key) ?? { ...k, total: zero() });
+}
+
+/** Parse the `sessions` list of usage_history: numbers only, newest last. A block with a bad time is dropped. */
+export function sessionBlocks(raw: unknown): SessionBlock[] {
+  const t = (v: any): Totals => ({ calls: num(v?.calls), fresh: num(v?.fresh), cached: num(v?.cached), costUsd: num(v?.costUsd), unpriced: num(v?.unpriced) });
+  return (Array.isArray(raw) ? raw : []).flatMap((x: any) => num(x?.startMs) > 0 && num(x?.endMs) > num(x?.startMs) ? [{ startMs: num(x.startMs), endMs: num(x.endMs), live: x.live === true, total: t(x.total) }] : []);
+}
+
+/** What `usage_history` returns (gideon-core `sessions` + `merge_days`, usage_cmd.rs). */
+export type UsageHistory = { scanFailed: boolean; nowMs: number; days: { day: string; total: Totals }[]; sessions: SessionBlock[]; limits: LimitsView };

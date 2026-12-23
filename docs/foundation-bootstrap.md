@@ -26,7 +26,7 @@ Integration status: PARTIALLY VERIFIED. Opus delegated to Haiku, Sonnet and NVID
 | NVIDIA free endpoints (key in Rust core only) | VERIFIED | lightning, super-vl, gpt-oss-20b answer; deepseek-v4.1-flash and glm-5.3-flash timed out (60 s, twice) |
 | Local Ollama | VERIFIED earlier | qwen3.5:2b is the router's free fallback |
 | `gideon` CLI from agents' Git Bash | VERIFIED (fixed in 0.9.5) | it needed python3 (only a Store stub here); now Node |
-| Obsidian vault | VERIFIED | `C:\Users\user\Documents\Obsidian Vault\Gideon\` (7 notes); direct file writes, no plugin |
+| Obsidian vault | VERIFIED | `${HOME}/Documents/Obsidian Vault\Gideon\` (7 notes); direct file writes, no plugin |
 | Graphify | PARTIALLY VERIFIED | skill installed; graph exists for external project only, none for Gideon |
 | Named skills | VERIFIED | using-superpowers, brainstorming, writing-plans, test-driven-development, systematic-debugging, verify, review, unslop in ~/.claude/skills; xlsx as a plugin skill |
 | Skill approval boundary | NOT ENFORCED | Claude Code auto-loads every folder in ~/.claude/skills (313 entries) and enabled plugins; nothing stops an agent writing there. 0.9.5 tells GIDEON to draft skills in ~/.claude/skill-proposals/ instead (instruction only) |

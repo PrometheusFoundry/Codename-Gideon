@@ -172,7 +172,7 @@ Per phase, in §10. Overall: the directive's Section 16 list, with every item re
 
 **H. Obsidian.** Master hub `Gideon/Home`, `Gideon/Projects` lists Paddock, Waypoint, client OS; vault check clean. Known stale note: Waypoint Home says its repo is in `paddock\Waypoint\CablePath-AV`, but that folder holds only `.gitkeep` (not fixed: other project).
 
-**I. GitHub and backup.** `ahmedibnmubeen-ops/Codename-Gideon`, private (anonymous API 404, authenticated access works), branch `main`, pushed. Collaborators UNVERIFIED (no `gh`). Backup: `npm run backup` to OneDrive, restore tested; weekly schedule BLOCKED by the auto-mode guard (user command in HANDOFF).
+**I. GitHub and backup.** `PrometheusFoundry/Codename-Gideon`, private (anonymous API 404, authenticated access works), branch `main`, pushed. Collaborators UNVERIFIED (no `gh`). Backup: `npm run backup` to OneDrive, restore tested; weekly schedule BLOCKED by the auto-mode guard (user command in HANDOFF).
 
 **J. Security and QA.** Secret scan clean on every commit; fake fixtures allow-listed or git-ignored. Repo-local git identity only.
 

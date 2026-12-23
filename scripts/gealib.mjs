@@ -18,15 +18,16 @@ export const CHECKS = {
   runtime: { desc: "run the app and inspect it (needs Windows and a built app)", impl: false },
   regression: { desc: "full test suite, no impact filter", impl: true },
   performance: { desc: "LLM latency regression (scripts/perf.mjs --check)", impl: true },
+  "feature-map": { desc: "feature map is valid and covers every source module (gideon-verify map check)", impl: true },
   audit: { desc: "npm audit --omit=dev (needs network)", impl: true },
 };
 
 /** Profile = ordered required checks plus optional checks. An optional check that did not run is shown, and does not block. */
 export const PROFILES = {
   quick: { required: ["typecheck", "lint", "test"], optional: [] },
-  standard: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security"], optional: [] },
-  deep: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security"], optional: ["performance", "runtime"] },
-  release: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "audit"], optional: ["performance", "runtime"], needsApproval: true },
+  standard: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "feature-map"], optional: [] },
+  deep: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "feature-map"], optional: ["performance", "runtime"] },
+  release: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "feature-map", "audit"], optional: ["performance", "runtime"], needsApproval: true },
 };
 
 export function resolveProfile(name) {
@@ -113,7 +114,8 @@ export function verifyRecord(rec) {
   if (!rec || rec.schema !== SCHEMA) return ["not a GEA evidence record"];
   if (rec.hash !== hashRecord(rec)) errs.push("hash mismatch: the record was edited after it was written");
   try {
-    const profile = rec.profile === "single" ? null : resolveProfile(rec.profile);
+    // Profiles change over time; a record is checked against the definition it was run with.
+    const profile = rec.profile === "single" ? null : rec.profileDef ?? resolveProfile(rec.profile);
     if (profile) { const r = rollUp(profile, rec.checks); if (r.verdict !== rec.verdict) errs.push(`verdict ${rec.verdict} does not follow from the checks (${r.verdict})`); }
   } catch (e) { errs.push(String(e.message)); }
   if (JSON.stringify(counts(rec.checks)) !== JSON.stringify(rec.counts)) errs.push("counts do not match the checks");

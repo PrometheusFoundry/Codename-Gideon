@@ -38,6 +38,53 @@ pub async fn usage_summary(app: AppHandle, now_ms: f64, today_start_ms: f64, day
     }).await.map_err(|e| e.to_string())
 }
 
+/// Days of Claude totals kept in `usage-days.json` so the Week, Month and Year views outlive Claude Code's own transcript cleanup.
+const KEEP_DAYS: usize = 800;
+static LAST_HIST_ROWS: Mutex<Vec<ClaudeRow>> = Mutex::new(Vec::new());
+
+fn read_store(path: &std::path::Path) -> Vec<(String, usage::Totals)> {
+    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
+    let Ok(Value::Object(m)) = serde_json::from_str::<Value>(&text) else { return vec![] };
+    m.iter().filter(|(k, _)| k.len() == 10).map(|(k, v)| (k.clone(), usage::totals_from_json(v))).collect()
+}
+
+/// The long Usage views: daily Claude totals for the requested days (scan merged with the stored history), the 5 h session blocks and the limits view.
+/// Runs on demand (Day/Week/Month/Year/Session tabs), not on the page's minute timer.
+#[tauri::command]
+pub async fn usage_history(app: AppHandle, now_ms: f64, days: Vec<Day>, max_sessions: usize) -> Result<Value, String> {
+    let days: Vec<Day> = days.into_iter().take(800).collect();
+    let since = days.iter().map(|d| d.start).fold(now_ms - 8.0 * 86_400_000.0, f64::min).max(0.0) as u64;
+    let scan = crate::extras::usage_scan(since, String::new()).await;
+    let roots = crate::extras::allowed_roots(&app);
+    let store_path = crate::extras::usage_log(&app).map(|p| p.with_file_name("usage-days.json"));
+    tauri::async_runtime::spawn_blocking(move || {
+        let fresh = scan.map(|v| v.into_iter().map(|r| ClaudeRow {
+            at: r.at as f64, model: r.model, input: r.input as f64, output: r.output as f64, cache_read: r.cache_read as f64, cache_write_5m: r.cache_write_5m as f64, cache_write_1h: r.cache_write_1h as f64,
+        }).collect::<Vec<_>>());
+        let (rows, scan_failed) = rows_or_last(&mut LAST_HIST_ROWS.lock().unwrap_or_else(|e| e.into_inner()), fresh);
+        let bounds: Vec<DayBound> = days.iter().map(|d| DayBound { day: d.day.clone(), start: d.start, end: d.end }).collect();
+        let scanned = usage::by_day(&rows, &[], &bounds);
+        let stored = store_path.as_deref().map(read_store).unwrap_or_default();
+        let names: Vec<String> = days.iter().map(|d| d.day.clone()).collect();
+        let (merged, keep) = usage::merge_days(&scanned, &stored, &names, KEEP_DAYS);
+        if !scan_failed {
+            if let Some(p) = &store_path {
+                let obj: serde_json::Map<String, Value> = keep.iter().map(|(k, t)| (k.clone(), usage::totals_to_json(t))).collect();
+                let tmp = p.with_extension("json.tmp");
+                if std::fs::write(&tmp, Value::Object(obj).to_string()).is_ok() { let _ = std::fs::rename(&tmp, p); }
+            }
+        }
+        let home = crate::extras::home_dir();
+        let limits = if home.is_empty() { String::new() } else { crate::extras::read_text_in(&roots, &format!("{home}/.paddock/claude-limits.json")).unwrap_or_default() };
+        serde_json::json!({
+            "scanFailed": scan_failed, "nowMs": now_ms,
+            "days": merged.iter().map(|(d, t)| serde_json::json!({ "day": d, "total": usage::totals_to_json(t) })).collect::<Vec<_>>(),
+            "sessions": usage::sessions_json(&usage::sessions(&rows, now_ms, max_sessions.min(200))),
+            "limits": usage::limits_view(&limits, now_ms),
+        })
+    }).await.map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

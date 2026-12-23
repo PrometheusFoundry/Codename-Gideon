@@ -33,6 +33,7 @@ Fix the cause, not the symptom. Reproduce first. A test you delete or skip to ge
 | `arch` | architecture rules: no cycles, tested core free of DOM and Tauri, forbidden patterns | none |
 | `garden` | gardener report (never edits): stale doc references, unused dependencies, duplicate blocks, dead exports, large modules, and rules it proposes; `--fail-on medium` for a cleanup branch | none |
 | `handoff check <file>` | validates your handoff against `skills/engineering/playbooks/README.md` | none |
+| `dashboard` | writes `.gea/dashboard.html` from the real records for a person to read | none |
 | `map check` | feature map valid and covers every `src/` module | none |
 | `report --last` | shows the newest record; re-checks its hash | a prior run |
 

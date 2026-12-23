@@ -7,7 +7,7 @@ Trust through evidence. GEA is how Gideon checks that a coding agent's work is c
 - GEA supplies the standard verification command, the evidence record, the rules and the reports. It reports what ran. It does not decide.
 - the maintainer keeps approval for pushes, merges, installs, deletes, data-format changes and releases (`docs/invariants.md` rule 9).
 
-Status: Phase A (verification CLI and evidence) is built. Phases B to F are planned below. Status words are the ones in `AGENTS.md`.
+Status (2026-12-23): built: verification CLI and evidence, feature map and the gideon-verify skill, runtime harness, architecture rules, gardener, playbooks with a handoff validator, and the HTML dashboard. Still planned: wiring `completionVerdict` and the pipeline to read the records (orchestration), local event hooks, and an in-app Engineering Assurance page. The plan table below keeps the original phase letters; the order they shipped in differs. Status words are the ones in `AGENTS.md`.
 
 ## Phase 0 assessment (2026-12-23, on main at 1e926fc)
 
@@ -149,3 +149,7 @@ Exceptions need a written reason in the rules file and are listed in the output;
 | large module (over 1500 lines) | low | where reading cost and merge conflicts grow |
 
 It also counts recurring patterns (`as any`, empty `catch`, TODO) and proposes a rule when one repeats: add the rule to `architecture-rules.json` with the existing uses listed, so old uses stay and new ones fail. A cleanup is a normal task that goes through GIDEON and the verification profile like any other change.
+
+## Dashboard
+
+`node skills/engineering/verification/gideon-verify.mjs dashboard` writes `.gea/dashboard.html`, one self-contained page: latest verification by check, evidence-chain integrity (every record re-hashed), the last runtime run, the architecture and feature-map status, the gardener report with proposed rules, and history. It shows only data on disk; a section without data says so. Open it in a browser. An in-app page that reads the same files is the next step.

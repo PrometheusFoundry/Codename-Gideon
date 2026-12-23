@@ -7,6 +7,7 @@
 //   gideon-verify arch [--json]                    architecture rules: no cycles, core stays free of DOM and Tauri, forbidden patterns
 //   gideon-verify garden [--fail-on medium]        gardener report: dead exports, duplicate blocks, unused deps, stale doc refs, proposed rules (never edits)
 //   gideon-verify handoff check <file>             validate an agent handoff against the standard format
+//   gideon-verify dashboard [--out file]           one self-contained HTML page from the real .gea/ data
 //   gideon-verify performance                      LLM latency regression (scripts/perf.mjs)
 //   gideon-verify snapshot [--task id]             record the working tree (file hashes) as a baseline
 //   gideon-verify report [id|--last|--list|--verify]
@@ -24,7 +25,7 @@ const mapDir = join(here, "feature-map");
 const lockFile = join(mapDir, "map.lock.json");
 const unmappedFile = join(mapDir, "unmapped.json");
 const node = process.execPath;
-const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | arch | garden | handoff | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
+const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | arch | garden | handoff | dashboard | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
 const [cmd, ...rest] = process.argv.slice(2);
 if (!cmd) usage("no command");
 const json = rest.includes("--json");
@@ -155,6 +156,22 @@ if (cmd === "map") {
   const r = checkHandoff(readFileSync(rest[1], "utf8"));
   if (json) console.log(JSON.stringify(r, null, 2)); else { for (const e of r.errors) console.log(`FAIL ${e}`); console.log(r.ok ? "handoff: ok" : `handoff: ${r.errors.length} problem(s)`); }
   process.exit(r.ok ? 0 : 1);
+} else if (cmd === "dashboard") {
+  const { renderDashboard } = await import("./lib/dashboardlib.mjs");
+  const { verifyChain } = await import("../../../scripts/gealib.mjs");
+  const read = (...p) => { try { return JSON.parse(readFileSync(join(root, ...p), "utf8")); } catch { return null; } };
+  const evDir = join(root, ".gea", "evidence");
+  const records = existsSync(evDir) ? readdirSync(evDir).filter((f) => f.endsWith(".json")).sort().map((f) => read(".gea", "evidence", f)).filter(Boolean) : [];
+  const { findings } = mapFindings();
+  const arch = spawnSync(node, [join(here, "gideon-verify.mjs"), "arch", "--json"], { encoding: "utf8" });
+  let archJ = null; try { archJ = JSON.parse(arch.stdout); } catch {}
+  const html = renderDashboard({
+    generatedAt: new Date().toISOString().slice(0, 16).replace("T", " "), head: git("rev-parse", "--short", "HEAD"), branch: git("branch", "--show-current"),
+    records, chainErrors: verifyChain(records), runtime: read(".gea", "runtime", "last.json"), garden: read(".gea", "garden", "report.json"),
+    map: { fail: findings.filter((f) => f.level === "FAIL").length, warn: findings.filter((f) => f.level === "WARN").length }, arch: archJ,
+  });
+  const out = arg("--out", join(root, ".gea", "dashboard.html")); mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, html);
+  console.log(`dashboard: ${records.length} record(s) -> ${out.replace(root, ".")}`);
 } else if (cmd === "performance") {
   process.exit(callGea(["performance", ...(arg("--task") ? ["--task", arg("--task")] : []), ...(json ? ["--json"] : [])]));
 } else if (cmd === "runtime") {
@@ -168,6 +185,7 @@ if (cmd === "map") {
     baseline: existsSync(baseFile) ? JSON.parse(readFileSync(baseFile, "utf8")) : null,
   });
   if (r.metrics && rest.includes("--baseline") && r.status === "PASS") { mkdirSync(dirname(baseFile), { recursive: true }); const { domNodes, loadMs, heapMB, longTasks } = r.metrics; writeFileSync(baseFile, JSON.stringify({ domNodes, loadMs, heapMB, longTasks }, null, 2) + "\n"); console.error(`runtime: baseline saved to ${baseFile.replace(root, ".")}`); }
+  if (r.metrics) { mkdirSync(dirname(baseFile), { recursive: true }); writeFileSync(join(dirname(baseFile), "last.json"), JSON.stringify({ at: new Date().toISOString(), status: r.status, metrics: r.metrics }, null, 2) + "\n"); }
   if (json) console.log(JSON.stringify(r, null, 2));
   else {
     console.log(`${r.status} runtime${r.reason ? `: ${r.reason}` : ""}`);

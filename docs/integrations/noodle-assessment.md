@@ -25,5 +25,12 @@ Noodle is a second orchestrator. Its LLM scheduler plans, sequences and dispatch
 3. **Serialized merge queue** with rollback. Gideon never merges by rule, so only the audit idea transfers.
 4. **Split skills to one job each**, with a one-sentence trigger test ("describe when it runs without more than one 'and'"). A useful check when writing new skills; new skills still need user approval.
 
+## Implemented natively (2026-12-23, Mubeen: "implement it")
+No second scheduler, no merge queue, no Go, no copied code. GIDEON stays the only orchestrator.
+- Idea 2, event log: `npm run event -- emit <type> [--payload <json>]` appends one JSON line to `~/.paddock/events.jsonl`; `npm run event -- tail [n]` reads it. It records facts only. Nothing reads it automatically yet. Code: `scripts/eventlog.mjs`.
+- Idea 4, one-job skills: `npm run skills:lint` checks each `.claude/skills/*/SKILL.md` for a name, a description, and at most one "and" in the description's first sentence. All 4 current skills pass. Code: `scripts/skilllint.mjs`. It is not in the gate; add it there if wanted.
+- Tests: `tests/noodle-ideas.test.ts`.
+- Idea 1 (schedule as prose) and idea 3 (merge-queue audit) are NOT built: the first would need a second scheduler and the second needs a merge path Gideon does not have (it never merges by rule). They stay PROPOSED.
+
 ## Decision
-No integration PR content beyond this assessment, the licence notice and the `AGENTS.md` decision entry. If Mubeen wants any of ideas 1 to 4, each is a separate task with its own approval. Revisit if Noodle gains a library or MCP-server mode that does not run its own scheduler.
+Reference only, plus the two small native tools above. Revisit if Noodle gains a library or MCP-server mode that does not run its own scheduler.

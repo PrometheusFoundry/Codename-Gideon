@@ -22,7 +22,7 @@ Read status: parts 1 to 3 were read (part 3 and the tail of part 2 from a model 
 ## Skipped, and why
 - **Sandbox (`/sandbox`)**: native Windows has no sandbox. Revisit if Gideon work moves to WSL2 or remote documentation workflows.
 - **Cloud environment, network secrets, `claude --cloud`**: Gideon builds on the maintainer's PC (Tauri, MSIX paths); remote documentation workflows here are for docs and small patches.
-- **`autoMode` config in `~/.claude/settings.json`**: it is a user-level file outside the repo; suggested snippet for the maintainer to review with `claude auto-mode critique`: environment = `github.com/ahmedibnmubeen-ops`; soft_deny = pushing to `main`, installing Gideon builds without a backup; keep `"$defaults"` first in each list.
+- **`autoMode` config in `~/.claude/settings.json`**: it is a user-level file outside the repo; suggested snippet for the maintainer to review with `claude auto-mode critique`: environment = `github.com/PrometheusFoundry`; soft_deny = pushing to `main`, installing Gideon builds without a backup; keep `"$defaults"` first in each list.
 - **Acceptance tests locked by `Edit(/tests/acceptance/**)`**: applies per task, nothing to add repo-wide.
 - **CI on every PR, CODEOWNERS, branch protection, `/autofix-pr`, Claude PR review**: Actions billing is off and Code Review is a paid admin setting.
 - **`/doctor prompt-audit`**: interactive; the maintainer runs it in the repo after the next model switch.

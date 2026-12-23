@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   SCHEMA, CHECKS, PROFILES, resolveProfile, rollUp, EXIT, counts, seal, sha256, verifyChain, verifyRecord, tail, looksOffline,
-  parseNodeTest, parseNodeTestFailures, parseTsc, parseCheckFindings, parseCargoTest,
+  parseNodeTest, parseNodeTestFailures, parseFailedTests, parseTsc, parseCheckFindings, parseCargoTest,
 } from "./gealib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -33,7 +33,7 @@ const git = (...a) => { try { return execFileSync("git", a, { cwd: root, encodin
 function changedFiles() {
   const s = new Set();
   for (const l of git("status", "--porcelain=v1", "-uall").split("\n")) if (l.trim()) s.add(l.slice(3).replace(/^"|"$/g, "").replace(/.* -> /, ""));
-  const base = git("merge-base", "HEAD", "main");
+  const base = git("merge-base", "HEAD", "origin/main") || git("merge-base", "HEAD", "main");
   if (base) for (const f of git("diff", "--name-only", `${base}..HEAD`).split("\n")) if (f) s.add(f);
   return [...s].filter((f) => !f.startsWith(".gea/")).sort();
 }
@@ -107,7 +107,7 @@ function runTests(ctx, impactedOnly) {
   const failures = parseNodeTestFailures(r.out);
   // A zero exit with no summary, or with zero tests, is not a pass.
   const ok = r.exit === 0 && c && c.tests > 0 && c.fail === 0;
-  return { status: ok ? "PASS" : r.exit === 0 ? "NOT_RUN" : "FAIL", ...(r.exit === 0 && !ok ? { reason: "no test summary or zero tests" } : {}), ...(note ? { note } : {}), scope: files ? "impacted" : "all", files: files ?? undefined, counts: c, failedFiles: failures, ...base(r) };
+  return { status: ok ? "PASS" : r.exit === 0 ? "NOT_RUN" : "FAIL", ...(r.exit === 0 && !ok ? { reason: "no test summary or zero tests" } : {}), ...(note ? { note } : {}), scope: files ? "impacted" : "all", files: files ?? undefined, counts: c, failedFiles: failures, failedTests: parseFailedTests(r.out).slice(0, 50), ...base(r) };
 }
 
 // ---------- evidence ----------
@@ -160,7 +160,8 @@ function print(rec, json) {
     const x = c.counts?.tests !== undefined ? ` ${c.counts.pass}/${c.counts.tests} tests` : c.counts?.passed !== undefined ? ` ${c.counts.passed} passed` : "";
     console.log(`${c.status.padEnd(15)} ${c.id}${c.required ? "" : " (optional)"}${x}${c.reason ? ` - ${c.reason}` : ""}`);
     for (const e of (c.errors ?? []).slice(0, 5)) console.log(`                  ${e.file}:${e.line} ${e.code} ${e.message}`);
-    for (const f of (c.failedFiles ?? []).slice(0, 5)) console.log(`                  failing: ${f}`);
+    for (const f of (c.failedFiles ?? []).slice(0, 5)) console.log(`                  failing file: ${f}`);
+    for (const f of (c.failedTests ?? []).slice(0, 8)) console.log(`                  failing test: ${f}`);
     for (const f of (c.findings ?? []).filter((x) => x.level === "FAIL").slice(0, 5)) console.log(`                  ${f.area}: ${f.message} (${f.path})`);
   }
   console.log(`verdict: ${rec.verdict}${rec.reasons.length ? ` - ${rec.reasons.join("; ")}` : ""}\nevidence: .gea/evidence/${rec.id}.json  hash ${rec.hash.slice(0, 12)}`);

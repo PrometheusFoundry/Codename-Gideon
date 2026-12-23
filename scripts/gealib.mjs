@@ -75,6 +75,10 @@ export function parseNodeTest(out) {
 export function parseNodeTestFailures(out) {
   return [...new Set([...out.matchAll(/^\W*✖ (tests[\\/][\w.-]+\.test\.ts)/gm)].map((m) => m[1].replace(/\\/g, "/")))];
 }
+/** Names of failing test cases ("✖ name (1.2ms)"), without the file-level lines and the "failing tests:" heading. */
+export function parseFailedTests(out) {
+  return [...new Set([...out.matchAll(/^\W*✖ (.+?) \([\d.]+ms\)\s*$/gm)].map((m) => m[1]).filter((n) => !/^tests[\\/]/.test(n) && n !== "failing tests:"))];
+}
 /** tsc errors: "src/a.ts(3,5): error TS2322: msg" -> [{file,line,col,code,message}]. */
 export function parseTsc(out) {
   return [...out.matchAll(/^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/gm)].map((m) => ({ file: m[1].replace(/\\/g, "/"), line: +m[2], col: +m[3], code: m[4], message: m[5].trim() }));

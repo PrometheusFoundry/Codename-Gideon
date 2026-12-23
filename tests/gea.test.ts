@@ -12,14 +12,14 @@ test("rollUp: all required pass is VERIFIED", () => {
   assert.equal(L.rollUp(std, allPass()).verdict, "VERIFIED");
 });
 test("rollUp: a failed check fails the run", () => {
-  const cs = allPass(); cs[1] = c("regression", "FAIL");
+  const cs = allPass().map((x: any) => x.id === "regression" ? c("regression", "FAIL") : x);
   const r = L.rollUp(std, cs);
   assert.equal(r.verdict, "FAILED");
   assert.match(r.reasons[0], /regression: failed/);
 });
 test("rollUp: NOT_RUN or BLOCKED is INCOMPLETE, never VERIFIED", () => {
   for (const s of ["NOT_RUN", "BLOCKED"]) {
-    const cs = allPass(); cs[3] = c("rust-test", s, { reason: "cargo not found" });
+    const cs = allPass().map((x: any) => x.id === "rust-test" ? c("rust-test", s, { reason: "cargo not found" }) : x);
     const r = L.rollUp(std, cs);
     assert.equal(r.verdict, "INCOMPLETE");
     assert.match(r.reasons.join(), /rust-test/);
@@ -30,8 +30,8 @@ test("rollUp: a required check that is absent is INCOMPLETE", () => {
 });
 test("rollUp: nothing passed is INCOMPLETE even when nothing failed", () => {
   const q = L.resolveProfile("quick");
-  assert.equal(L.rollUp(q, [c("typecheck", "NOT_APPLICABLE"), c("test", "NOT_APPLICABLE")]).verdict, "INCOMPLETE");
-  assert.equal(L.rollUp(q, [c("typecheck", "PASS"), c("test", "NOT_APPLICABLE")]).verdict, "VERIFIED");
+  assert.equal(L.rollUp(q, [c("typecheck", "NOT_APPLICABLE"), c("lint", "NOT_APPLICABLE"), c("test", "NOT_APPLICABLE")]).verdict, "INCOMPLETE");
+  assert.equal(L.rollUp(q, [c("typecheck", "PASS"), c("lint", "PASS"), c("test", "NOT_APPLICABLE")]).verdict, "VERIFIED");
 });
 test("rollUp: optional NOT_RUN does not block, optional FAIL does", () => {
   const deep = L.resolveProfile("deep");
@@ -50,8 +50,8 @@ test("every profile check exists in the catalogue", () => {
   for (const p of Object.values(L.PROFILES) as any[]) for (const id of [...p.required, ...p.optional]) assert.ok(L.CHECKS[id], id);
 });
 test("unimplemented checks are declared as such", () => {
-  assert.equal(L.CHECKS.lint.impl, false);
   assert.equal(L.CHECKS.runtime.impl, false);
+  assert.equal(L.CHECKS.lint.impl, true);
 });
 
 test("parseNodeTest reads the summary and refuses a missing one", () => {
@@ -62,6 +62,7 @@ test("parseNodeTest reads the summary and refuses a missing one", () => {
 test("parseNodeTestFailures lists failing files once", () => {
   const out = "✖ tests\\router.test.ts (1ms)\n✖ tests/router.test.ts (2ms)\n✖ tests\\recovery.test.ts (1ms)\n";
   assert.deepEqual(L.parseNodeTestFailures(out), ["tests/router.test.ts", "tests/recovery.test.ts"]);
+  assert.deepEqual(L.parseFailedTests("✖ rollUp: a (1.1ms)\n✖ rollUp: a (2ms)\n✖ failing tests:\n✖ tests\\x.test.ts (3ms)"), ["rollUp: a"]);
 });
 test("parseTsc gives file, line, code", () => {
   const e = L.parseTsc("src\\a.ts(3,5): error TS2322: Type 'x' is not assignable.\nsrc/b.ts(1,1): error TS1005: ';' expected.");
@@ -97,7 +98,7 @@ test("a sealed record verifies; an edited one does not", () => {
   assert.ok(L.verifyRecord(bad).some((e: string) => /hash mismatch/.test(e)));
 });
 test("a rewritten verdict with a recomputed hash is still caught", () => {
-  const cs = allPass(); cs[0] = c("typecheck", "FAIL");
+  const cs = allPass().map((x: any) => x.id === "typecheck" ? c("typecheck", "FAIL") : x);
   const r = record(cs);
   const forged = structuredClone(r); forged.verdict = "VERIFIED"; forged.hash = L.hashRecord(forged);
   const errs = L.verifyRecord(forged);

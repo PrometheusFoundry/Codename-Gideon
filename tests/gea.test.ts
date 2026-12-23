@@ -49,8 +49,8 @@ test("resolveProfile rejects an unknown profile", () => {
 test("every profile check exists in the catalogue", () => {
   for (const p of Object.values(L.PROFILES) as any[]) for (const id of [...p.required, ...p.optional]) assert.ok(L.CHECKS[id], id);
 });
-test("unimplemented checks are declared as such", () => {
-  assert.equal(L.CHECKS.runtime.impl, false);
+test("implemented checks are declared as such", () => {
+  assert.equal(L.CHECKS.runtime.impl, true);
   assert.equal(L.CHECKS.lint.impl, true);
 });
 

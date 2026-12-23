@@ -5,6 +5,7 @@
 //   gideon-verify build|test|lint|regression [--task id] [--json]
 //   gideon-verify runtime [--baseline] [--json]    serve dist/, drive it over CDP, check errors, nav, DOM, load, heap against runtime-budget.json
 //   gideon-verify arch [--json]                    architecture rules: no cycles, core stays free of DOM and Tauri, forbidden patterns
+//   gideon-verify garden [--fail-on medium]        gardener report: dead exports, duplicate blocks, unused deps, stale doc refs, proposed rules (never edits)
 //   gideon-verify performance                      LLM latency regression (scripts/perf.mjs)
 //   gideon-verify snapshot [--task id]             record the working tree (file hashes) as a baseline
 //   gideon-verify report [id|--last|--list|--verify]
@@ -22,7 +23,7 @@ const mapDir = join(here, "feature-map");
 const lockFile = join(mapDir, "map.lock.json");
 const unmappedFile = join(mapDir, "unmapped.json");
 const node = process.execPath;
-const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | arch | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
+const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | arch | garden | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
 const [cmd, ...rest] = process.argv.slice(2);
 if (!cmd) usage("no command");
 const json = rest.includes("--json");
@@ -118,6 +119,35 @@ if (cmd === "map") {
   if (json) console.log(JSON.stringify(r, null, 2));
   else { for (const f of r.findings) console.log(`${f.level} ${f.rule}: ${f.message} (${f.path})`); console.log(`arch: ${r.status}, ${r.summary.modules} modules, ${r.summary.core} core, ${r.summary.ui} ui, ${r.summary.exceptions} exceptions`); }
   process.exit(r.status === "PASS" ? 0 : 1);
+} else if (cmd === "garden") {
+  // Report only. Never edits. `--fail-on medium` makes it a gate for a cleanup branch.
+  const { buildReport } = await import("./lib/gardenlib.mjs");
+  const files = {};
+  const addDir = (d, ext) => { const full = join(root, d); if (!existsSync(full)) return; for (const f of readdirSync(full)) if (ext.test(f) && !f.endsWith(".d.ts")) files[`${d}/${f}`] = readFileSync(join(full, f), "utf8"); };
+  addDir("src", /\.ts$/); addDir("tests", /\.ts$/); addDir("scripts", /\.mjs$/);
+  if (existsSync(join(root, "vite.config.ts"))) files["vite.config.ts"] = readFileSync(join(root, "vite.config.ts"), "utf8");
+  const docs = {};
+  const addDocs = (d) => { const full = join(root, d); if (!existsSync(full)) return; for (const f of readdirSync(full)) if (f.endsWith(".md")) docs[`${d}/${f}`] = readFileSync(join(full, f), "utf8"); };
+  addDocs("docs"); addDocs("docs/gea");
+  for (const f of ["README.md", "AGENTS.md", "CLAUDE.md", "TESTING.md", "SECURITY.md", "REVIEW.md"]) if (existsSync(join(root, f))) docs[f] = readFileSync(join(root, f), "utf8");
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  pkg.__configText = ["tsconfig.json", "src-tauri/tauri.conf.json"].map((f) => existsSync(join(root, f)) ? readFileSync(join(root, f), "utf8") : "").join(" ");
+  const rep = buildReport({ files, docs, pkg, exists: (p) => existsSync(join(root, p)) });
+  const out = join(root, ".gea", "garden"); mkdirSync(out, { recursive: true });
+  const stamped = { schema: "gideon-verify.garden/1", at: new Date().toISOString(), head: git("rev-parse", "--short", "HEAD"), ...rep };
+  writeFileSync(join(out, "report.json"), JSON.stringify(stamped, null, 2) + "\n");
+  if (json) console.log(JSON.stringify(stamped, null, 2));
+  else {
+    const c = rep.counts;
+    console.log(`garden: ${c.stale} stale doc refs, ${c.unusedDeps} unused deps, ${c.duplicates} duplicate blocks, ${c.deadExports} dead exports, ${c.largeModules} large modules`);
+    console.log(`patterns: ${Object.entries(rep.patterns).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+    for (const i of rep.items.filter((x) => x.severity !== "low").slice(0, 25)) console.log(`  ${i.severity.toUpperCase()} ${i.kind}: ${i.where} ${i.detail}`);
+    for (const pr of rep.proposals) console.log(`  PROPOSE ${pr}`);
+    console.log(`report: .gea/garden/report.json (low-severity items only there)`);
+  }
+  const gate = arg("--fail-on", null);
+  const rank = { low: 1, medium: 2 };
+  process.exit(gate && rep.items.some((i) => rank[i.severity] >= (rank[gate] ?? 99)) ? 1 : 0);
 } else if (cmd === "performance") {
   process.exit(callGea(["performance", ...(arg("--task") ? ["--task", arg("--task")] : []), ...(json ? ["--json"] : [])]));
 } else if (cmd === "runtime") {

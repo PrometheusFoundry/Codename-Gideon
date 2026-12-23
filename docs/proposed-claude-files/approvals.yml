@@ -1,6 +1,6 @@
 # Claude Approvals policy, OBSERVE mode only: it reports what it would decide and blocks nothing.
 # Inert until Claude Code Review + Approvals are enabled for this repo (Team/Enterprise, not enabled as of 2026-12-11).
-# Before enforcing: watch 1-2 weeks, compare with Mubeen's own reviews, then follow docs/integrations/claude-dev-blog-practices.md.
+# Before enforcing: watch 1-2 weeks, compare with maintainer reviews, then follow docs/integrations/claude-dev-blog-practices.md.
 version: 1
 mode: observe
 rules:

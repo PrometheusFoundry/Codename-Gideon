@@ -13,7 +13,7 @@ Claude Ship is first-party (Anthropic), not a third-party orchestrator, so the Â
 Limits: GitHub repos only; Claude Team / Enterprise plans only; not for ZDR / HIPAA / CMEK orgs. Billed as normal Claude Code usage (`/ship`) plus tokens for Code Review / PR Steward.
 
 ## How Gideon uses it
-- **When:** a change in a GitHub repo (`ahmedibnmubeen-ops/Codename-Gideon`, CablePath-AV, ...) is finished, `npm run check` / tests pass locally, and the diff holds only this task's files. Run `/ship` without asking (standing rule).
+- **When:** a change in a GitHub repo (`PrometheusFoundry/Codename-Gideon`, CablePath-AV, ...) is finished, `npm run check` / tests pass locally, and the diff holds only this task's files. Run `/ship` without asking (standing rule).
 - **Who:** RELEASE runs it at the end of a mission, after SENTINEL's review. Claude project threads run it themselves for their own branches.
 - **Not for:** installs (`/ship` does not build or install the Tauri app; Install safety in CLAUDE.md still applies), work mixed with another thread's uncommitted files, or `main` directly (always a branch).
 - **Merge stays human:** `/ship` and PR Steward do not merge. GIDEON never merges or force-pushes; the maintainer does, or auto-merge per branch rules.

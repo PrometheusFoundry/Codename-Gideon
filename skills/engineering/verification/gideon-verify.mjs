@@ -6,6 +6,7 @@
 //   gideon-verify runtime [--baseline] [--json]    serve dist/, drive it over CDP, check errors, nav, DOM, load, heap against runtime-budget.json
 //   gideon-verify arch [--json]                    architecture rules: no cycles, core stays free of DOM and Tauri, forbidden patterns
 //   gideon-verify garden [--fail-on medium]        gardener report: dead exports, duplicate blocks, unused deps, stale doc refs, proposed rules (never edits)
+//   gideon-verify handoff check <file>             validate an agent handoff against the standard format
 //   gideon-verify performance                      LLM latency regression (scripts/perf.mjs)
 //   gideon-verify snapshot [--task id]             record the working tree (file hashes) as a baseline
 //   gideon-verify report [id|--last|--list|--verify]
@@ -23,7 +24,7 @@ const mapDir = join(here, "feature-map");
 const lockFile = join(mapDir, "map.lock.json");
 const unmappedFile = join(mapDir, "unmapped.json");
 const node = process.execPath;
-const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | arch | garden | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
+const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | arch | garden | handoff | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
 const [cmd, ...rest] = process.argv.slice(2);
 if (!cmd) usage("no command");
 const json = rest.includes("--json");
@@ -148,6 +149,12 @@ if (cmd === "map") {
   const gate = arg("--fail-on", null);
   const rank = { low: 1, medium: 2 };
   process.exit(gate && rep.items.some((i) => rank[i.severity] >= (rank[gate] ?? 99)) ? 1 : 0);
+} else if (cmd === "handoff") {
+  if (rest[0] !== "check" || !rest[1]) usage("handoff check <file>");
+  const { checkHandoff } = await import("./lib/handofflib.mjs");
+  const r = checkHandoff(readFileSync(rest[1], "utf8"));
+  if (json) console.log(JSON.stringify(r, null, 2)); else { for (const e of r.errors) console.log(`FAIL ${e}`); console.log(r.ok ? "handoff: ok" : `handoff: ${r.errors.length} problem(s)`); }
+  process.exit(r.ok ? 0 : 1);
 } else if (cmd === "performance") {
   process.exit(callGea(["performance", ...(arg("--task") ? ["--task", arg("--task")] : []), ...(json ? ["--json"] : [])]));
 } else if (cmd === "runtime") {

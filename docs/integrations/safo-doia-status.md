@@ -98,19 +98,19 @@ Full record: `docs/integrations/stage-c-2026-10-24.md`. Runs 1 and 2 were blocke
 ### Paddock defects found (not fixed)
 - After an app restart, an orchestrator console shows its restored screen, but no Claude is running in it. The Mission then types the task into cmd.exe (run 1: "Le fichier spécifié est introuvable.").
 - A Mission whose orchestrator died (app restart or reinstall) stays "working" forever. Only Stop plus a native confirmation clears it, and CDP can't click that confirmation.
-- The client OS stray mission (started by a CDP mis-click in run 1) still shows "starting". Clear it with Stop plus OK.
+- The external project stray mission (started by a CDP mis-click in run 1) still shows "starting". Clear it with Stop plus OK.
 
 ### Mission restart fixes (2026-10-24, source only: not built, not installed, not committed)
 - Files: `src/liveness.ts` (new, pure `orphanCheck`, 90 s grace), `tests/liveness.test.ts` (new, 6 tests), `src/mission.ts` (orphan check at the top of the tick loop, `hooked()` in MissionHost, "Restart orchestrator" on stopped missions), `src/main.ts` (`hooked` exposed; cleared on pty-exit and on the new `end` hook; mission reads see only output since this app session started the console, via an xterm marker), `src-tauri/src/extras.rs` (SessionEnd hook → `end`).
 - Behaviour: text goes to the master console only once a Claude hook from it has arrived in this app session (task and clock sends already went through `ready()`; the trust-prompt keys now can't match restored scrollback). A starting, working or needs-you mission whose console isn't running, or hasn't hooked within 90 s, goes to "stopped" with "The orchestrator is not running; use Restart orchestrator." A visible trust prompt pauses the timer. The Stop confirmation is unchanged.
 - Tests: written first; failed (module missing), then pass. `npx tsc --noEmit` exit 0; `npm test` exit 0 (47 pass, 0 fail); `npm run check -- repo` exit 0.
 - Reviewer (sonnet, read-only): SPEC pass, QUALITY pass. Fixed two important findings: the trust regex matched stale scrollback, and missions without a masterId were skipped. One minor finding fixed: the grace timer now resets on each chat resume. Left open (minor): a chat orchestrator in "ready" whose 3 auto-resumes all failed has no Restart button; SessionEnd timing is UNVERIFIED. Re-review of the fixes: NOT RUN.
-- client OS stray mission: it should go to "stopped" about 90 s after its board is opened in the rebuilt app. NOT VERIFIED until the build.
+- external project stray mission: it should go to "stopped" about 90 s after its board is opened in the rebuilt app. NOT VERIFIED until the build.
 
 ## Next steps
 
 1. **PC:** build and install the prompt fixes (`npx tauri build`, then the install safety order in CLAUDE.md), then rerun a Stage C task and confirm there are no permission prompts.
-2. **Paddock defects:** relaunch Claude, or refuse delivery, when a restored console has no live process. Auto-stop a mission whose orchestrator is gone. Stop the client OS stray mission.
+2. **Paddock defects:** relaunch Claude, or refuse delivery, when a restored console has no live process. Auto-stop a mission whose orchestrator is gone. Stop the external project stray mission.
 3. **Cross-family CRITIC:** rerun with a larger token budget, or keep reasoning off and give it a narrower prompt.
 4. **Once the private GitHub repo exists:** make the first commit and attach the repo. SAFO's read-only `audit`: DROPPED (2026-10-25, see below).
 5. **AEGIS skills:** INSTALLED 2026-10-25 (see above).

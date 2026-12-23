@@ -10,6 +10,7 @@
     "check": "node scripts/check.mjs",
     "impacted": "node scripts/impacted-tests.mjs",
     "gate": "node scripts/gate.mjs",
+    "lint": "oxlint src scripts tests",
     "board:audit": "node --experimental-strip-types scripts/board-audit.ts",
     "test": "node --test --experimental-strip-types tests/*.test.ts && npm run test:rust",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -p gideon-core",
@@ -44,6 +45,7 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
+    "oxlint": "1.99.0",
     "typescript": "~6.0.3",
     "vite": "^8.0.16"
   }

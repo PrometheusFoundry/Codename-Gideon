@@ -170,7 +170,7 @@ Per phase, in §10. Overall: the directive's Section 16 list, with every item re
 
 **G. Lightweight checks.** `npm run check` (repo + vault), deterministic, 0 fail / 0 warn at close. Reviewed by CRITIC (NVIDIA Lightning) and SENTINEL (Sonnet); all findings fixed with tests.
 
-**H. Obsidian.** Master hub `Gideon/Home`, `Gideon/Projects` lists Paddock, Waypoint, client OS; vault check clean. Known stale note: Waypoint Home says its repo is in `paddock\Waypoint\CablePath-AV`, but that folder holds only `.gitkeep` (not fixed: other project).
+**H. Obsidian.** Master hub `Gideon/Home`, `Gideon/Projects` lists Paddock, Waypoint, external project; vault check clean. Known stale note: Waypoint Home says its repo is in `paddock\Waypoint\CablePath-AV`, but that folder holds only `.gitkeep` (not fixed: other project).
 
 **I. GitHub and backup.** `PrometheusFoundry/Codename-Gideon`, private (anonymous API 404, authenticated access works), branch `main`, pushed. Collaborators UNVERIFIED (no `gh`). Backup: `npm run backup` to OneDrive, restore tested; weekly schedule BLOCKED by the auto-mode guard (user command in HANDOFF).
 

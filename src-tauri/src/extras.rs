@@ -1624,7 +1624,7 @@ mod claude_session_tests {
     }
     #[test]
     fn slug_and_uuid() {
-        assert_eq!(claude_slug("C:\\Users\\m.ahmed\\gideon"), "C--Users-m-ahmed-gideon");
+        assert_eq!(claude_slug("C:\\Users\\user\\gideon"), "C--Users-m-ahmed-gideon");
         assert!(is_uuid("2abfef75-1406-43d4-851c-d10c4a402260"));
         for bad in ["", "../../etc/passwd", "2abfef75-1406-43d4-851c-d10c4a40226", "2abfef75_1406-43d4-851c-d10c4a402260", "2abfef75-1406-43d4-851c-d10c4a40226g"] {
             assert!(!is_uuid(bad), "{bad}");

@@ -1,6 +1,6 @@
 # Integration assessment - promptfoo
 
-- Source: https://github.com/promptfoo/promptfoo at `e010c55` (shallow clone `C:\Users\m.ahmed\ext\promptfoo`, read only), npm `promptfoo@0.127.0`, MIT (package.json).
+- Source: https://github.com/promptfoo/promptfoo at `e010c55` (shallow clone `C:\Users\user\ext\promptfoo`, read only), npm `promptfoo@0.127.0`, MIT (package.json).
 - Decided: **ADOPT AS AN ON-DEMAND DEV TOOL (PROPOSED).** Pinned `npx`, never a dependency, never a hook. Not an orchestrator.
 - Status: PROPOSED. Config written, NOT RUN (the eval spends Anthropic tokens; `npx` fetch not performed). Nothing registered in package.json.
 
@@ -32,4 +32,4 @@ A CLI that runs one prompt set against many providers and scores outputs with as
 - No global settings writes. One orchestrator: promptfoo only measures, it never routes.
 
 ## Verdict
-ADOPT as an on-demand dev tool. It answers the user's question (which cheap model passes per task class) with evidence. Six cases is a smoke ladder, not proof; grow cases per task class before changing `src/router.ts`. Run once by hand after Mubeen approves the token spend.
+ADOPT as an on-demand dev tool. It answers the user's question (which cheap model passes per task class) with evidence. Six cases is a smoke ladder, not proof; grow cases per task class before changing `src/router.ts`. Run once by hand after the maintainer approves the token spend.

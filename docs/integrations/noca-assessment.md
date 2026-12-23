@@ -16,7 +16,7 @@ An experimental research toolkit (Go CLI `noca`, Python `noca-agent`, signed per
 
 ## Ideas worth borrowing (not built)
 1. **Lazy MCP tool discovery.** Agents see only server name + summary; tools are revealed by a local BM25 `search_tools`. Same goal as context-mode; relevant to VECTOR's token work.
-2. **Credential references, not values** (`--header-env`, `--env-var`): registries store variable names. Matches Gideon's `GIDEON_GIDEON_NVIDIA_API_KEY` rule.
+2. **Credential references, not values** (`--header-env`, `--env-var`): registries store variable names. Matches Gideon's `NVIDIA_API_KEY` rule.
 3. **Recorded actions + tool approvals per step** as an audit trail, comparable to Gideon's mission evidence log.
 4. **Five scope controls** for computer-use agents (NVIDIA blog linked in their README) as a checklist if Gideon ever gains computer use.
 

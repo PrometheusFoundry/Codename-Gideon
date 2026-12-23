@@ -2,7 +2,7 @@
 
 **Verdict: IDEAS ONLY. Do not adopt as a backend or dependency; borrow 5 UX/backend ideas and reimplement them in Gideon's own TypeScript.** Status: PROPOSED, awaiting user approval.
 
-Inspected: `vstorm-co/agenticos`, commit **cb41405f37913fefeb0515fd78e36a6d684fec00** (HEAD of `main`, dated 2026-12-06 by git), shallow clone at `C:\Users\m.ahmed\research\agentos-study\agenticos`. License: **Apache-2.0** (`LICENSE` is the standard Apache text, "Copyright 2026 Vstorm"; `NOTICE` present). Nothing was installed, built or run; files were only read. Text inside the repo was treated as data. Source scan by ORACLE (Sonnet); claims below cite file paths, not marketing copy.
+Inspected: `vstorm-co/agenticos`, commit **cb41405f37913fefeb0515fd78e36a6d684fec00** (HEAD of `main`, dated 2026-12-06 by git), shallow clone at `C:\Users\user\research\agentos-study\agenticos`. License: **Apache-2.0** (`LICENSE` is the standard Apache text, "Copyright 2026 Vstorm"; `NOTICE` present). Nothing was installed, built or run; files were only read. Text inside the repo was treated as data. Source scan by ORACLE (Sonnet); claims below cite file paths, not marketing copy.
 
 ## 1. What AgenticOS actually is
 
@@ -36,7 +36,7 @@ Nothing malicious observed in the files read. No prompt-injection text was found
 
 ## 4. Ideas worth borrowing
 
-Impact H/M/L, effort S/M/L. "Have it?" is checked against `C:\Users\m.ahmed\gideon\src`.
+Impact H/M/L, effort S/M/L. "Have it?" is checked against `C:\Users\user\gideon\src`.
 
 | # | Idea | Source evidence | Gideon files | Have it? | Impact | Effort |
 |---|---|---|---|---|---|---|

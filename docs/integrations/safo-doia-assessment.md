@@ -1,7 +1,7 @@
 # SAFO + Department of Internal Arguments: capability assessment and integration plan
 
 > Status: PROPOSED / AWAITING USER APPROVAL. Phase 1 only. Nothing in Paddock was modified, nothing was installed, nothing was pushed.
-> Date: 2026-10-24. Inspected: Paddock at `C:\Users\m.ahmed\paddock` (read-only), SAFO v0.1.2 and DoIA v0.3.1 (shallow clones in a cloud scratch dir). No code from either repo was executed. Their test suites: NOT RUN.
+> Date: 2026-10-24. Inspected: Paddock at `C:\Users\user\paddock` (read-only), SAFO v0.1.2 and DoIA v0.3.1 (shallow clones in a cloud scratch dir). No code from either repo was executed. Their test suites: NOT RUN.
 
 ## 1. What Paddock already has (the baseline we must not duplicate)
 

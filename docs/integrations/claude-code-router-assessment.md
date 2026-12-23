@@ -1,6 +1,6 @@
 # Integration assessment — claude-code-router (CCR)
 
-- Source: https://github.com/musistudio/claude-code-router, cloned read-only at `C:\Users\m.ahmed\ext\claude-code-router`, commit `6b6ca0c` (package.json version 3.1.6, last commit 2026-11-21), MIT. No code was installed or run.
+- Source: https://github.com/musistudio/claude-code-router, cloned read-only at `C:\Users\user\ext\claude-code-router`, commit `6b6ca0c` (package.json version 3.1.6, last commit 2026-11-21), MIT. No code was installed or run.
 - Decided: **INTEGRATE BY REFERENCE (do not install).** Gideon already has the one thing CCR would add (a local Anthropic-compatible proxy for Haiku and free-mode traffic). Native Claude Code settings cover the rest.
 - Status: source read only (VERIFIED by file reads below). Behaviour at runtime: NOT RUN.
 

@@ -148,6 +148,7 @@ if (cmd === "map") {
     console.log(`report: .gea/garden/report.json (low-severity items only there)`);
   }
   const gate = arg("--fail-on", null);
+  if (gate && !["low", "medium"].includes(gate)) usage(`--fail-on must be low or medium, not ${gate}`);
   const rank = { low: 1, medium: 2 };
   process.exit(gate && rep.items.some((i) => rank[i.severity] >= (rank[gate] ?? 99)) ? 1 : 0);
 } else if (cmd === "handoff") {
@@ -161,13 +162,16 @@ if (cmd === "map") {
   const { verifyChain } = await import("../../../scripts/gealib.mjs");
   const read = (...p) => { try { return JSON.parse(readFileSync(join(root, ...p), "utf8")); } catch { return null; } };
   const evDir = join(root, ".gea", "evidence");
-  const records = existsSync(evDir) ? readdirSync(evDir).filter((f) => f.endsWith(".json")).sort().map((f) => read(".gea", "evidence", f)).filter(Boolean) : [];
+  const evFiles = existsSync(evDir) ? readdirSync(evDir).filter((f) => f.endsWith(".json")).sort() : [];
+  const parsed = evFiles.map((f) => [f, read(".gea", "evidence", f)]);
+  const records = parsed.map(([, r]) => r).filter(Boolean);
+  const unreadable = parsed.filter(([, r]) => !r).map(([f]) => `${f}: not valid JSON (corrupt, truncated or edited)`);
   const { findings } = mapFindings();
   const arch = spawnSync(node, [join(here, "gideon-verify.mjs"), "arch", "--json"], { encoding: "utf8" });
   let archJ = null; try { archJ = JSON.parse(arch.stdout); } catch {}
   const html = renderDashboard({
     generatedAt: new Date().toISOString().slice(0, 16).replace("T", " "), head: git("rev-parse", "--short", "HEAD"), branch: git("branch", "--show-current"),
-    records, chainErrors: verifyChain(records), runtime: read(".gea", "runtime", "last.json"), garden: read(".gea", "garden", "report.json"),
+    records, chainErrors: [...unreadable, ...verifyChain(records)], runtime: read(".gea", "runtime", "last.json"), garden: read(".gea", "garden", "report.json"),
     map: { fail: findings.filter((f) => f.level === "FAIL").length, warn: findings.filter((f) => f.level === "WARN").length }, arch: archJ,
   });
   const out = arg("--out", join(root, ".gea", "dashboard.html")); mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, html);

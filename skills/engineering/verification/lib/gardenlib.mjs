@@ -1,8 +1,7 @@
 // Codebase gardener: pure analysis over file text. Finds what agents would copy or trip over: dead exports, duplicated blocks,
 // unused dependencies, stale doc references and growth hot spots. Reports with severity; it changes nothing.
-import { importsOf } from "./archcheck.mjs";
+import { importsOf, strip } from "./archcheck.mjs";
 
-const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
 
 /** Names a module exports (functions, consts, classes, types, `export { a, b }`). */
 export function exportsOf(text) {

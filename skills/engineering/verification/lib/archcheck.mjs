@@ -3,10 +3,12 @@
 // and never import a UI module; forbidden patterns stay out. Known exceptions live in architecture-rules.json with a reason.
 
 const IMPORT = /(?:import|export)\s[^'";]*?from\s*["']([^"']+)["']|import\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
-const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+const blank = (m) => m.replace(/[^\n]/g, " ");
+export const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, blank).replace(/(^|[^:"'`\\])\/\/.*$/gm, (m, a) => a + " ".repeat(m.length - a.length));
 
-export function importsOf(text) {
-  return [...strip(text).matchAll(IMPORT)].map((m) => m[1] ?? m[2] ?? m[3]);
+export function importsOf(text, { runtimeOnly = false } = {}) {
+  const t = strip(text);
+  return [...t.matchAll(IMPORT)].filter((m) => !(runtimeOnly && /^\s*(?:import|export)\s+type\b/.test(m[0]))).map((m) => m[1] ?? m[2] ?? m[3]);
 }
 const localName = (spec) => (spec.startsWith("./") ? spec.slice(2).replace(/\.(ts|js)$/, "") + ".ts" : null);
 
@@ -35,7 +37,7 @@ export function checkArchitecture({ files, tested, rules }) {
   const findings = [];
   const graph = {}; const ext = {};
   for (const [f, t] of Object.entries(files)) {
-    const specs = importsOf(t);
+    const specs = importsOf(t, { runtimeOnly: true });
     graph[f] = specs.map(localName).filter((x) => x && files[x]);
     ext[f] = specs.filter((s) => !s.startsWith("."));
   }
@@ -57,7 +59,7 @@ export function checkArchitecture({ files, tested, rules }) {
     const re = new RegExp(r.pattern);
     for (const [f, t] of Object.entries(files)) {
       if ((r.allow ?? []).includes(f)) continue;
-      const hit = strip(t).split("\n").findIndex((l) => re.test(l));
+      const hit = (r.scanComments ? t : strip(t)).split("\n").findIndex((l) => re.test(l));
       if (hit >= 0) findings.push({ level: "FAIL", rule: r.id, path: `src/${f}:${hit + 1}`, message: r.message });
     }
   }

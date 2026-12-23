@@ -19,3 +19,6 @@ test("fields out of order fail and multi-line values are kept", () => {
   assert.equal(checkHandoff(good().replace("OBJECTIVE: fix x\nFILES: src/a.ts", "FILES: src/a.ts\nOBJECTIVE: fix x")).ok, false);
   assert.match(checkHandoff(good().replace("FILES: src/a.ts", "FILES: src/a.ts\n  src/b.ts")).fields.FILES, /src\/b\.ts/);
 });
+test("a field name inside another field's value does not break the order check", () => {
+  assert.equal(checkHandoff(good({ OBJECTIVE: "see NEXT: step below" })).ok, true);
+});

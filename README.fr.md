@@ -430,7 +430,7 @@ Pour le transfert technique le plus récent, consultez [HANDOFF.md](HANDOFF.md).
 
 <div align="center">
 
-**GIDEON · Créé par Moe**
+**GIDEON · Projet d’ingénierie indépendant**
 
 <sub>Planifier avec méthode. Déléguer clairement. Tout vérifier. Garder l’humain aux commandes.</sub>
 

@@ -19,9 +19,9 @@ const turn = [
 
 test("buildArgs: defaults and allow-lists", () => {
   assert.equal(buildArgs(ok), "claude -p --output-format stream-json --verbose --include-partial-messages --permission-prompts none --model haiku --permission-mode acceptEdits");
-  const full = buildArgs({ model: "opus", effort: "high", mode: "plan", resume: SID, allowed: ["Write", "mcp__a__b"], addDirs: ["C:\\Users\\m.ahmed\\.paddock\\attachments\\C--p"] });
+  const full = buildArgs({ model: "opus", effort: "high", mode: "plan", resume: SID, allowed: ["Write", "mcp__a__b"], addDirs: ["C:\\Users\\user\\.paddock\\attachments\\C--p"] });
   assert.match(full, /--model opus --effort high --permission-mode plan --resume 2abf/);
-  assert.ok(full.endsWith("--allowedTools Write --allowedTools mcp__a__b --add-dir C:\\Users\\m.ahmed\\.paddock\\attachments\\C--p"));
+  assert.ok(full.endsWith("--allowedTools Write --allowedTools mcp__a__b --add-dir C:\\Users\\user\\.paddock\\attachments\\C--p"));
 });
 
 test("buildArgs rejects injection in every field", () => {

@@ -40,7 +40,7 @@ export function resolveProfile(name) {
  *   FAILED      a check failed (required or optional)
  *   INCOMPLETE  a required check is NOT_RUN or BLOCKED (never reads as passed)
  *   VERIFIED    every required check passed or was not applicable, and at least one passed
- *   AWAITING_APPROVAL  as VERIFIED, but the profile needs Mubeen's approval (release)
+ *   AWAITING_APPROVAL  as VERIFIED, but the profile needs the maintainer's approval (release)
  * Exit codes for the CLI: VERIFIED 0, FAILED 1, INCOMPLETE 3, AWAITING_APPROVAL 4.
  */
 export function rollUp(profile, checks) {

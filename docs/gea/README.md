@@ -1,0 +1,125 @@
+# Gideon Engineering Assurance (GEA)
+
+Trust through evidence. GEA is how Gideon checks that a coding agent's work is correct before GIDEON accepts it. It is part of Gideon, not a plugin and not a second orchestrator.
+
+- GIDEON stays the only orchestrator (`docs/invariants.md` rule 3). It plans, delegates and decides accept, reject or send back.
+- Agents do the work. They never mark their own work verified (`AGENTS.md` rules for every agent).
+- GEA supplies the standard verification command, the evidence record, the rules and the reports. It reports what ran. It does not decide.
+- Mubeen keeps approval for pushes, merges, installs, deletes, data-format changes and releases (`docs/invariants.md` rule 9).
+
+Status: Phase A (verification CLI and evidence) is built. Phases B to F are planned below. Status words are the ones in `AGENTS.md`.
+
+## Phase 0 assessment (2026-12-23, on main at 1e926fc)
+
+### What already exists
+| Need | What Gideon has | Where |
+|---|---|---|
+| Orchestrator and 17 agents | GIDEON plus the roster; the in-app roster is `ROSTER` | `AGENTS.md`, `docs/master-orchestration-v2.md`, `src/mission.ts`, `src/orchestrator.ts` |
+| Task states | 17 canonical states, legal transitions, dashboard phases, mappings from the older enums | `src/taskstate.ts` |
+| Done needs evidence | `completionVerdict`: verified, unverified or failed from tester and reviewer reports; numbered acceptance criteria | `src/evidence.ts`, `tests/evidence.test.ts` |
+| Merge approval | `mergeDecision` sends sensitive paths and low confidence to a human | `src/approval.ts` |
+| Pipeline | spec, build, review, fix, approve, merge, human | `src/pipeline.ts` |
+| Command and path guards | forbidden commands, protected roots | `src/cmdguard.ts`, `src/guard.ts` |
+| Local gate | type-check, tests, vite build, Rust tests | `scripts/gate.mjs` (`npm run gate`) |
+| Targeted tests | maps changed files to tests | `scripts/impacted-tests.mjs` |
+| Repo and vault checks | secrets, JSON, nested repos, wikilinks | `scripts/check.mjs` |
+| Latency baseline | LLM latency regression | `scripts/perf.mjs` |
+| Rules for changes | invariants, review rules, security model | `docs/invariants.md`, `REVIEW.md`, `SECURITY.md`, `TESTING.md` |
+| Learning loop | outcomes, patterns, learning | `src/outcomes.ts`, `src/patterns.ts`, `src/learning.ts`, EVOLVE agent |
+| Knowledge and handoff | vault notes, `HANDOFF.md`, session handoff skill | `AGENTS.md`, `HANDOFF.md` |
+| UI | 10-item navigation list driving sidebar, palette and keys | `src/nav.ts`, `src/main.ts` |
+
+### Gaps
+1. The gate answers pass or fail once. It leaves no record: no evidence file, no changed-file list, no counts, no skipped checks.
+2. No profiles (quick, standard, deep, release). Quick work runs the whole gate.
+3. No linter and no architecture rules. `tsc` is the only static check.
+4. No runtime check of the real app, and no performance baseline for the app itself (only for LLM latency).
+5. No feature map. Agents find features by searching.
+6. Skills exist (`~/.claude/skills`, `AGENTS.md` triggers), but there are no Gideon-specific engineering playbooks in the repo, and no standard handoff format that carries verification evidence.
+7. No gardener: nothing reports dead code, duplicates or recurring mistakes.
+8. `completionVerdict` reads free-text tester and reviewer replies. It does not read a machine record of a real run.
+9. No event inputs (CI failure, PR, scheduled gardening) to the orchestrator.
+
+### Reuse and conflicts
+- Reuse `taskstate.ts` and `evidence.ts`. Do not add a second state machine. The nine GEA states in the spec map onto existing ones (table below).
+- Reuse `gate.mjs`, `check.mjs`, `impacted-tests.mjs`, `perf.mjs` as the engines behind the CLI. GEA wraps them and adds the record.
+- Conflict to watch: `AGENTS.md` says its agent names are documentation and not enforced. GEA enforcement therefore goes into code and tests, not into prompts.
+- Conflict to watch: free models never write files (invariant 5). GEA never routes a verification step through a free model.
+- Constraint: GitHub Actions is off, so every rule must run locally through `npm run gate`.
+- Constraint: the repo is public. Evidence files stay local (`.gea/` is ignored). Docs carry no session links.
+
+### State mapping (no new state machine)
+| GEA state | Existing `TaskState` |
+|---|---|
+| PLANNED | `planning`, `queued` |
+| IN_PROGRESS | `running` |
+| AWAITING_VERIFICATION | `verifying` |
+| VERIFICATION_FAILED, CORRECTION_REQUIRED | `running` (a new round) with the failure attached; `failed` after the retry limit |
+| VERIFIED | `verifying` with a `VERIFIED` evidence record |
+| AWAITING_APPROVAL | `awaiting_approval` |
+| ACCEPTED | `completed` |
+| REJECTED | `failed` or `cancelled` |
+
+## Plan
+
+Each phase is one draft PR on its own branch from main, and leaves the app working. `npm run gate` passes before each push. Mubeen merges.
+
+| Phase | Content | Acceptance |
+|---|---|---|
+| A. Foundation | `scripts/gea.mjs` CLI, profiles, hash-chained evidence records, this document | Skipped or unrunnable checks never report PASS; a hand-edited record is detected; unit tests pass; gate passes |
+| B. Knowledge | Feature map (`docs/gea/feature-map.json` plus a validator in the gate), engineering playbooks in `docs/gea/playbooks/`, standard agent handoff format | The validator fails on a missing file reference or an undocumented module; the ambiguous-bug scenario resolves through the map |
+| C. Enforcement | Architecture rules as tests: pure modules stay free of DOM and Tauri, dependency boundaries, no circular imports, a `lint` check that replaces NOT_RUN | A prohibited import fails the gate; recurring mistakes get a rule |
+| D. Gardening | `scripts/gardener.mjs`: dead exports, duplicate code, circular imports, unused dependencies, stale doc references; a report with severity; paved-path list | A report is produced from real data; a recurring pattern yields a proposed rule |
+| E. Orchestration | Wire GEA records into `evidence.ts` and the pipeline: `completionVerdict` reads the record; bounded correction loop; GIDEON accepts only on VERIFIED | A failing run goes back to the agent with locations; after the retry limit it escalates to Mubeen; no agent can mark itself accepted |
+| F. Interface and events | Engineering Assurance page in the existing UI from real `.gea/` data; local event hooks (CI failure, PR, scheduled gardening) that create tasks and need approval to run | Page shows real records only; an event cannot run code or deploy without approval |
+
+Out of scope unless Mubeen asks: Slack, Datadog, Sentry, PlanetScale, building or installing the app, any StageBay, CablePath or TKNL work.
+
+## Phase A: the verification CLI
+
+One entry point for every agent:
+
+```powershell
+node scripts/gea.mjs verify --profile quick --task <task-id>
+```
+
+Add the npm shortcut `npm run gea -- verify --profile quick`.
+
+### Commands
+| Command | Runs |
+|---|---|
+| `verify [--profile P] [--task ID] [--json]` | every check in the profile, writes one evidence record |
+| `typecheck`, `test`, `build`, `security`, `regression`, `rust-test`, `performance`, `audit`, `lint`, `runtime` | one check, writes a record |
+| `report [ID]`, `report --last`, `report --list` | shows a record (re-checks its hash first) or lists records |
+| `report --verify` | re-checks every record and the chain between them |
+| `checks` | lists each check, its profile membership and whether it is implemented |
+
+Exit codes: 0 VERIFIED, 1 FAILED, 2 usage error, 3 INCOMPLETE, 4 AWAITING_APPROVAL.
+
+### Profiles
+| Profile | Required | Optional (shown, never block unless they fail) |
+|---|---|---|
+| quick | typecheck, test (only the tests the changed files impact) | none |
+| standard | typecheck, regression (all tests), build, rust-test, security | none |
+| deep | standard | performance, runtime, lint |
+| release | standard plus audit | performance, runtime, lint; verdict stops at AWAITING_APPROVAL |
+
+### Statuses
+`PASS`, `FAIL`, `NOT_RUN` (could not start: missing tool or no implementation), `BLOCKED` (started but the environment stopped it, for example no network), `NOT_APPLICABLE` (a rule says no test is affected, for example a docs-only change).
+
+Only `PASS` counts as passed. Verdict rules: any FAIL gives FAILED. A required check that is NOT_RUN or BLOCKED gives INCOMPLETE. A run where nothing passed gives INCOMPLETE. Otherwise VERIFIED (or AWAITING_APPROVAL for release).
+
+### Evidence record
+Stored as `.gea/evidence/<id>.json`, not committed. Fields: `schema`, `id`, `task`, `profile`, `startedAt`, `finishedAt`, `git` (head, branch, dirty, changed files), `env`, `toolHash` (hash of the verifier scripts), `checks` (status, command, exit code, seconds, test counts, failing files, tsc errors with file and line, last 40 lines of output with keys masked), `counts`, `verdict`, `reasons`, `limitations`, `prev`, `hash`.
+
+### Protecting the evidence
+- `hash` covers the whole record, and `prev` links to the record before it. `report --verify` finds an edited record, a removed record or a verdict that does not follow from the checks.
+- This is tamper-evident, not tamper-proof. An agent with write access to `.gea/` could rewrite the whole chain. Phase E closes this: GIDEON stores the last hash it saw outside the agents' reach and rejects a chain that does not extend it.
+- Agents call the CLI. The CLI does not read a result from the agent.
+
+### Known limits (Phase A)
+- `lint` and `runtime` have no implementation yet. They report NOT_RUN and never PASS.
+- `performance` needs the app's `llm-usage.jsonl`. Inside the Claude Desktop package that path is redirected, so it reports NOT_RUN there.
+- `rust-test` runs `gideon-core` only. The full `src-tauri` tests need Windows with the Tauri toolchain.
+- `audit` needs network access. Offline it reports BLOCKED.
+- Evidence is per machine.

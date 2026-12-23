@@ -430,7 +430,7 @@ Pour le transfert technique le plus récent, consultez [HANDOFF.md](HANDOFF.md).
 
 <div align="center">
 
-**GIDEON · Créé par Moe**
+**GIDEON · Un système d’orchestration indépendant**
 
 <sub>Planifier avec méthode. Déléguer clairement. Tout vérifier. Garder l’humain aux commandes.</sub>
 

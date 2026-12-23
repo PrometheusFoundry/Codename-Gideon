@@ -70,16 +70,16 @@ test("clean fixture has 0 fails", () => {
 
 test("excluded folder: notes unchecked, links into it still resolve", () => {
   const v = tmp();
-  put(v, "Home.md", "[[Gen]]"); put(v, "client OS Graph/Gen.md", "[[Broken]]"); put(v, "client OS Graph/Orph.md", "x");
+  put(v, "Home.md", "[[Gen]]"); put(v, "External Project Graph/Gen.md", "[[Broken]]"); put(v, "External Project Graph/Orph.md", "x");
   assert.deepEqual(checkVault(v), []);
   assert.ok(fails(checkVault(v, [])).length > 0);
 });
 
 test("ambiguous basename: own folder first, else shortest path, never broken", () => {
   const v = tmp();
-  put(v, "Gideon/Home.md", "x"); put(v, "Waypoint - AV/Home.md", "x");
+  put(v, "Gideon/Home.md", "x"); put(v, "External Project/Home.md", "x");
   put(v, "Gideon/Projects/P/Overview.md", "[[Home]]"); // shortest = Gideon/Home.md -> overview ok
-  put(v, "Waypoint - AV/Note.md", "[[Home]]"); put(v, "Gideon/Projects/P/Q.md", "[[Overview]]");
+  put(v, "External Project/Note.md", "[[Home]]"); put(v, "Gideon/Projects/P/Q.md", "[[Overview]]");
   assert.deepEqual(fails(checkVault(v)), []);
   const w = tmp(); // here the shortest Home is not Gideon's, so the overview must be flagged
   put(w, "Gideon/Home.md", "x"); put(w, "W/Home.md", "x"); put(w, "Gideon/Projects/P/Overview.md", "[[Home]]");

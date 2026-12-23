@@ -7,7 +7,7 @@ Trust through evidence. GEA is how Gideon checks that a coding agent's work is c
 - GEA supplies the standard verification command, the evidence record, the rules and the reports. It reports what ran. It does not decide.
 - the maintainer keeps approval for pushes, merges, installs, deletes, data-format changes and releases (`docs/invariants.md` rule 9).
 
-Status (2026-12-23): built: verification CLI and evidence, feature map and the gideon-verify skill, runtime harness, architecture rules, gardener, playbooks with a handoff validator, and the HTML dashboard. Still planned: wiring `completionVerdict` and the pipeline to read the records (orchestration), local event hooks, and an in-app Engineering Assurance page. The plan table below keeps the original phase letters; the order they shipped in differs. Status words are the ones in `AGENTS.md`.
+Status (2026-12-23): built: verification CLI and evidence, feature map and the gideon-verify skill, runtime harness, architecture rules, gardener, playbooks with a handoff validator, and the HTML dashboard. Orchestration: `missionVerdict` reads the newest GEA record (see below). Still planned: local event hooks, and an in-app Engineering Assurance page. The plan table below keeps the original phase letters; the order they shipped in differs. Status words are the ones in `AGENTS.md`.
 
 ## Phase 0 assessment (2026-12-23, on main at 1e926fc)
 
@@ -153,3 +153,17 @@ It also counts recurring patterns (`as any`, empty `catch`, TODO) and proposes a
 ## Dashboard
 
 `node skills/engineering/verification/gideon-verify.mjs dashboard` writes `.gea/dashboard.html`, one self-contained page: latest verification by check, evidence-chain integrity (every record re-hashed), the last runtime run, the architecture and feature-map status, the gardener report with proposed rules, and history. It shows only data on disk; a section without data says so. Open it in a browser. An in-app page that reads the same files is the next step.
+
+## Orchestration: how GIDEON uses the records
+
+`src/mission.ts` loads the newest record in the task's time window for the current commit (`loadGea`, refreshed every 5 s while a task runs) and re-checks the whole chain with `gea.mjs report --verify`; the exit code is the trust. `missionVerdict` then applies `src/geaevidence.ts`:
+
+| Record | Effect on the verdict |
+|---|---|
+| none, or for another commit or before the task | the old tester and reviewer rule, unchanged |
+| trusted `FAILED` | task is `failed`, whatever the agents report |
+| trusted `VERIFIED` with a passing `test` or `regression` check | stands in for a missing tester report; a reviewer pass is still required when code changed |
+| any record, chain not intact | never upgrades; a would-be `verified` drops to `unverified` |
+| `INCOMPLETE`, `AWAITING_APPROVAL`, or no passing tests | no effect |
+
+A record can fail or support a task. It cannot accept one: acceptance stays with GIDEON and, for sensitive paths and releases, with a person. If the check could not run at all (node or the script missing, call refused) there is no GEA input and the old rule stands. A record is tied to a commit, not to edits made after it ran, so the reviewer pass stays required. Limits: a miss on the first poll falls back to the old rule; the chain is tamper-evident, not tamper-proof (anchoring the last hash outside the agents' reach is still open); the in-app call path (`run_cmd` with `node`) is UNVERIFIED until run in the real app on Windows.

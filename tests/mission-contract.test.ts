@@ -45,7 +45,7 @@ test("Fable 5.2 and Opus 5.5 are selectable orchestrator labels; the default is 
 });
 test("mission wiring: raw report kept apart, fail-closed verdict, guarded relaunch/failover, send result checked", () => {
   assert.ok(mission.includes("c.lastRaw"));
-  assert.ok(mission.includes("missionVerdict(c.subs, c.wrote, acIds)") && mission.includes("!b.agent_id && WRITE_TOOLS.has(b.tool_name)"));
+  assert.ok(mission.includes("missionVerdict(c.subs, c.wrote, acIds, c.gea)") && mission.includes("!b.agent_id && WRITE_TOOLS.has(b.tool_name)"));
   assert.ok(mission.includes("failingOver"));
   assert.ok(/try \{[\s\S]*\} finally \{\s*relaunching = false;/.test(mission));
   assert.ok(mission.includes("writeRunLog(c, verdictLabel(verdict)") && mission.includes('model: c.model, verdict,'));

@@ -89,6 +89,13 @@ export function checkCommand(cmd: unknown, protectedRoots: string[] = []): Findi
       } else if (name === "rm" && flag(/^(--recursive|-[A-Za-z]*[rR][A-Za-z]*)$/) || (/^(rmdir|rd|del|erase)$/.test(name) && (flag(/^\/s$/i) || flag(PS_RECURSE))) || (/^(remove-item|ri)$/.test(name) && flag(PS_RECURSE))) {
         const hit = paths.find((p) => isDanger(p) || inRoot(p, roots));
         if (hit !== undefined) add("recursive-delete", `recursive delete of ${hit}`);
+      } else if (/^(shred|wipefs|srm)$/.test(name) || (/^(chmod|chown|chgrp)$/.test(name) && flag(/^(--recursive|-[A-Za-z]*R[A-Za-z]*)$/)) || (name === "find" && flag(/^(-delete|-exec(dir)?)$/) && (!flag(/^-exec(dir)?$/) || args.some((a) => /^(rm|shred|rmdir)$/.test(a))))) {
+        const cut = args.findIndex((a) => a.startsWith("-") || a === "(" || a === "!");
+        const hit = (name === "find" ? args.slice(0, cut < 0 ? args.length : cut) : paths).find((p) => isDanger(p) || inRoot(p, roots));
+        if (hit !== undefined) add("destructive-verb", `${name} on ${hit} (jcode command-risk idea: judge blast radius, not the command name)`);
+      } else if (name === "dd") {
+        const of = args.find((a) => /^of=/i.test(a))?.slice(3);
+        if (of !== undefined && (/^\/dev\/(sd|nvme|hd|disk|vd)/.test(norm(of)) || isDanger(of) || inRoot(of, roots))) add("destructive-verb", `dd writes to ${of}`);
       } else if (/^(mv|move-item|truncate|clear-content)$/.test(name)) {
         const hit = paths.find((p) => inRoot(p, roots));
         if (hit !== undefined) add("protected-write", `${name} touches protected path ${hit}`);

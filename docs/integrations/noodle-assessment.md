@@ -1,7 +1,7 @@
 # Integration assessment — Noodle (poteto/noodle)
 
 - Source: https://github.com/poteto/noodle, read at commit `82d2921` (2026-03-19), `VERSION` v0.1.5, MIT (Lauren Tan).
-- Decided 2026-12-23: **REFERENCE ONLY.** Nothing installed, vendored or run. Clone kept outside the repo at `C:\Users\m.ahmed\noodle-repo`.
+- Decided 2026-12-23: **REFERENCE ONLY.** Nothing installed, vendored or run. Clone kept outside the repo at `C:\Users\user\noodle-repo`.
 - Status: assessed from source and docs. Noodle was NOT built or executed (needs Go 1.25 and pnpm; not installed for this).
 
 ## What it is
@@ -25,7 +25,7 @@ Noodle is a second orchestrator. Its LLM scheduler plans, sequences and dispatch
 3. **Serialized merge queue** with rollback. Gideon never merges by rule, so only the audit idea transfers.
 4. **Split skills to one job each**, with a one-sentence trigger test ("describe when it runs without more than one 'and'"). A useful check when writing new skills; new skills still need user approval.
 
-## Implemented natively (2026-12-23, Mubeen: "implement it")
+## Implemented natively (2026-12-23, the maintainer: "implement it")
 No second scheduler, no merge queue, no Go, no copied code. GIDEON stays the only orchestrator.
 - Idea 2, event log: `npm run event -- emit <type> [--payload <json>]` appends one JSON line to `~/.paddock/events.jsonl`; `npm run event -- tail [n]` reads it. It records facts only. Nothing reads it automatically yet. Code: `scripts/eventlog.mjs`.
 - Idea 4, one-job skills: `npm run skills:lint` checks each `.claude/skills/*/SKILL.md` for a name, a description, and at most one "and" in the description's first sentence. All 4 current skills pass. Code: `scripts/skilllint.mjs`. It is not in the gate; add it there if wanted.

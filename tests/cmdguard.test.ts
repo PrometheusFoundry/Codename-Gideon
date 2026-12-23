@@ -5,7 +5,8 @@ import { checkCommand } from "../src/cmdguard.ts";
 
 const rules = (c: unknown, roots?: string[]) => checkCommand(c, roots).map((f) => f.rule);
 const clean = ["git status", "echo x >> .paddock/patterns.md", "git stash list", "git stash show -p", "git restore --staged x", "rm file.txt", "rm -rf node_modules", "git push origin branch",
-  "echo hi > out.txt", "git add src/a.ts", "git checkout main", "git checkout -b feat", "git clean -n", "git reset --soft HEAD~1", "echo 'a > b'", "ls | grep x", "mv a.txt b.txt", "rm -rf ./build && git status"];
+  "echo hi > out.txt", "git add src/a.ts", "git checkout main", "git checkout -b feat", "git clean -n", "git reset --soft HEAD~1", "echo 'a > b'", "ls | grep x", "mv a.txt b.txt", "rm -rf ./build && git status",
+  "find . -name '*.log' -delete", "find ~ -name x -print", "chmod -R u+w ./dist", "shred -u ./tmp.bin", "dd if=a of=./b.img"];
 for (const c of clean) test(`clean: ${c}`, () => assert.deepEqual(rules(c), []));
 
 const hits: [string, string][] = [
@@ -20,6 +21,8 @@ const hits: [string, string][] = [
   ["echo x > ~/.paddock/log", "protected-write"], ["mv a.md \"Obsidian Vault/a.md\"", "protected-write"],
   ["Move-Item a.md %APPDATA%\\com.paddock.app\\a.md", "protected-write"], ["truncate -s 0 ~/.claude/settings.json", "protected-write"], ["Clear-Content C:\\Users\\m\\.paddock\\f.txt", "protected-write"],
   ["echo x 1>'/tmp/Obsidian Vault/a'", "protected-write"],
+  ["shred -u ~/.claude/settings.json", "destructive-verb"], ["find ~ -name '*.tmp' -delete", "destructive-verb"], ["find ~/.paddock -exec rm {} \\;", "destructive-verb"],
+  ["chmod -R 000 ~", "destructive-verb"], ["dd if=/dev/zero of=/dev/sda", "destructive-verb"], ["dd if=x of=~/.paddock/a", "destructive-verb"], ["sudo shred /", "destructive-verb"],
 ];
 for (const [c, r] of hits) test(`flags ${r}: ${c}`, () => assert.ok(rules(c).includes(r), `${c} -> ${rules(c)}`));
 

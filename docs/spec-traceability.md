@@ -84,7 +84,7 @@ Legend: ✅ in Paddock · ➕ added in 0.9 · ◐ partial (note) · ✗ not plan
 
 Design decisions where Paddock deliberately differs:
 - **Stack**: vanilla TypeScript on Tauri instead of React/Electron (the spec's stack is a recommendation); components are plain modules (`mission.ts`, `mapview.ts`, `compose.ts`, `quickopen.ts`, …).
-- **Palette**: client OS tokens (bg #0a0a0a / panel #131313, coral accent #e8604d, teal working, gold needs-you, red error, blue info) instead of the spec's purple accent, by the user's earlier request. Geist for UI, JetBrains Mono for terminals.
+- **Palette**: custom palette tokens (bg #0a0a0a / panel #131313, coral accent #e8604d, teal working, gold needs-you, red error, blue info) instead of the spec's purple accent, by the user's earlier request. Geist for UI, JetBrains Mono for terminals.
 - **Command palette shortcut**: Ctrl+Shift+P (Ctrl+K is "kill line" in shells and would break terminals). Documented here and in Settings → shortcuts.
 
 | Section | Requirement | Status |

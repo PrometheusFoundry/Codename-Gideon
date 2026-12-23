@@ -21,6 +21,7 @@
     "tauri": "tauri",
     "backup": "node scripts/backup.mjs",
     "perf": "node scripts/perf.mjs",
+    "cleanup:report": "node scripts/cleanup-report.mjs",
     "event": "node scripts/eventlog.mjs",
     "skills:lint": "node scripts/skilllint.mjs",
     "harden": "npx -y bla-agents@3.7.0 harden .",

@@ -119,3 +119,9 @@ test("a record survives a write to disk and back (undefined fields are dropped b
   assert.deepEqual(L.verifyRecord(back), []);
   assert.equal(L.hashRecord(back), r.hash);
 });
+test("a record is verified against the profile definition it was run with", () => {
+  const old = { required: ["typecheck"], optional: [], needsApproval: false };
+  const checks = [c("typecheck", "PASS")];
+  const r = L.seal({ schema: L.SCHEMA, id: "old", profile: "standard", profileDef: old, checks, counts: L.counts(checks), verdict: "VERIFIED", reasons: [] }, null);
+  assert.deepEqual(L.verifyRecord(r), []);
+});

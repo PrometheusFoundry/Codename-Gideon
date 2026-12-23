@@ -30,8 +30,8 @@ test("rollUp: a required check that is absent is INCOMPLETE", () => {
 });
 test("rollUp: nothing passed is INCOMPLETE even when nothing failed", () => {
   const q = L.resolveProfile("quick");
-  assert.equal(L.rollUp(q, [c("typecheck", "NOT_APPLICABLE"), c("lint", "NOT_APPLICABLE"), c("test", "NOT_APPLICABLE")]).verdict, "INCOMPLETE");
-  assert.equal(L.rollUp(q, [c("typecheck", "PASS"), c("lint", "PASS"), c("test", "NOT_APPLICABLE")]).verdict, "VERIFIED");
+  assert.equal(L.rollUp(q, [c("typecheck", "NOT_APPLICABLE"), c("lint", "NOT_APPLICABLE"), c("arch", "NOT_APPLICABLE"), c("test", "NOT_APPLICABLE")]).verdict, "INCOMPLETE");
+  assert.equal(L.rollUp(q, [c("typecheck", "PASS"), c("lint", "PASS"), c("arch", "PASS"), c("test", "NOT_APPLICABLE")]).verdict, "VERIFIED");
 });
 test("rollUp: optional NOT_RUN does not block, optional FAIL does", () => {
   const deep = L.resolveProfile("deep");

@@ -4,6 +4,10 @@
 //   gideon-verify inspect [--json]                 what is running here and what can be checked
 //   gideon-verify build|test|lint|regression [--task id] [--json]
 //   gideon-verify runtime [--baseline] [--json]    serve dist/, drive it over CDP, check errors, nav, DOM, load, heap against runtime-budget.json
+//   gideon-verify arch [--json]                    architecture rules: no cycles, core stays free of DOM and Tauri, forbidden patterns
+//   gideon-verify garden [--fail-on medium]        gardener report: dead exports, duplicate blocks, unused deps, stale doc refs, proposed rules (never edits)
+//   gideon-verify handoff check <file>             validate an agent handoff against the standard format
+//   gideon-verify dashboard [--out file]           one self-contained HTML page from the real .gea/ data
 //   gideon-verify performance                      LLM latency regression (scripts/perf.mjs)
 //   gideon-verify snapshot [--task id]             record the working tree (file hashes) as a baseline
 //   gideon-verify report [id|--last|--list|--verify]
@@ -21,7 +25,7 @@ const mapDir = join(here, "feature-map");
 const lockFile = join(mapDir, "map.lock.json");
 const unmappedFile = join(mapDir, "unmapped.json");
 const node = process.execPath;
-const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
+const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | arch | garden | handoff | dashboard | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
 const [cmd, ...rest] = process.argv.slice(2);
 if (!cmd) usage("no command");
 const json = rest.includes("--json");
@@ -105,6 +109,69 @@ if (cmd === "map") {
   const now = (() => { try { const d = join(root, ".gea", "evidence"); const f = readdirSync(d).filter((x) => x.endsWith(".json")).sort().at(-1); return JSON.parse(readFileSync(join(d, f), "utf8")).checks[0]?.counts?.tests ?? null; } catch { return null; } })();
   if (code === 0 && prev && now && now < prev) { console.error(`REGRESSION GUARD: test count fell from ${prev} to ${now}. Removed or skipped tests need a stated reason from GIDEON.`); process.exit(1); }
   process.exit(code);
+} else if (cmd === "arch") {
+  const { checkArchitecture } = await import("./lib/archcheck.mjs");
+  const { importsOf } = await import("./lib/archcheck.mjs");
+  const files = {};
+  for (const f of readdirSync(join(root, "src"))) if (/\.ts$/.test(f) && !f.endsWith(".d.ts")) files[f] = readFileSync(join(root, "src", f), "utf8");
+  const tested = new Set();
+  for (const t of readdirSync(join(root, "tests")).filter((x) => x.endsWith(".ts"))) for (const i of importsOf(readFileSync(join(root, "tests", t), "utf8"))) { const m = /^\.\.\/src\/([\w-]+)/.exec(i); if (m) tested.add(`${m[1]}.ts`); }
+  const rules = JSON.parse(readFileSync(join(here, "architecture-rules.json"), "utf8"));
+  const r = checkArchitecture({ files, tested: [...tested], rules });
+  if (json) console.log(JSON.stringify(r, null, 2));
+  else { for (const f of r.findings) console.log(`${f.level} ${f.rule}: ${f.message} (${f.path})`); console.log(`arch: ${r.status}, ${r.summary.modules} modules, ${r.summary.core} core, ${r.summary.ui} ui, ${r.summary.exceptions} exceptions`); }
+  process.exit(r.status === "PASS" ? 0 : 1);
+} else if (cmd === "garden") {
+  // Report only. Never edits. `--fail-on medium` makes it a gate for a cleanup branch.
+  const { buildReport } = await import("./lib/gardenlib.mjs");
+  const files = {};
+  const addDir = (d, ext) => { const full = join(root, d); if (!existsSync(full)) return; for (const f of readdirSync(full)) if (ext.test(f) && !f.endsWith(".d.ts")) files[`${d}/${f}`] = readFileSync(join(full, f), "utf8"); };
+  addDir("src", /\.ts$/); addDir("tests", /\.ts$/); addDir("scripts", /\.mjs$/);
+  if (existsSync(join(root, "vite.config.ts"))) files["vite.config.ts"] = readFileSync(join(root, "vite.config.ts"), "utf8");
+  const docs = {};
+  const addDocs = (d) => { const full = join(root, d); if (!existsSync(full)) return; for (const f of readdirSync(full)) if (f.endsWith(".md")) docs[`${d}/${f}`] = readFileSync(join(full, f), "utf8"); };
+  addDocs("docs"); addDocs("docs/gea");
+  for (const f of ["README.md", "AGENTS.md", "CLAUDE.md", "TESTING.md", "SECURITY.md", "REVIEW.md"]) if (existsSync(join(root, f))) docs[f] = readFileSync(join(root, f), "utf8");
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  pkg.__configText = ["tsconfig.json", "src-tauri/tauri.conf.json"].map((f) => existsSync(join(root, f)) ? readFileSync(join(root, f), "utf8") : "").join(" ");
+  const rep = buildReport({ files, docs, pkg, exists: (p) => existsSync(join(root, p)) });
+  const out = join(root, ".gea", "garden"); mkdirSync(out, { recursive: true });
+  const stamped = { schema: "gideon-verify.garden/1", at: new Date().toISOString(), head: git("rev-parse", "--short", "HEAD"), ...rep };
+  writeFileSync(join(out, "report.json"), JSON.stringify(stamped, null, 2) + "\n");
+  if (json) console.log(JSON.stringify(stamped, null, 2));
+  else {
+    const c = rep.counts;
+    console.log(`garden: ${c.stale} stale doc refs, ${c.unusedDeps} unused deps, ${c.duplicates} duplicate blocks, ${c.deadExports} dead exports, ${c.largeModules} large modules`);
+    console.log(`patterns: ${Object.entries(rep.patterns).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+    for (const i of rep.items.filter((x) => x.severity !== "low").slice(0, 25)) console.log(`  ${i.severity.toUpperCase()} ${i.kind}: ${i.where} ${i.detail}`);
+    for (const pr of rep.proposals) console.log(`  PROPOSE ${pr}`);
+    console.log(`report: .gea/garden/report.json (low-severity items only there)`);
+  }
+  const gate = arg("--fail-on", null);
+  const rank = { low: 1, medium: 2 };
+  process.exit(gate && rep.items.some((i) => rank[i.severity] >= (rank[gate] ?? 99)) ? 1 : 0);
+} else if (cmd === "handoff") {
+  if (rest[0] !== "check" || !rest[1]) usage("handoff check <file>");
+  const { checkHandoff } = await import("./lib/handofflib.mjs");
+  const r = checkHandoff(readFileSync(rest[1], "utf8"));
+  if (json) console.log(JSON.stringify(r, null, 2)); else { for (const e of r.errors) console.log(`FAIL ${e}`); console.log(r.ok ? "handoff: ok" : `handoff: ${r.errors.length} problem(s)`); }
+  process.exit(r.ok ? 0 : 1);
+} else if (cmd === "dashboard") {
+  const { renderDashboard } = await import("./lib/dashboardlib.mjs");
+  const { verifyChain } = await import("../../../scripts/gealib.mjs");
+  const read = (...p) => { try { return JSON.parse(readFileSync(join(root, ...p), "utf8")); } catch { return null; } };
+  const evDir = join(root, ".gea", "evidence");
+  const records = existsSync(evDir) ? readdirSync(evDir).filter((f) => f.endsWith(".json")).sort().map((f) => read(".gea", "evidence", f)).filter(Boolean) : [];
+  const { findings } = mapFindings();
+  const arch = spawnSync(node, [join(here, "gideon-verify.mjs"), "arch", "--json"], { encoding: "utf8" });
+  let archJ = null; try { archJ = JSON.parse(arch.stdout); } catch {}
+  const html = renderDashboard({
+    generatedAt: new Date().toISOString().slice(0, 16).replace("T", " "), head: git("rev-parse", "--short", "HEAD"), branch: git("branch", "--show-current"),
+    records, chainErrors: verifyChain(records), runtime: read(".gea", "runtime", "last.json"), garden: read(".gea", "garden", "report.json"),
+    map: { fail: findings.filter((f) => f.level === "FAIL").length, warn: findings.filter((f) => f.level === "WARN").length }, arch: archJ,
+  });
+  const out = arg("--out", join(root, ".gea", "dashboard.html")); mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, html);
+  console.log(`dashboard: ${records.length} record(s) -> ${out.replace(root, ".")}`);
 } else if (cmd === "performance") {
   process.exit(callGea(["performance", ...(arg("--task") ? ["--task", arg("--task")] : []), ...(json ? ["--json"] : [])]));
 } else if (cmd === "runtime") {
@@ -118,6 +185,7 @@ if (cmd === "map") {
     baseline: existsSync(baseFile) ? JSON.parse(readFileSync(baseFile, "utf8")) : null,
   });
   if (r.metrics && rest.includes("--baseline") && r.status === "PASS") { mkdirSync(dirname(baseFile), { recursive: true }); const { domNodes, loadMs, heapMB, longTasks } = r.metrics; writeFileSync(baseFile, JSON.stringify({ domNodes, loadMs, heapMB, longTasks }, null, 2) + "\n"); console.error(`runtime: baseline saved to ${baseFile.replace(root, ".")}`); }
+  if (r.metrics) { mkdirSync(dirname(baseFile), { recursive: true }); writeFileSync(join(dirname(baseFile), "last.json"), JSON.stringify({ at: new Date().toISOString(), status: r.status, metrics: r.metrics }, null, 2) + "\n"); }
   if (json) console.log(JSON.stringify(r, null, 2));
   else {
     console.log(`${r.status} runtime${r.reason ? `: ${r.reason}` : ""}`);

@@ -18,16 +18,17 @@ export const CHECKS = {
   runtime: { desc: "serve dist/, drive it over CDP with a stubbed native layer: errors, nav, DOM, load, heap vs budget (needs dist/ and a Chrome or Edge)", impl: true },
   regression: { desc: "full test suite, no impact filter", impl: true },
   performance: { desc: "LLM latency regression (scripts/perf.mjs --check)", impl: true },
+  arch: { desc: "architecture rules: no import cycles, tested core modules free of DOM and Tauri, forbidden patterns (gideon-verify arch)", impl: true },
   "feature-map": { desc: "feature map is valid and covers every source module (gideon-verify map check)", impl: true },
   audit: { desc: "npm audit --omit=dev (needs network)", impl: true },
 };
 
 /** Profile = ordered required checks plus optional checks. An optional check that did not run is shown, and does not block. */
 export const PROFILES = {
-  quick: { required: ["typecheck", "lint", "test"], optional: [] },
-  standard: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "feature-map"], optional: [] },
-  deep: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "feature-map"], optional: ["performance", "runtime"] },
-  release: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "feature-map", "audit"], optional: ["performance", "runtime"], needsApproval: true },
+  quick: { required: ["typecheck", "lint", "arch", "test"], optional: [] },
+  standard: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "arch", "feature-map"], optional: [] },
+  deep: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "arch", "feature-map"], optional: ["performance", "runtime"] },
+  release: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "arch", "feature-map", "audit"], optional: ["performance", "runtime"], needsApproval: true },
 };
 
 export function resolveProfile(name) {

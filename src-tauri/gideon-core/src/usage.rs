@@ -194,3 +194,71 @@ pub fn summarize_json(input: &Value) -> Value {
     let days: Vec<DayBound> = get(input, "days").as_array().map_or(vec![], |a| a.iter().map(|d| DayBound { day: js_string(get(d, "day")), start: get(d, "start").as_f64().unwrap_or(0.0), end: get(d, "end").as_f64().unwrap_or(0.0) }).collect());
     summarize(&rows, &parse_usage_log(get(input, "logText").as_str().unwrap_or("")), get(input, "limitsRaw").as_str().unwrap_or(""), get(input, "nowMs").as_f64().unwrap_or(0.0), get(input, "todayStartMs").as_f64().unwrap_or(0.0), &days)
 }
+
+// ---- history (Usage page periods) -------------------------------------------------------------------------------------
+/// Every estimated 5 h block of Claude activity, oldest first, at most the newest `max`. Same block rule as `window_5h`.
+pub fn sessions(rows: &[ClaudeRow], now: f64, max: usize) -> Vec<Window5h> {
+    let mut kept: Vec<&ClaudeRow> = rows.iter().filter(|r| r.at <= now).collect();
+    kept.sort_by(|a, b| a.at.total_cmp(&b.at));
+    let mut out: Vec<Window5h> = vec![];
+    for r in kept {
+        if out.last().is_none_or(|w| r.at >= w.end_ms) { out.push(Window5h { start_ms: r.at, end_ms: r.at + 5.0 * H, live: false, total: Totals::default() }); }
+        let w = out.last_mut().expect("a block was just pushed");
+        add_claude(&mut w.total, r);
+    }
+    for w in &mut out { w.live = now < w.end_ms; }
+    let skip = out.len().saturating_sub(max);
+    out.drain(..skip);
+    out
+}
+
+/// Daily buckets for the long views: a day with scanned activity takes the scan (transcripts are complete for it); a day without keeps what an
+/// earlier run stored, because Claude Code deletes old transcripts (30 days by default). Returns the merged days and the store to write back
+/// (only days with calls, newest `keep`).
+pub fn merge_days(scanned: &[(String, Totals)], stored: &[(String, Totals)], requested: &[String], keep: usize) -> (Vec<(String, Totals)>, Vec<(String, Totals)>) {
+    let mut all: Vec<(String, Totals)> = stored.to_vec();
+    for (d, t) in scanned.iter().filter(|(_, t)| t.calls > 0.0) {
+        match all.iter_mut().find(|(k, _)| k == d) { Some(x) => x.1 = *t, None => all.push((d.clone(), *t)) }
+    }
+    all.sort_by(|a, b| a.0.cmp(&b.0));
+    let merged = requested.iter().map(|d| (d.clone(), all.iter().find(|(k, _)| k == d).map(|x| x.1).unwrap_or_default())).collect();
+    let skip = all.len().saturating_sub(keep);
+    all.drain(..skip);
+    (merged, all)
+}
+
+pub fn totals_to_json(t: &Totals) -> Value { totals_json(t) }
+pub fn totals_from_json(v: &Value) -> Totals { Totals { calls: num(get(v, "calls")), fresh: num(get(v, "fresh")), cached: num(get(v, "cached")), cost_usd: num(get(v, "costUsd")), unpriced: num(get(v, "unpriced")) } }
+pub fn sessions_json(l: &[Window5h]) -> Value { Value::Array(l.iter().map(|w| json!({ "startMs": jn(w.start_ms), "endMs": jn(w.end_ms), "live": w.live, "total": totals_json(&w.total) })).collect()) }
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+    fn row(at: f64) -> ClaudeRow { ClaudeRow { at, model: "claude-sonnet-5-5".into(), input: 10.0, output: 5.0, cache_read: 0.0, cache_write_5m: 0.0, cache_write_1h: 0.0 } }
+    fn t(calls: f64, fresh: f64) -> Totals { Totals { calls, fresh, ..Totals::default() } }
+    #[test]
+    fn sessions_split_at_five_hours_and_keep_the_newest() {
+        let rows = [row(0.0), row(H), row(5.0 * H), row(6.0 * H), row(20.0 * H)];
+        let s = sessions(&rows, 21.0 * H, 10);
+        assert_eq!(s.iter().map(|w| (w.start_ms, w.total.calls)).collect::<Vec<_>>(), vec![(0.0, 2.0), (5.0 * H, 2.0), (20.0 * H, 1.0)]);
+        assert!(s[2].live && !s[1].live);
+        assert_eq!(sessions(&rows, 21.0 * H, 1).len(), 1);
+        assert!(sessions(&rows, -1.0, 5).is_empty());
+    }
+    #[test]
+    fn last_block_matches_window_5h() {
+        let rows = [row(0.0), row(H), row(5.0 * H), row(7.0 * H)];
+        let (w, s) = (window_5h(&rows, 8.0 * H).unwrap(), sessions(&rows, 8.0 * H, 9));
+        assert_eq!((s.last().unwrap().start_ms, s.last().unwrap().total.fresh), (w.start_ms, w.total.fresh));
+    }
+    #[test]
+    fn merge_prefers_scan_keeps_old_days_and_trims_the_store() {
+        let stored = vec![("2026-01-01".to_string(), t(3.0, 30.0)), ("2026-01-02".to_string(), t(1.0, 10.0))];
+        let scanned = vec![("2026-01-02".to_string(), t(2.0, 20.0)), ("2026-01-03".to_string(), Totals::default())];
+        let req: Vec<String> = ["2026-01-01", "2026-01-02", "2026-01-03"].iter().map(|s| s.to_string()).collect();
+        let (m, store) = merge_days(&scanned, &stored, &req, 5);
+        assert_eq!(m.iter().map(|x| x.1.fresh).collect::<Vec<_>>(), vec![30.0, 20.0, 0.0]);
+        assert_eq!(store.len(), 2);
+        assert_eq!(merge_days(&scanned, &stored, &req, 1).1[0].0, "2026-01-02");
+    }
+}

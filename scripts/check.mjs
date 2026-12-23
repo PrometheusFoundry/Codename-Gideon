@@ -15,6 +15,9 @@ const SECRETS = [
 const NON_NOTE = Object.freeze([]); // resolve() result for a link to an existing non-note file
 const f = (level, area, message, p) => ({ level, area, message, path: p });
 
+// Parity fixtures are JSON (no comments) and hold fake redaction inputs; listed by exact path, never by pattern.
+const SECRET_FIXTURES = new Set(["tests/fixtures/parity/learning/pure.json"]);
+
 export function gitFiles(root) {
   // -z: without it git quotes non-ASCII paths ("\303\251.txt") and those files were silently skipped (SENTINEL, 2026-10-24).
   const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -49,7 +52,7 @@ export function checkRepo(root) {
       }
     }
     text.split("\n").forEach((line, i) => {
-      if (line.includes("check:allow-secret")) return;
+      if (line.includes("check:allow-secret") || SECRET_FIXTURES.has(rel)) return;
       if (SECRETS.some((re) => re.test(line))) out.push(f("FAIL", "secret", "secret-like value", `${rel}:${i + 1}`));
     });
   }

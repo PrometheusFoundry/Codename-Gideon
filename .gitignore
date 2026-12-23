@@ -26,3 +26,6 @@ dist-ssr
 
 # Contains fake key fixtures that trip secret scanners; kept locally as the Stage A/B rollback record
 docs/integrations/stage-ab.diff
+
+# GEA verification evidence (local, per machine)
+.gea/

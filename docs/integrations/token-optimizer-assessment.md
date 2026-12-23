@@ -1,6 +1,6 @@
 # Integration assessment — Token Optimizer (alexgreensh/token-optimizer)
 
-- Source: https://github.com/alexgreensh/token-optimizer, commit `50e19d9` (2026-12-09), `package.json` version 5.13.87. Clone at `C:\Users\m.ahmed\ext\token-optimizer`, read-only. License: PolyForm Noncommercial 1.0.0 plus a small-business permission (see "License").
+- Source: https://github.com/alexgreensh/token-optimizer, commit `50e19d9` (2026-12-09), `package.json` version 5.13.87. Clone at `C:\Users\user\ext\token-optimizer`, read-only. License: PolyForm Noncommercial 1.0.0 plus a small-business permission (see "License").
 - Decided: **AVOID (do not install).** Ideas may be borrowed by reference; no code or hook from it is adopted. Proposed by INTEGRATOR, not yet confirmed by the user.
 - Status: assessment from reading source and docs only. Nothing was run: no `install.sh`, no `measure.py`, no hooks. Every claim below is from file reads (VERIFIED by source) unless tagged otherwise. All benchmark figures are the vendor's own claims, not measured here.
 

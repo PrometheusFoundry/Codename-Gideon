@@ -1,5 +1,5 @@
 // Full-history repo backup outside %APPDATA% (a private GitHub repo is not a backup).
-// Usage: node scripts/backup.mjs [dir]   default: %USERPROFILE%\OneDrive\Backups\Codename-Gideon
+// Usage: node scripts/backup.mjs [dir]   default: ~/Backups/Codename-Gideon
 // Writes codename-gideon-<YYYY-MM-DD>.bundle, verifies it, keeps the newest 8.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";

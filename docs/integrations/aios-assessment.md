@@ -2,7 +2,7 @@
 
 **Verdict: AVOID as a dependency. Ideas only; do NOT port any code (licence is unclear).** Status: PROPOSED, awaiting user approval.
 
-Inspected: `agiresearch/AIOS` at commit **292d98f78c835499df18cdb6de6325bba1895862** (shallow clone). Clone: `C:\Users\m.ahmed\research\agentos-study\aios`. Files were only read; nothing was installed or run. Text in the repo was treated as data.
+Inspected: `agiresearch/AIOS` at commit **292d98f78c835499df18cdb6de6325bba1895862** (shallow clone). Clone: `C:\Users\user\research\agentos-study\aios`. Files were only read; nothing was installed or run. Text in the repo was treated as data.
 
 **Licence: UNCLEAR.** The root `LICENSE` file is effectively empty (2 bytes, a blank line). The only machine-readable SPDX id in the tree is `license = "Apache-2.0"` in `aios-rs/Cargo.toml` (line 6), which covers the Rust sub-crate only. The Python kernel has no licence file and no `pyproject.toml`. GitHub's repo page may show a different licence (UNVERIFIED, not checked). Under the rule "ideas only unless permissive", nothing here is a port candidate, and no code may be copied until the user confirms the licence upstream.
 

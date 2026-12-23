@@ -2,7 +2,7 @@
 
 - Source: https://github.com/qybaihe/bla, npm `bla-agents@3.7.0`, MIT.
 - Decided: **INTEGRATE BY REFERENCE — MCP server only.** Registered project-scoped in `.mcp.json`; its skill and plugin are withheld. Mirrors the claude-bughunter decision (AGENTS.md §"Third-party tools and orchestrators").
-- Status: config in place, VERIFIED well-formed JSON and repo gates green. Live MCP handshake: NOT RUN (pulls + executes the npm package; left for Mubeen to run on demand).
+- Status: config in place, VERIFIED well-formed JSON and repo gates green. Live MCP handshake: NOT RUN (pulls + executes the npm package; left for the maintainer to run on demand).
 
 ## What bla is
 A defensive **counter-REA** tool: it takes *built* release artifacts (Electron ASAR, WASM, SQLite, GGUF/safetensors, native binaries, JS/TS bundles, Python, Android DEX) and injects resource-exhaustion / model-misjudgment shields so AI reverse-engineering agents exhaust their token budget. It ships as a CLI, a 31-tool MCP server, and a Claude Code skill + plugin. It wraps build output *after* a build; it is not a library to import. Defensive-use-only per its own DISCLAIMER.
@@ -26,7 +26,7 @@ Ran `bla_harden { dry_run: true }` against the existing build output (frontend `
 1. **Scope.** An unscoped `harden .` crawls the whole Cargo `src-tauri/target/` tree (855 build intermediates, incl. `.pdb` debug databases), which trips bla's release-hygiene refusal (`allow_release_hygiene_leak`) and blocks the *entire* run. The Tauri `gideon.exe` / NSIS installer are classified `unknown`, not hardened — bla's native-binary pass does not engage them here. → A real run must point bla at `dist/` only, never the target tree.
 2. **Lane-independent JS gate.** The 64 `dist/` frontend chunks are recognised as `javascript` but refused: *"skipped: run blocked by lane-independent JS gate"* (bla issue #40.1). bla wants its source-level Agent-weave stage (`bla_weave_plan` → edit source → `bla_verify_weave`) first, or an explicit `allow_lane_independent: true` override — which bla documents as a known weakness, i.e. it lowers protection.
 
-So the only applicable surface is the **embedded frontend bundle** (Tauri bakes `dist/` into the binary), and even that needs either weave work or a protection-lowering override — a decision for Mubeen. Nothing applied.
+So the only applicable surface is the **embedded frontend bundle** (Tauri bakes `dist/` into the binary), and even that needs either weave work or a protection-lowering override — a decision for the maintainer. Nothing applied.
 
 ### Scoped dry-run with override (2026-11-30)
 `bla_harden { directory: "./dist", allow_lane_independent: true, dry_run: true }` **clears the refusal** — `failedCount: 0`, "would harden 64 artifact(s)". So the global block was only the `src-tauri/target/` leak; scoping to `dist/` + the override is a working path, and bla's source-weave stage is an *optional* Stage-2 upgrade (`weaveScore 59/100`), not required. Defense/token-amplification numbers are `0` in dry-run — they're only computed on a real harden.
@@ -35,7 +35,7 @@ So the only applicable surface is the **embedded frontend bundle** (Tauri bakes 
 
 Recipe when pursued (owner: RELEASE): `npm run build` → `bla_harden { directory: "./dist", allow_lane_independent: true, exclude: [<big vendor chunks>], dry_run: true }` to confirm scope → `apply` + `confirm_overwrite` on a *throwaway* build → `npm test` / smoke the promoted build → then the install-safety steps in CLAUDE.md. Status: **PROPOSED; viable but low-value as a blanket harden; the real decision is whether protecting `index-*.js` alone is worth the apply+build+test cycle. Not applied.** (Builds here are gated by available commit memory; a fresh build couldn't fork on 2026-11-30.)
 
-## Release execution — scoped to `index-*.js` only (Mubeen approved "go", 2026-11-30)
+## Release execution — scoped to `index-*.js` only (the maintainer approved "go", 2026-11-30)
 
 Decision: harden **only Gideon's own bundle** (`dist/assets/index-*.js`, 1.16 MB), not the vendor libs.
 
@@ -81,4 +81,4 @@ Real results, hardening a fresh-build copy of `assets/index-Dz2dKwvH.js` (1.1 MB
 
 **AEGIS security decision: ship NONE.** The 2 "sensitive-looking literals" balanced leaves readable are benign (verified by grep of the original bundle): `UIKeyInputRightArrow` (a WebKit key-name constant in the terminal keyboard handler) and `agy:gpt-oss-120b-medium` (a model-registry id, not a credential). `NVIDIA_API_KEY` is env-only and absent from the bundle. So maximum's only differentiator (literal-encoding) protects nothing. Both tiers score an identical 92, and the bundle is parsed at every app launch, so every tier is a permanent cold-start tax (+3.8 MB / +30 MB) for an app with **no secret, IP, license or auth gate** in its frontend to defend. Recommendation: do not ship; keep this validated recipe on file in case Gideon later grows something worth protecting. If ever shipped for defense-in-depth, prefer **balanced** over maximum.
 
-Status: **assessed and decided — NOT shipped (AEGIS).** Real dist untouched; no rebundle, no install. Awaiting Mubeen's confirm or explicit override to ship balanced.
+Status: **assessed and decided — NOT shipped (AEGIS).** Real dist untouched; no rebundle, no install. Awaiting the maintainer's confirm or explicit override to ship balanced.

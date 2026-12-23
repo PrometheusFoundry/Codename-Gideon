@@ -55,3 +55,14 @@ For each completed milestone, record:
 - Known issues:
 - Remaining work:
 - Exact next action:
+
+## Storage & Cleanup Report (copy into every session handoff)
+
+- Disk free before / after:
+- Storage recovered (measured):
+- Build artifacts removed:
+- Oversized directories left (over 5 GB each, over 10 GB total):
+- Cleanup skipped on purpose, with the reason:
+- Recommended maintenance:
+
+Policy: `CLAUDE.md`, "Storage and cleanup". Measure with `npm run cleanup:report`.

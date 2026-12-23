@@ -67,9 +67,9 @@ Each phase is one draft PR on its own branch from main, and leaves the app worki
 | Phase | Content | Acceptance |
 |---|---|---|
 | A. Foundation | `scripts/gea.mjs` CLI, profiles, hash-chained evidence records, this document | Skipped or unrunnable checks never report PASS; a hand-edited record is detected; unit tests pass; gate passes |
-| B. Knowledge | Feature map (`docs/gea/feature-map.json` plus a validator in the gate), engineering playbooks in `docs/gea/playbooks/`, standard agent handoff format | The validator fails on a missing file reference or an undocumented module; the ambiguous-bug scenario resolves through the map |
+| B. Knowledge | Feature map (`skills/engineering/verification/feature-map/` plus a validator in the gate), engineering playbooks in `docs/gea/playbooks/`, standard agent handoff format | The validator fails on a missing file reference or an undocumented module; the ambiguous-bug scenario resolves through the map |
 | C. Enforcement | Architecture rules as tests: pure modules stay free of DOM and Tauri, dependency boundaries, no circular imports, a `lint` check that replaces NOT_RUN | A prohibited import fails the gate; recurring mistakes get a rule |
-| D. Gardening | `scripts/gardener.mjs`: dead exports, duplicate code, circular imports, unused dependencies, stale doc references; a report with severity; paved-path list | A report is produced from real data; a recurring pattern yields a proposed rule |
+| D. Gardening | `gideon-verify garden`: dead exports, duplicate code, circular imports, unused dependencies, stale doc references; a report with severity; paved-path list | A report is produced from real data; a recurring pattern yields a proposed rule |
 | E. Orchestration | Wire GEA records into `evidence.ts` and the pipeline: `completionVerdict` reads the record; bounded correction loop; GIDEON accepts only on VERIFIED | A failing run goes back to the agent with locations; after the retry limit it escalates to the maintainer; no agent can mark itself accepted |
 | F. Interface and events | Engineering Assurance page in the existing UI from real `.gea/` data; local event hooks (CI failure, PR, scheduled gardening) that create tasks and need approval to run | Page shows real records only; an event cannot run code or deploy without approval |
 
@@ -135,3 +135,17 @@ Stored as `.gea/evidence/<id>.json`, not committed. Fields: `schema`, `id`, `tas
 | `no-ts-ignore`, `no-eval`, `no-secret-logging` | the forbidden pattern appears in `src/`, comments excluded |
 
 Exceptions need a written reason in the rules file and are listed in the output; a stale exception warns. When an agent repeats a mistake, add a rule here rather than a sentence to a prompt: the check is the hard layer, prompts and skills are the soft one. Open exceptions today: `types.ts` (DOM helper), `router.ts` (native calls), `modelout.ts` (false positive).
+
+## Gardener (phase F)
+
+`gideon-verify garden` reads `src/`, `tests/`, `scripts/`, the docs and `package.json`, prints the medium findings and writes everything to `.gea/garden/report.json`. It changes nothing.
+
+| Finding | Severity | Why it matters |
+|---|---|---|
+| stale doc reference | medium | an agent follows a path that is not there |
+| unused dependency | medium | surface area and audit noise |
+| duplicate block (8+ lines in two files) | medium | agents copy what they see; one paved path beats two |
+| dead export | low | code nobody calls is still code an agent may imitate |
+| large module (over 1500 lines) | low | where reading cost and merge conflicts grow |
+
+It also counts recurring patterns (`as any`, empty `catch`, TODO) and proposes a rule when one repeats: add the rule to `architecture-rules.json` with the existing uses listed, so old uses stay and new ones fail. A cleanup is a normal task that goes through GIDEON and the verification profile like any other change.

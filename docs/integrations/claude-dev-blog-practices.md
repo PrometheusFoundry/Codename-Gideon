@@ -1,6 +1,6 @@
 # claude.dev blog practices in Gideon (2026-12-11)
 
-Mubeen asked (2026-12-10) to implement four posts: "Our PRs doubled every 45 days", "Unhobbling agent harnesses", "The work after you open a PR", "Chaos loop: the Claude Docs launch". Extracted practices: `/mnt/project-files/blog-practices/source-practices.md` (project files).
+the maintainer asked (2026-12-10) to implement four posts: "Our PRs doubled every 45 days", "Unhobbling agent harnesses", "The work after you open a PR", "Chaos loop: the Claude Docs launch". Extracted practices: `/mnt/project-files/blog-practices/source-practices.md` (project files).
 
 ## Adopted
 
@@ -18,7 +18,7 @@ Mubeen asked (2026-12-10) to implement four posts: "Our PRs doubled every 45 day
 | Approvals policy in observe mode with human-only paths (1, 3) | `.claude/approvals.yml`, inert until Code Review/Approvals are enabled |
 | `/code-review` before pushing (3) | `CLAUDE.md` Rules |
 
-Note: `.claude/` can't be written by remote tools, so the verify skill, the steward rules and `approvals.yml` are staged in `docs/proposed-claude-files/` until Mubeen copies them (commands in its README).
+Note: `.claude/` can't be written by remote tools, so the verify skill, the steward rules and `approvals.yml` are staged in `docs/proposed-claude-files/` until the maintainer copies them (commands in its README).
 
 ## Already in Gideon (no change needed)
 - Completion check on finished work against criteria, specific failures sent back, retry cap: AC-n / EVIDENCE lines, `src/evidence.ts`, 3-round cap.
@@ -31,7 +31,7 @@ Note: `.claude/` can't be written by remote tools, so the verify skill, the stew
 - **Chaos load-testing, staging fleet, runtime feature flags, per-query telemetry** (4): Gideon is a single-user desktop app with no server fleet or database to load-test.
 - **Revert-rate and availability dashboards, daily outer loop** (1): needs a merge volume Gideon doesn't have; revisit if PR volume grows.
 - **LLM "needs a human?" classifier tuned on held-out history** (1): the pipeline's approver already asks this; there is no labelled incident history to tune on. The deterministic path list was added instead.
-- **Enforcing Approvals, enabling Code Review / PR Steward, branch protection** (3): paid Team/Enterprise settings in GitHub and the Claude admin UI that only Mubeen can turn on.
-- **`/doctor prompt-audit` and `/claude-api harness-audit`** (2): interactive Claude Code commands; Mubeen runs them in a terminal on the PC (`claude update`, `claude`, then `/doctor prompt-audit` in this repo).
-- **Removing mandatory delegation from GIDEON** (2): the post measured delegation within one model. In Gideon delegation moves work from Opus to Haiku/Sonnet, which is the cost saving, so it stays. The separate "all 17 agents in every wave" rule is Mubeen's call (asked 2026-12-11).
+- **Enforcing Approvals, enabling Code Review / PR Steward, branch protection** (3): paid Team/Enterprise settings in GitHub and the Claude admin UI that only the maintainer can turn on.
+- **`/doctor prompt-audit` and `/claude-api harness-audit`** (2): interactive Claude Code commands; the maintainer runs them in a terminal on the PC (`claude update`, `claude`, then `/doctor prompt-audit` in this repo).
+- **Removing mandatory delegation from GIDEON** (2): the post measured delegation within one model. In Gideon delegation moves work from Opus to Haiku/Sonnet, which is the cost saving, so it stays. The separate "all 17 agents in every wave" rule is the maintainer's call (asked 2026-12-11).
 - **Minimal startup path** (1): worth a dedicated boot-robustness pass; not done here.

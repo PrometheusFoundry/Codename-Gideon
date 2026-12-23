@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const DEFAULT_VAULT = "~/Documents/Obsidian Vault";
-const DEFAULT_EXCLUDE = ["client OS Graph", ".obsidian", ".trash"];
+const DEFAULT_EXCLUDE = ["External Project Graph", ".obsidian", ".trash"];
 const REQUIRED = ["AGENTS.md", "HANDOFF.md", "CLAUDE.md", "README.md"];
 const SECRETS = [
   /nvapi-[A-Za-z0-9_-]{20,}/, /sk-ant-[A-Za-z0-9_-]{20,}/, /ghp_[A-Za-z0-9]{30,}/,

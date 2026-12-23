@@ -1,6 +1,6 @@
 # Integration assessment - promptfoo
 
-- Source: https://github.com/promptfoo/promptfoo at `e010c55` (shallow clone `C:\Users\user\ext\promptfoo`, read only), npm `promptfoo@0.127.0`, MIT (package.json).
+- Source: https://github.com/promptfoo/promptfoo at `e010c55` (shallow clone `<external-research-directory>/promptfoo`, read only), npm `promptfoo@0.127.0`, MIT (package.json).
 - Decided: **ADOPT AS AN ON-DEMAND DEV TOOL (PROPOSED).** Pinned `npx`, never a dependency, never a hook. Not an orchestrator.
 - Status: PROPOSED. Config written, NOT RUN (the eval spends Anthropic tokens; `npx` fetch not performed). Nothing registered in package.json.
 

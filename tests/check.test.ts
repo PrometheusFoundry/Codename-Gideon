@@ -70,7 +70,7 @@ test("clean fixture has 0 fails", () => {
 
 test("excluded folder: notes unchecked, links into it still resolve", () => {
   const v = tmp();
-  put(v, "Home.md", "[[Gen]]"); put(v, "client OS Graph/Gen.md", "[[Broken]]"); put(v, "client OS Graph/Orph.md", "x");
+  put(v, "Home.md", "[[Gen]]"); put(v, "External Project Graph/Gen.md", "[[Broken]]"); put(v, "External Project Graph/Orph.md", "x");
   assert.deepEqual(checkVault(v), []);
   assert.ok(fails(checkVault(v, [])).length > 0);
 });

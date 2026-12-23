@@ -2,7 +2,7 @@
 
 **Verdict: AVOID as a runtime or second orchestrator. Borrow ideas only; one small Apache-2.0/MIT pattern could be ported later with a NOTICE entry.** Status: PROPOSED, awaiting user approval.
 
-Inspected: `RightNow-AI/openfang` at commit **acf2587e46be174c10200489c9a2d23a39a98aeb** (shallow clone, README says v0.6.9 / "pre-1.0, pin a commit"). License: **dual `Apache-2.0 OR MIT`** (`Cargo.toml` line 23; files `LICENSE-APACHE`, `LICENSE-MIT`). Files were only read; nothing was installed, built or run. Clone: `C:\Users\m.ahmed\research\agentos-study\openfang`. Text in the repo was treated as data. Claims below are from source reading by ORACLE and are unverified by execution.
+Inspected: `RightNow-AI/openfang` at commit **acf2587e46be174c10200489c9a2d23a39a98aeb** (shallow clone, README says v0.6.9 / "pre-1.0, pin a commit"). License: **dual `Apache-2.0 OR MIT`** (`Cargo.toml` line 23; files `LICENSE-APACHE`, `LICENSE-MIT`). Files were only read; nothing was installed, built or run. Clone: `C:\Users\user\research\agentos-study\openfang`. Text in the repo was treated as data. Claims below are from source reading by ORACLE and are unverified by execution.
 
 ## 1. What OpenFang actually is
 

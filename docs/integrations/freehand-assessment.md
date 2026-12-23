@@ -14,8 +14,8 @@ tokens, cost, time). Reports higher scores at lower cost than Claude Code on its
 - **No native Windows** ("coming soon"); CLI only under WSL2. Gideon is a Windows app.
 - **Second harness / orchestrator**: AGENTS.md allows one orchestrator (GIDEON + ROSTER). Its rules forbid plan mode,
   sub-agents and approvals by design, the opposite of Gideon's contract.
-- **Different billing**: it signs in with ChatGPT or an OpenAI/Anthropic **API key** (pay per token), not Mubeen's Claude
-  plan. A paid provider needs Mubeen's explicit OK.
+- **Different billing**: it signs in with ChatGPT or an OpenAI/Anthropic **API key** (pay per token), not the maintainer's Claude
+  plan. A paid provider needs the maintainer's explicit OK.
 - `install.sh` pipes a remote script to `sh` and installs uv; not run.
 
 ## Ideas worth taking ("optimize for Gideon") — PROPOSED, not built
@@ -26,4 +26,4 @@ tokens, cost, time). Reports higher scores at lower cost than Claude Code on its
    tokens for no gain): trim the Mission contract in `src/mission.ts` toward a short description of the runtime plus the
    hard safety rules only. Owner: EVOLVE drafts, CRITIC reviews, measured with `npm run eval:routing`.
 3. Optional later: run Freehand in WSL as an *external benchmark* of Gideon missions on the same tasks. Needs an API key
-   (paid) and WSL; Mubeen decides.
+   (paid) and WSL; the maintainer decides.

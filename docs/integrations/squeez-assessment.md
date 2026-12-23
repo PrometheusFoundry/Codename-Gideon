@@ -1,6 +1,6 @@
 # Integration assessment — squeez (claudioemmanuel/squeez)
 
-- Source: https://github.com/claudioemmanuel/squeez, commit `a7e0ab2` (2026-11-24), `Cargo.toml` version 1.50.0, Apache-2.0 (`LICENSE`, `NOTICE`). Clone at `C:\Users\m.ahmed\ext\squeez`, read-only. `Cargo.toml` has no runtime dependencies (only `libc` on unix).
+- Source: https://github.com/claudioemmanuel/squeez, commit `a7e0ab2` (2026-11-24), `Cargo.toml` version 1.50.0, Apache-2.0 (`LICENSE`, `NOTICE`). Clone at `C:\Users\user\ext\squeez`, read-only. `Cargo.toml` has no runtime dependencies (only `libc` on unix).
 - Decided: **INTEGRATE BY REFERENCE, one hook only, after the user approves that exact settings.json entry.** Do not run `squeez setup` or `install.sh`. Proposed by INTEGRATOR, not yet confirmed by the user.
 - Status: assessment from reading source and docs only. Nothing was built, run or installed. Whether the proposed single-hook command works on Windows is UNVERIFIED (see "How it would be wired"). All benchmark numbers are the vendor's claims.
 
@@ -51,7 +51,7 @@ Apache-2.0. Personal and internal use is allowed with no restriction. Obligation
 +      {
 +        "matcher": "Bash",
 +        "hooks": [
-+          { "type": "command", "command": "\"C:/Users/m.ahmed/.cargo/bin/squeez.exe\" hook pre-tool-use", "timeout": 10 }
++          { "type": "command", "command": "\"C:/Users/user/.cargo/bin/squeez.exe\" hook pre-tool-use", "timeout": 10 }
 +        ]
 +      }
 +    ],

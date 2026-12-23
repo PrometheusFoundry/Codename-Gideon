@@ -21,6 +21,8 @@
     "tauri": "tauri",
     "backup": "node scripts/backup.mjs",
     "perf": "node scripts/perf.mjs",
+    "event": "node scripts/eventlog.mjs",
+    "skills:lint": "node scripts/skilllint.mjs",
     "harden": "npx -y bla-agents@3.7.0 harden .",
     "eval:routing": "npx -y promptfoo@0.127.0 eval -c evals/routing/promptfooconfig.yaml --env-file evals/routing/.env.promptfoo --no-cache",
     "scan:skills": "skillspector scan ../.claude/skill-proposals --recursive --no-llm"

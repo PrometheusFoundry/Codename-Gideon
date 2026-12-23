@@ -40,3 +40,17 @@ test("forbidden patterns fail with a line number, comments do not count", () => 
   const r2 = run({ "a.ts": "const x = eval('1');" }, [], { forbidden: [{ id: "no-eval", pattern: "(^|[^\\w.])eval\\s*\\(", message: "m" }] });
   assert.equal(r2.status, "FAIL"); assert.match(r2.findings[0].path, /a\.ts:1/);
 });
+
+test("a @ts-ignore comment is caught when the rule scans comments, with the right line after a block comment", () => {
+  const rules = { forbidden: [{ id: "no-ts-ignore", pattern: "@ts-(ignore|nocheck)", scanComments: true, message: "m" }] };
+  const r = run({ "a.ts": "/*\n * doc\n * more\n */\nconst x = 1;\n// @ts-ignore\nfoo();" }, [], rules);
+  assert.equal(r.status, "FAIL"); assert.match(r.findings[0].path, /a\.ts:6$/);
+});
+test("line numbers stay right after a block comment for code-only rules", () => {
+  const r = run({ "a.ts": "/*\n1\n2\n3\n*/\nconst x = eval('1');" }, [], { forbidden: [{ id: "no-eval", pattern: "(^|[^\\w.])eval\\s*\\(", message: "m" }] });
+  assert.match(r.findings[0].path, /a\.ts:6$/);
+});
+test("type-only imports do not make a cycle", () => {
+  assert.equal(run({ "a.ts": 'import type { B } from "./b";', "b.ts": 'import type { A } from "./a";' }, []).status, "PASS");
+  assert.equal(run({ "a.ts": 'import { B } from "./b";', "b.ts": 'import { A } from "./a";' }, []).status, "FAIL");
+});

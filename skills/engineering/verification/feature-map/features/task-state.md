@@ -1,0 +1,51 @@
+---
+id: task-state
+name: Task state, evidence and records
+files: src/taskstate.ts, src/evidence.ts, src/taskrecord.ts, src/taskio.ts, src/outcomes.ts, src/outlog.ts, src/checkpoint.ts, src/checkpointio.ts, src/modelout.ts
+tests: tests/taskstate.test.ts, tests/evidence.test.ts, tests/taskrecord.test.ts, tests/taskcontinuity.test.ts, tests/outcomes.test.ts, tests/modelout.test.ts
+verify: node scripts/gea.mjs verify --profile quick --task task-state
+nav: tasks
+---
+
+# Task state, evidence and records
+
+## Purpose
+
+One state vocabulary for workers, Missions and the pipeline; the rule that done needs test evidence; the task record and the outcomes log.
+
+## Where it lives
+
+- `src/taskstate.ts`
+- `src/evidence.ts`
+- `src/taskrecord.ts`
+- `src/taskio.ts`
+- `src/outcomes.ts`
+- `src/outlog.ts`
+- `src/checkpoint.ts`
+- `src/checkpointio.ts`
+- `src/modelout.ts`
+
+## How it works
+
+src/taskstate.ts defines 17 states, legal transitions and mappings from the older enums; src/evidence.ts turns tester and reviewer replies into a verdict (verified, unverified, failed); src/taskrecord.ts renders the record; src/checkpoint.ts holds resumable task checkpoints. Pure modules: no DOM, no Tauri.
+
+## How to access
+
+Tasks page (key 4) lists everything running or finished. Task records are written under the project's task folder by taskio.ts.
+
+## Dependencies
+
+Pure TypeScript modules under src/ (no DOM, no Tauri) unless noted; the app entry src/main.ts wires them to the UI. Rust twins live in src-tauri/gideon-core where a module says so.
+
+## How to reproduce
+
+Run `node --test --experimental-strip-types tests/taskstate.test.ts tests/evidence.test.ts tests/taskrecord.test.ts`. Rust parity: `npm run test:rust`.
+
+## How to verify
+
+`node scripts/gea.mjs verify --profile quick --task task-state` runs type-check, lint and the tests this change impacts. Add `--profile standard` before a push. Covered by: `tests/taskstate.test.ts`, `tests/evidence.test.ts`, `tests/taskrecord.test.ts`, `tests/taskcontinuity.test.ts`, `tests/outcomes.test.ts`, `tests/modelout.test.ts`.
+
+## Gotchas
+
+- A passing unit test does not prove the screen works; the runtime check is separate.
+- Do not mark this feature verified from an agent's own report; read the evidence record in `.gea/evidence/`.

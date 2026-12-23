@@ -82,6 +82,13 @@ const RUN = {
     if (r.exit !== 0 && looksOffline(r.out)) return { status: "BLOCKED", reason: "npm audit could not reach the registry", ...base(r) };
     return { status: r.exit === 0 ? "PASS" : "FAIL", ...base(r) };
   },
+  "feature-map"() {
+    const cli = join(root, "skills", "engineering", "verification", "gideon-verify.mjs");
+    if (!existsSync(cli)) return { status: "NOT_RUN", reason: "skills/engineering/verification is missing" };
+    const r = run(node, [cli, "map", "check"]);
+    const findings = [...r.out.matchAll(/^(FAIL|WARN) (.*) \((.*)\)$/gm)].map((m) => ({ level: m[1], area: "map", message: m[2], path: m[3] }));
+    return { status: r.exit === 0 ? "PASS" : "FAIL", findings: findings.slice(0, 50), ...base(r) };
+  },
   lint() {
     if (!existsSync(bin("oxlint/bin/oxlint"))) return { status: "NOT_RUN", reason: "oxlint not installed; run npm ci" };
     const r = run(node, [bin("oxlint/bin/oxlint"), "src", "scripts", "tests"]);
@@ -136,6 +143,7 @@ function verifyRun(profileName, checkIds, opts) {
     id: `gea-${stamp}-${profileName === "single" ? checkIds[0] : profileName}`,
     task: opts.task,
     profile: profileName,
+    profileDef: { required: profile.required, optional: profile.optional, needsApproval: !!profile.needsApproval },
     startedAt, finishedAt: new Date().toISOString(),
     git: { head: git("rev-parse", "HEAD"), branch: git("branch", "--show-current"), dirty: git("status", "--porcelain").length > 0, changedFiles: ctx.changed },
     env: { node: process.version, platform: process.platform },

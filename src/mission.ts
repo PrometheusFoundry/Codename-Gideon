@@ -17,6 +17,7 @@ import { fromMission, withGit } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
 import { saveCheckpoint } from "./checkpointio";
 import { recordCorrection, missionFinished } from "./memoryio";
+import { summarizeGea, type GeaRecord, type GeaSummary } from "./geaevidence";
 import { MAX_ACS, parseAcs, missingAcs, evidenceRows, missionVerdict, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, blockedAt, blockedKey, type GitSnap } from "./evidence";
 
 // A mission: one Claude Code session is the orchestrator. It plans, delegates to sub-agents it spawns itself on the
@@ -168,7 +169,7 @@ interface Mission {
   status: "starting" | "running" | "needs-you" | "done" | "stopped" | "ready"; summary?: string; masterId?: string; subs: SubCard[];
   chat?: boolean /* a standing orchestrator console: tasks are messages to it; it goes back to "ready" after each */;
   base?: { fresh: number; cached?: number; byFamily: Record<string, number> } /* token totals when the current task was sent */;
-  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; capLevel?: "warn" | "stop" /* per-task token cap: highest level already announced */; wrote?: boolean /* the orchestrator itself used Edit/Write/MultiEdit/NotebookEdit this task */; lastRaw?: string /* the last accepted @@DONE report, unprefixed: to tell a stale one on screen */; lastBlocked?: string /* blockedKey of the last @@BLOCKED handled, or on screen at the last send: that one is never reported again */; mark?: string /* first words of the last send, to find its echo */; gitBefore?: GitSnap /* repo state when the task was first sent: catches edits made through shell commands */; acked?: boolean; gates?: string /* engineering layer: one-line completion gates result, information only */; sends?: number; checkedAt?: number;
+  tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; capLevel?: "warn" | "stop" /* per-task token cap: highest level already announced */; wrote?: boolean /* the orchestrator itself used Edit/Write/MultiEdit/NotebookEdit this task */; lastRaw?: string /* the last accepted @@DONE report, unprefixed: to tell a stale one on screen */; lastBlocked?: string /* blockedKey of the last @@BLOCKED handled, or on screen at the last send: that one is never reported again */; mark?: string /* first words of the last send, to find its echo */; gitBefore?: GitSnap /* repo state when the task was first sent: catches edits made through shell commands */; acked?: boolean; gates?: string /* engineering layer: one-line completion gates result, information only */; gea?: GeaSummary /* newest GEA evidence record for this task window, loaded in the background */; geaAt?: number; sends?: number; checkedAt?: number;
   clock?: number /* session-clock steps already taken: 1 assess (3h), 2 handoff (3h15), 3 handoff-missed told (3h30), 4 stopped (3h45) */;
   sessionAt?: number /* wall-clock start of this orchestrator session (startedAt moves with each task) */;
   capped?: boolean /* the 4-hour limit was reached: nothing more goes into this console until the user confirms a new session */;
@@ -260,6 +261,19 @@ async function gitSnap(cwd: string): Promise<GitSnap | undefined> {
   try {
     const [h, s, n] = await Promise.all([git(cwd, ["rev-parse", "HEAD"]), git(cwd, ["status", "--porcelain", "-uall"]), git(cwd, ["diff", "HEAD", "--numstat"])]);
     return h.code || s.code ? undefined : parseGitSnap(h.stdout, s.stdout, n.stdout);
+  } catch { return undefined; }
+}
+/** Newest GEA evidence record since `since`, with the chain re-checked by the CLI (`gea.mjs report --verify`; its exit code is the trust). Never throws. */
+async function loadGea(cwd: string, since: number): Promise<GeaSummary | undefined> {
+  try {
+    const dir = `${cwd}/.gea/evidence`;
+    const files = (await invoke<{ name: string; path: string }[]>("list_dir", { path: dir }).catch(() => [])).filter((f) => f.name.endsWith(".json")).sort((a, b) => a.name.localeCompare(b.name)).slice(-20);
+    if (!files.length) return undefined;
+    const records: GeaRecord[] = [];
+    for (const f of files) { try { records.push(JSON.parse(await invoke<string>("read_text", { path: f.path }))); } catch { /* an unreadable record is not evidence */ } }
+    const head = await git(cwd, ["rev-parse", "HEAD"]).then((h) => (h.code ? undefined : h.stdout.trim()), () => undefined);
+    const chain = await invoke<{ code: number }>("run_cmd", { cwd, program: "node", args: ["scripts/gea.mjs", "report", "--verify"], stdin: null }).catch(() => ({ code: 1 }));
+    return summarizeGea(records, { since, head, chainOk: chain.code === 0 });
   } catch { return undefined; }
 }
 const WRITE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
@@ -690,6 +704,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
   function checkReport(turnEnded: boolean) {
     const c = m();
     if (!c?.masterId || !active()) return;
+    if (c.task && host.cwd && Date.now() - (c.geaAt ?? 0) > 5000) { c.geaAt = Date.now(); void loadGea(host.cwd, c.startedAt).then((g) => { c.gea = g; }); } // ready by the time a @@DONE shows up; a miss means the old tester-and-reviewer rule
     const lines = screenLines(c.masterId);
     const trimmed = lines.map((l) => l.trim());
     const bAt = blockedAt(trimmed, c.mark, c.lastBlocked);
@@ -727,7 +742,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     c.summary = onFree ? `A free model's report, not checked by Claude: ${summary}` : summary; // qwen3.5:0.8b reported done with the test still failing (2026-10-31)
     // Done counts only with evidence: a tester pass and, when code changed, a reviewer SPEC pass (audit C3). No sub-agents = a chat answer.
     const acIds = Object.keys(c.acs ?? {}).sort((a, b) => +a.slice(3) - +b.slice(3));
-    const verdict = missionVerdict(c.subs, c.wrote, acIds);
+    const verdict = missionVerdict(c.subs, c.wrote, acIds, c.gea);
     c.gates = host.engineering?.() ? gateLine(missionGates({ task: c.task, subs: c.subs, wrote: c.wrote, covered: !!c.gitBefore, acIds })) : undefined; // information only: the verdict above is not changed
     const missing = verdict === "unverified" && acIds.length ? missingAcs(c.subs, acIds) : []; // no sub-agents: a plain answer unless the orchestrator itself wrote files
     if (verdict !== "verified") c.summary = `${verdictLabel(verdict)}${missing.length ? ` (no verifier PASS for ${missing.join(", ")})` : ""}: ${c.summary || answerBefore(lines, at)}`;

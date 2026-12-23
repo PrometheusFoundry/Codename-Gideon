@@ -1,3 +1,4 @@
+import type { GeaSummary } from "./geaevidence.ts";
 // C3: "@@DONE" counts only with test evidence and (when code changed) a reviewer verdict. Pure logic; GIDEON wires it in.
 export type Check = "pass" | "fail" | "none";
 export type Evidence = { tests: Check; review: Check; codeChanged: boolean };
@@ -84,9 +85,17 @@ export function missingAcs(subs: SubRecord[], acs: string[]): string[] {
 }
 
 /** Verdict for a finished task. With sub-agents: the evidence verdict. Without: a chat answer, verified unless the orchestrator itself wrote files (observed tool use, not task wording). */
-export function missionVerdict(subs: SubRecord[], wrote: boolean | undefined, acs: string[] = []): Verdict {
+export function missionVerdict(subs: SubRecord[], wrote: boolean | undefined, acs: string[] = [], gea?: GeaSummary): Verdict {
+  // GEA record (a real run of the standard verification command): a trusted FAILED fails the task; an untrusted chain caps it at unverified.
+  if (gea?.trusted && gea.verdict === "FAILED") return "failed";
+  const base = missionVerdictCore(subs, wrote, acs, gea);
+  return gea && !gea.trusted && base === "verified" ? "unverified" : base;
+}
+function missionVerdictCore(subs: SubRecord[], wrote: boolean | undefined, acs: string[], gea?: GeaSummary): Verdict {
   if (!subs.length) return wrote || acs.length ? "unverified" : "verified";
   const e = gatherEvidence({ subs });
+  // A trusted VERIFIED record stands in for a tester's report when the tester gave none. The reviewer rule is unchanged.
+  if (gea?.trusted && gea.verdict === "VERIFIED" && gea.testsPass && e.tests === "none") e.tests = "pass";
   const legacy = completionVerdict({ ...e, codeChanged: e.codeChanged || !!wrote });
   if (!acs.length) return legacy; // briefs without numbered criteria: the tester/reviewer rule alone, as before
   // Closure rule: any FAIL row fails; "done (verified)" needs a verifier's PASS row for every criterion, on top of the legacy rule.

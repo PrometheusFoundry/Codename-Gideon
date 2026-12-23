@@ -1,8 +1,8 @@
 ---
 id: task-state
 name: Task state, evidence and records
-files: src/taskstate.ts, src/evidence.ts, src/taskrecord.ts, src/taskio.ts, src/outcomes.ts, src/outlog.ts, src/checkpoint.ts, src/checkpointio.ts, src/modelout.ts
-tests: tests/taskstate.test.ts, tests/evidence.test.ts, tests/taskrecord.test.ts, tests/taskcontinuity.test.ts, tests/outcomes.test.ts, tests/modelout.test.ts
+files: src/taskstate.ts, src/evidence.ts, src/geaevidence.ts, src/taskrecord.ts, src/taskio.ts, src/outcomes.ts, src/outlog.ts, src/checkpoint.ts, src/checkpointio.ts, src/modelout.ts
+tests: tests/taskstate.test.ts, tests/evidence.test.ts, tests/geaevidence.test.ts, tests/taskrecord.test.ts, tests/taskcontinuity.test.ts, tests/outcomes.test.ts, tests/modelout.test.ts
 verify: node scripts/gea.mjs verify --profile quick --task task-state
 nav: tasks
 ---
@@ -17,6 +17,7 @@ One state vocabulary for workers, Missions and the pipeline; the rule that done 
 
 - `src/taskstate.ts`
 - `src/evidence.ts`
+- `src/geaevidence.ts`
 - `src/taskrecord.ts`
 - `src/taskio.ts`
 - `src/outcomes.ts`
@@ -27,7 +28,7 @@ One state vocabulary for workers, Missions and the pipeline; the rule that done 
 
 ## How it works
 
-src/taskstate.ts defines 17 states, legal transitions and mappings from the older enums; src/evidence.ts turns tester and reviewer replies into a verdict (verified, unverified, failed); src/taskrecord.ts renders the record; src/checkpoint.ts holds resumable task checkpoints. Pure modules: no DOM, no Tauri.
+src/taskstate.ts defines 17 states, legal transitions and mappings from the older enums; src/evidence.ts turns tester and reviewer replies into a verdict (verified, unverified, failed); src/geaevidence.ts summarizes the newest GEA evidence record (loaded in the background by src/mission.ts) so a trusted record can stand in for a tester report or fail a task, and an untrusted chain caps it at unverified; src/taskrecord.ts renders the record; src/checkpoint.ts holds resumable task checkpoints. Pure modules: no DOM, no Tauri.
 
 ## How to access
 

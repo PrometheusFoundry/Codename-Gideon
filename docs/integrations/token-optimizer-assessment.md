@@ -24,7 +24,7 @@ Claim (`PRIVACY.md:5-8`): no telemetry, no analytics. Source agrees: `HOOKS.md:9
 ## License
 PolyForm Noncommercial 1.0.0 (`LICENSE`), plus `LICENSE-SMALL-BUSINESS.md`: internal business use only if the organisation has fewer than 5 people AND under US$20,000 revenue per month (`LICENSE-SMALL-BUSINESS.md` "Small business permission").
 - Personal, hobby and research use with no anticipated commercial application is allowed (`LICENSE` "Personal Uses").
-- **Not clear for this setup.** Gideon is used alongside employer work (client OS, CablePath-AV in the project memory). Use inside an employer's workflow is a commercial purpose unless the employer qualifies under the small-business permission. If Mubeen uses it only for strictly personal projects it is allowed. This needs the user's own judgement; it is a legal reading, not legal advice.
+- **Not clear for this setup.** Gideon is used alongside employer work (client OS, CablePath-AV in the project memory). Use inside an employer's workflow is a commercial purpose unless the employer qualifies under the small-business permission. If the maintainer uses it only for strictly personal projects it is allowed. This needs the user's own judgement; it is a legal reading, not legal advice.
 - Obligations: a copy of the terms (or the URL) and the line `Required Notice: Copyright Alex Greenshpun (https://linkedin.com/in/alexgreensh)` must travel with any copy you distribute. Private use that is not distributed triggers no notice duty. Gideon ships to nobody, so vendoring code would create a notice duty and a noncommercial restriction on Gideon itself. Do not vendor.
 
 ## Overlap with Gideon

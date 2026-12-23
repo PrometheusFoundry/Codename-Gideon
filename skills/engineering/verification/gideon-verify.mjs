@@ -3,7 +3,8 @@
 // the regression guard and the feature-map check. Exit codes follow gea: 0 ok, 1 failed, 2 usage, 3 incomplete (not run or blocked).
 //   gideon-verify inspect [--json]                 what is running here and what can be checked
 //   gideon-verify build|test|lint|regression [--task id] [--json]
-//   gideon-verify runtime|performance              NOT_RUN until the runtime harness lands (next PR); never reports PASS
+//   gideon-verify runtime [--baseline] [--json]    serve dist/, drive it over CDP, check errors, nav, DOM, load, heap against runtime-budget.json
+//   gideon-verify performance                      LLM latency regression (scripts/perf.mjs)
 //   gideon-verify snapshot [--task id]             record the working tree (file hashes) as a baseline
 //   gideon-verify report [id|--last|--list|--verify]
 //   gideon-verify map check|update|list           feature map: validate, accept a review, list
@@ -104,9 +105,28 @@ if (cmd === "map") {
   const now = (() => { try { const d = join(root, ".gea", "evidence"); const f = readdirSync(d).filter((x) => x.endsWith(".json")).sort().at(-1); return JSON.parse(readFileSync(join(d, f), "utf8")).checks[0]?.counts?.tests ?? null; } catch { return null; } })();
   if (code === 0 && prev && now && now < prev) { console.error(`REGRESSION GUARD: test count fell from ${prev} to ${now}. Removed or skipped tests need a stated reason from GIDEON.`); process.exit(1); }
   process.exit(code);
-} else if (cmd === "runtime" || cmd === "performance") {
-  console.log(`NOT_RUN ${cmd}: the runtime harness is not in this version. Nothing was checked, and this is not a pass.`);
-  process.exit(3);
+} else if (cmd === "performance") {
+  process.exit(callGea(["performance", ...(arg("--task") ? ["--task", arg("--task")] : []), ...(json ? ["--json"] : [])]));
+} else if (cmd === "runtime") {
+  // Serves dist/, opens it in a throwaway headless browser over CDP with a stubbed Tauri layer, walks every nav item, checks the budget.
+  const { runRuntime } = await import("./lib/runtime.mjs");
+  const budgetFile = join(here, "runtime-budget.json");
+  const baseFile = join(root, ".gea", "runtime", "baseline.json");
+  const r = await runRuntime({
+    root, navIds: navIds(), outDir: join(root, ".gea", "runtime"),
+    budget: existsSync(budgetFile) ? JSON.parse(readFileSync(budgetFile, "utf8")) : {},
+    baseline: existsSync(baseFile) ? JSON.parse(readFileSync(baseFile, "utf8")) : null,
+  });
+  if (r.metrics && rest.includes("--baseline") && r.status === "PASS") { mkdirSync(dirname(baseFile), { recursive: true }); const { domNodes, loadMs, heapMB, longTasks } = r.metrics; writeFileSync(baseFile, JSON.stringify({ domNodes, loadMs, heapMB, longTasks }, null, 2) + "\n"); console.error(`runtime: baseline saved to ${baseFile.replace(root, ".")}`); }
+  if (json) console.log(JSON.stringify(r, null, 2));
+  else {
+    console.log(`${r.status} runtime${r.reason ? `: ${r.reason}` : ""}`);
+    if (r.metrics) console.log(`  nav ${r.metrics.navFound.length}/${r.metrics.navFound.length + r.metrics.navMissing.length}, DOM ${r.metrics.domNodes}, load ${r.metrics.loadMs} ms, heap ${r.metrics.heapMB} MB, long tasks ${r.metrics.longTasks}, page errors ${r.metrics.pageErrors.length}`);
+    for (const f of r.findings ?? []) console.log(`  ${f.level} ${f.message.split("\n")[0]}`);
+    for (const f of r.shots ?? []) console.log(`  screenshot ${f.replace(root, ".")}`);
+    console.log("  scope: web UI with a stubbed native layer. Native commands and the Tauri window are NOT covered.");
+  }
+  process.exit(r.status === "PASS" ? 0 : r.status === "FAIL" ? 1 : 3);
 } else if (cmd === "snapshot") {
   const files = git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0").filter(Boolean).filter((f) => !f.startsWith(".gea/") && !f.startsWith(".worktrees/"));
   const hashes = {};

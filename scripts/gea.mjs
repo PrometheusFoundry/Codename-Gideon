@@ -95,7 +95,14 @@ const RUN = {
     const m = /Found (\d+) warnings? and (\d+) errors?/.exec(r.out);
     return { status: r.exit === 0 ? "PASS" : "FAIL", counts: m ? { warnings: +m[1], errors: +m[2] } : null, ...base(r) };
   },
-  runtime() { return { status: "NOT_RUN", reason: "no runtime harness yet; needs a built app on Windows (planned in Phase F)" }; },
+  runtime() {
+    const cli = join(root, "skills", "engineering", "verification", "gideon-verify.mjs");
+    if (!existsSync(cli)) return { status: "NOT_RUN", reason: "skills/engineering/verification is missing" };
+    const r = run(node, [cli, "runtime", "--json"], 5 * 60_000);
+    let j = null; try { j = JSON.parse(r.out.slice(r.out.indexOf("{"), r.out.lastIndexOf("}") + 1)); } catch {}
+    if (!j) return { status: "NOT_RUN", reason: "runtime harness printed no result", ...base(r) };
+    return { status: j.status, ...(j.reason ? { reason: j.reason } : {}), findings: (j.findings ?? []).filter((f) => f.level !== "INFO").slice(0, 50), limitations: "web UI with stubbed native layer; Tauri window not covered", ...base(r) };
+  },
 };
 
 function runTests(ctx, impactedOnly) {

@@ -118,7 +118,7 @@ Stored as `.gea/evidence/<id>.json`, not committed. Fields: `schema`, `id`, `tas
 - Agents call the CLI. The CLI does not read a result from the agent.
 
 ### Known limits (Phase A)
-- `lint` runs oxlint (added to the gate in #68): errors fail, the existing warnings stay a backlog. Architecture rules join it in Phase C. `runtime` has no implementation yet; it reports NOT_RUN and never PASS.
+- `lint` runs oxlint (added to the gate in #68): errors fail, the existing warnings stay a backlog. Architecture rules join it in Phase C. `runtime` drives the built web UI (`dist/`) over CDP with a stubbed native layer, so it proves the UI loads, every nav item opens and the page stays inside its budget; it does not cover native commands or the Tauri window, and it reports NOT_RUN without `dist/` or a browser.
 - `performance` needs the app's `llm-usage.jsonl`. Inside the Claude Desktop package that path is redirected, so it reports NOT_RUN there.
 - `rust-test` runs `gideon-core` only. The full `src-tauri` tests need Windows with the Tauri toolchain.
 - `audit` needs network access. Offline it reports BLOCKED.

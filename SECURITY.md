@@ -6,7 +6,7 @@ This file describes what Gideon protects, where its trust boundaries are, which 
 
 | Asset | Where it lives | Notes |
 |---|---|---|
-| NVIDIA API key | `GIDEON_NVIDIA_API_KEY` in the Windows user environment | Read only by the Rust core (`src-tauri/src/extras.rs`). Never sent to the webview. Error text has the key replaced with `[key]`. Gideon removes `GIDEON_NVIDIA_API_KEY` from the environment of the consoles and child commands it starts (0.9.49, 2026-11-16); before this change the key was inherited by them. Residual: a process running as the same user can still read a key stored in the user environment from the registry. |
+| NVIDIA API key | `GIDEON_GIDEON_NVIDIA_API_KEY` in the Windows user environment | Read only by the Rust core (`src-tauri/src/extras.rs`). Never sent to the webview. Error text has the key replaced with `[key]`. Gideon removes `GIDEON_GIDEON_NVIDIA_API_KEY` from the environment of the consoles and child commands it starts (0.9.49, 2026-11-16); before this change the key was inherited by them. Residual: a process running as the same user can still read a key stored in the user environment from the registry. |
 | Planner key | `plannerKey` in board settings, saved in `boards.json` | Stored in plaintext. Open gap B5. |
 | Boards and backups | `boards.json` in the app data folder (`%APPDATA%\com.paddock.app`). Install backups go to `%USERPROFILE%\.paddock`. `npm run backup` writes bundles to `OneDrive\Backups\Codename-Gideon`. | Boards hold settings, the planner key and saved terminal scrollback. |
 | Repos and worktrees | The projects the user opens, and the git worktrees that pipelines and team runs create | Agents write here. Merges are local. Nothing is pushed. |
@@ -70,7 +70,7 @@ The five tiers come from the GIDEON master plan: 1 read approved docs and permit
 
 **NVIDIA key**
 
-1. Set the new key as `GIDEON_NVIDIA_API_KEY` in the Windows user environment variables.
+1. Set the new key as `GIDEON_GIDEON_NVIDIA_API_KEY` in the Windows user environment variables.
 2. Restart Gideon. A running process keeps the environment it started with.
 3. Check the new key with the test button in the Model router section of Settings.
 4. Revoke the old key in the NVIDIA dashboard.

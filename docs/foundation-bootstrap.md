@@ -4,7 +4,7 @@
 
 ## Delegation test (GIDEON on Opus 5.5, in Gideon 0.9.5)
 
-Evidence: GIDEON's Claude Code transcript and its sub-agent transcripts in `~/.claude/projects/C--Users-m-ahmed-paddock/`, plus `%APPDATA%\com.paddock.app\llm-usage.jsonl`.
+Evidence: GIDEON's Claude Code transcript and sub-agent transcripts from a local development session, plus the local model-usage log.
 
 | Step | Agent | Model actually used | Status | Evidence |
 |---|---|---|---|---|

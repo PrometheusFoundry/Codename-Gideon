@@ -1,0 +1,10 @@
+{
+  "maxConsoleErrors": 0,
+  "maxPageErrors": 0,
+  "maxFailedRequests": 0,
+  "maxDomNodes": 4000,
+  "maxLongTasks": 8,
+  "maxLoadMs": 3000,
+  "maxHeapMB": 120,
+  "ignore": []
+}

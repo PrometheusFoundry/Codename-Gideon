@@ -15,7 +15,7 @@ export const CHECKS = {
   "rust-test": { desc: "cargo test -p gideon-core", impl: true },
   build: { desc: "vite build", impl: true },
   security: { desc: "repo scan: secrets, invalid JSON, nested repos (scripts/check.mjs repo)", impl: true },
-  runtime: { desc: "run the app and inspect it (needs Windows and a built app)", impl: false },
+  runtime: { desc: "serve dist/, drive it over CDP with a stubbed native layer: errors, nav, DOM, load, heap vs budget (needs dist/ and a Chrome or Edge)", impl: true },
   regression: { desc: "full test suite, no impact filter", impl: true },
   performance: { desc: "LLM latency regression (scripts/perf.mjs --check)", impl: true },
   "feature-map": { desc: "feature map is valid and covers every source module (gideon-verify map check)", impl: true },

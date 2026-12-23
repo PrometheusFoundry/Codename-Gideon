@@ -4,6 +4,7 @@
 //   gideon-verify inspect [--json]                 what is running here and what can be checked
 //   gideon-verify build|test|lint|regression [--task id] [--json]
 //   gideon-verify runtime [--baseline] [--json]    serve dist/, drive it over CDP, check errors, nav, DOM, load, heap against runtime-budget.json
+//   gideon-verify arch [--json]                    architecture rules: no cycles, core stays free of DOM and Tauri, forbidden patterns
 //   gideon-verify performance                      LLM latency regression (scripts/perf.mjs)
 //   gideon-verify snapshot [--task id]             record the working tree (file hashes) as a baseline
 //   gideon-verify report [id|--last|--list|--verify]
@@ -21,7 +22,7 @@ const mapDir = join(here, "feature-map");
 const lockFile = join(mapDir, "map.lock.json");
 const unmappedFile = join(mapDir, "unmapped.json");
 const node = process.execPath;
-const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
+const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | arch | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
 const [cmd, ...rest] = process.argv.slice(2);
 if (!cmd) usage("no command");
 const json = rest.includes("--json");
@@ -105,6 +106,18 @@ if (cmd === "map") {
   const now = (() => { try { const d = join(root, ".gea", "evidence"); const f = readdirSync(d).filter((x) => x.endsWith(".json")).sort().at(-1); return JSON.parse(readFileSync(join(d, f), "utf8")).checks[0]?.counts?.tests ?? null; } catch { return null; } })();
   if (code === 0 && prev && now && now < prev) { console.error(`REGRESSION GUARD: test count fell from ${prev} to ${now}. Removed or skipped tests need a stated reason from GIDEON.`); process.exit(1); }
   process.exit(code);
+} else if (cmd === "arch") {
+  const { checkArchitecture } = await import("./lib/archcheck.mjs");
+  const { importsOf } = await import("./lib/archcheck.mjs");
+  const files = {};
+  for (const f of readdirSync(join(root, "src"))) if (/\.ts$/.test(f) && !f.endsWith(".d.ts")) files[f] = readFileSync(join(root, "src", f), "utf8");
+  const tested = new Set();
+  for (const t of readdirSync(join(root, "tests")).filter((x) => x.endsWith(".ts"))) for (const i of importsOf(readFileSync(join(root, "tests", t), "utf8"))) { const m = /^\.\.\/src\/([\w-]+)/.exec(i); if (m) tested.add(`${m[1]}.ts`); }
+  const rules = JSON.parse(readFileSync(join(here, "architecture-rules.json"), "utf8"));
+  const r = checkArchitecture({ files, tested: [...tested], rules });
+  if (json) console.log(JSON.stringify(r, null, 2));
+  else { for (const f of r.findings) console.log(`${f.level} ${f.rule}: ${f.message} (${f.path})`); console.log(`arch: ${r.status}, ${r.summary.modules} modules, ${r.summary.core} core, ${r.summary.ui} ui, ${r.summary.exceptions} exceptions`); }
+  process.exit(r.status === "PASS" ? 0 : 1);
 } else if (cmd === "performance") {
   process.exit(callGea(["performance", ...(arg("--task") ? ["--task", arg("--task")] : []), ...(json ? ["--json"] : [])]));
 } else if (cmd === "runtime") {

@@ -99,8 +99,8 @@ Exit codes: 0 VERIFIED, 1 FAILED, 2 usage error, 3 INCOMPLETE, 4 AWAITING_APPROV
 ### Profiles
 | Profile | Required | Optional (shown, never block unless they fail) |
 |---|---|---|
-| quick | typecheck, lint, test (only the tests the changed files impact) | none |
-| standard | typecheck, lint, regression (all tests), build, rust-test, security | none |
+| quick | typecheck, lint, arch, test (only the tests the changed files impact) | none |
+| standard | typecheck, lint, arch, regression (all tests), build, rust-test, security | none |
 | deep | standard | performance, runtime |
 | release | standard plus audit | performance, runtime; verdict stops at AWAITING_APPROVAL |
 
@@ -123,3 +123,15 @@ Stored as `.gea/evidence/<id>.json`, not committed. Fields: `schema`, `id`, `tas
 - `rust-test` runs `gideon-core` only. The full `src-tauri` tests need Windows with the Tauri toolchain.
 - `audit` needs network access. Offline it reports BLOCKED.
 - Evidence is per machine.
+
+## Architecture rules (phase E)
+
+`gideon-verify arch` (check `arch`, also a step of `npm run gate`) enforces rules from `skills/engineering/verification/architecture-rules.json`:
+
+| Rule | Fails when |
+|---|---|
+| `no-cycles` | modules of `src/` import each other in a loop (known loops can be listed, with the loop spelled out) |
+| `core-no-tauri`, `core-no-dom`, `core-no-ui-import` | a module that a unit test imports (the core) imports `@tauri-apps`, touches `document`, `window` or storage, or imports a UI module |
+| `no-ts-ignore`, `no-eval`, `no-secret-logging` | the forbidden pattern appears in `src/`, comments excluded |
+
+Exceptions need a written reason in the rules file and are listed in the output; a stale exception warns. When an agent repeats a mistake, add a rule here rather than a sentence to a prompt: the check is the hard layer, prompts and skills are the soft one. Open exceptions today: `types.ts` (DOM helper), `router.ts` (native calls), `modelout.ts` (false positive).

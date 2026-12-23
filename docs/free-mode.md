@@ -1,6 +1,6 @@
 # Free mode: Gideon without Claude
 
-Decision (Mubeen, 2026-10-31): Opus is the main model, Qwen on this PC is second, NVIDIA is third. When Claude returns, the same session goes back to Opus.
+Decision (the maintainer, 2026-10-31): Opus is the main model, Qwen on this PC is second, NVIDIA is third. When Claude returns, the same session goes back to Opus.
 
 ## How it works
 
@@ -35,7 +35,7 @@ Results before a fix on 2026-10-31 (Claude Code's hook text was reaching it as t
 | One-line bug through the real CLI, 5 runs | 5 of 5, about 21 s | 3 of 5, 2 timed out at 150 s |
 | Three small tasks with a bare tool loop, 6 runs | 3 of 6 | 3 of 6, about 3 times slower |
 
-Mubeen's order keeps 0.8b: the larger model did not do better. `qwen3.5:2b` stays installed, unused.
+the maintainer's order keeps 0.8b: the larger model did not do better. `qwen3.5:2b` stays installed, unused.
 
 It handles one small, clear step. A full mission run fixed the bug, then repeated the same Write and Bash calls for minutes without finishing, so a call already made twice now moves that request to NVIDIA. Treat its reports as unchecked until Claude returns: the status panel labels them so. Real work in free mode is mostly NVIDIA's.
 

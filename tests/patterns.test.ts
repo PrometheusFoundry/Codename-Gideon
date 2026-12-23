@@ -70,7 +70,7 @@ test("project folders are one safe Windows folder name", () => {
   assert.equal(projectFolder(""), "Unsorted");
   assert.equal(projectFolder(undefined), "Unsorted");
   assert.ok(projectFolder("x".repeat(200)).length <= 60);
-  assert.equal(vaultProjectDir("Waypoint"), "Gideon/Projects/Waypoint");
+  assert.equal(vaultProjectDir("External Project"), "Gideon/Projects/External Project");
 });
 
 test("mission mirrors runs and patterns per project, never to the shared vault files", () => {

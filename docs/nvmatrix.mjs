@@ -1,6 +1,6 @@
 // NVIDIA candidate test matrix. Key from env, never printed. Minimal requests.
-const key = (process.env.GIDEON_NVIDIA_API_KEY ?? "").trim();
-if (!key) { console.log("GIDEON_NVIDIA_API_KEY missing"); process.exit(1); }
+const key = (process.env.GIDEON_GIDEON_NVIDIA_API_KEY ?? "").trim();
+if (!key) { console.log("GIDEON_GIDEON_NVIDIA_API_KEY missing"); process.exit(1); }
 const base = "https://integrate.api.nvidia.com/v1";
 const H = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
 

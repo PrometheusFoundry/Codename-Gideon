@@ -649,12 +649,12 @@ pub fn hook_url(hooks: State<HookServer>, id: String, event: String) -> Result<S
 /// Variables child processes must not inherit: Claude Code's session markers (a nested session has no transcripts) and the NVIDIA key,
 /// which only the Rust core uses (`gideon llm` goes through the core, not the console's environment).
 pub fn drop_from_child_env(k: &str) -> bool {
-    k == "CLAUDECODE" || k.starts_with("CLAUDE_CODE_") || k.eq_ignore_ascii_case("NVIDIA_API_KEY")
+    k == "CLAUDECODE" || k.starts_with("CLAUDE_CODE_") || k.eq_ignore_ascii_case("GIDEON_NVIDIA_API_KEY")
 }
 
 /// Commands we start are top-level sessions, even if Gideon was launched from inside Claude Code.
 pub fn strip_claude_session_env(c: &mut std::process::Command) {
-    c.env_remove("NVIDIA_API_KEY"); // unconditional: a key set after Gideon started is still not for children
+    c.env_remove("GIDEON_NVIDIA_API_KEY"); // unconditional: a key set after Gideon started is still not for children
     for (k, _) in std::env::vars() {
         if drop_from_child_env(&k) {
             c.env_remove(k);
@@ -1114,13 +1114,13 @@ pub async fn http_post_json(app: AppHandle, url: String, key: String, body: Stri
     .map_err(|e| e.to_string())?
 }
 
-/// NVIDIA Build free endpoints. The key comes from the NVIDIA_API_KEY environment variable and never leaves the Rust core.
+/// NVIDIA Build free endpoints. The key comes from the GIDEON_NVIDIA_API_KEY environment variable and never leaves the Rust core.
 /// Calls share one budget of 35 a minute (NVIDIA's free tier is ~40/min per key), a 429 is retried once after Retry-After,
 /// and every call is recorded (model, status, time, token usage) in <app data>/llm-usage.jsonl.
 static NV_CALLS: Mutex<std::collections::VecDeque<std::time::Instant>> = Mutex::new(std::collections::VecDeque::new());
 
 pub fn nvidia_api_key() -> Option<String> {
-    std::env::var("NVIDIA_API_KEY").ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty())
+    std::env::var("GIDEON_NVIDIA_API_KEY").ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty())
 }
 
 #[tauri::command]
@@ -1133,7 +1133,7 @@ pub async fn nvidia_post(app: AppHandle, path: String, body: Option<String>, tim
     if path != "models" && path != "chat/completions" {
         return Err("Only models and chat/completions are allowed.".into());
     }
-    let key = nvidia_api_key().ok_or("NVIDIA_API_KEY is not set for Gideon.")?;
+    let key = nvidia_api_key().ok_or("GIDEON_NVIDIA_API_KEY is not set for Gideon.")?;
     let log = usage_log(&app);
     tauri::async_runtime::spawn_blocking(move || nv_blocking(log, key, path, body, timeout_secs)).await.map_err(|e| e.to_string())?
 }
@@ -1697,7 +1697,7 @@ mod hardening_tests {
 
     #[test]
     fn children_do_not_inherit_the_nvidia_key() {
-        assert!(drop_from_child_env("NVIDIA_API_KEY") && drop_from_child_env("nvidia_api_key") && drop_from_child_env("CLAUDECODE"));
+        assert!(drop_from_child_env("GIDEON_NVIDIA_API_KEY") && drop_from_child_env("nvidia_api_key") && drop_from_child_env("CLAUDECODE"));
         assert!(!drop_from_child_env("PATH") && !drop_from_child_env("NVIDIA_VISIBLE_DEVICES"));
     }
 

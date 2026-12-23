@@ -14,7 +14,7 @@
 - Vendoring the 134 files into the repo: 4 MB of text no build needs, and any agent that greps the tree would pull it in.
   Reference copy lives outside the tree at `C:\Users\user\.paddock\ext\awesome-design-md` (no .git).
 - Using a brand's DESIGN.md as Gideon's look: they describe other companies' brands (logos, fonts, signature colours).
-  Patterns only. Gideon keeps the TKNL OS palette.
+  Patterns only. Gideon keeps the client OS palette.
 - The upstream README links a paid "request a DESIGN.md" service (getdesign.md); not used.
 
 ## Safety

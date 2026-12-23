@@ -27,7 +27,7 @@ Integration status: PARTIALLY VERIFIED. Opus delegated to Haiku, Sonnet and NVID
 | Local Ollama | VERIFIED earlier | qwen3.5:2b is the router's free fallback |
 | `paddock` CLI from agents' Git Bash | VERIFIED (fixed in 0.9.5) | it needed python3 (only a Store stub here); now Node |
 | Obsidian vault | VERIFIED | `C:\Users\user\Documents\Obsidian Vault\Gideon\` (7 notes); direct file writes, no plugin |
-| Graphify | PARTIALLY VERIFIED | skill installed; graph exists for TKNL OS only, none for Paddock |
+| Graphify | PARTIALLY VERIFIED | skill installed; graph exists for client OS only, none for Paddock |
 | Named skills | VERIFIED | using-superpowers, brainstorming, writing-plans, test-driven-development, systematic-debugging, verify, review, unslop in ~/.claude/skills; xlsx as a plugin skill |
 | Skill approval boundary | NOT ENFORCED | Claude Code auto-loads every folder in ~/.claude/skills (313 entries) and enabled plugins; nothing stops an agent writing there. 0.9.5 tells GIDEON to draft skills in ~/.claude/skill-proposals/ instead (instruction only) |
 | AGENTS.md | VERIFIED | repo root `AGENTS.md` (12 agents mapped to real invocation) |

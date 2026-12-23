@@ -44,21 +44,21 @@
   },
   {
     "task": "deploy the site",
-    "project": "tknl",
+    "project": "client",
     "expect": [
       "mem-20261001-tk01"
     ]
   },
   {
     "task": "add arabic rtl layout",
-    "project": "tknl",
+    "project": "client",
     "expect": [
       "mem-20261001-tk07"
     ]
   },
   {
     "task": "write supabase migration for new table",
-    "project": "tknl",
+    "project": "client",
     "expect": [
       "mem-20261001-tk03",
       "mem-20261001-tk08"

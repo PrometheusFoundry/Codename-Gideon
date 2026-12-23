@@ -19,16 +19,16 @@ Plan and assessment: `docs/integrations/safo-doia-assessment.md`. The first stat
 ## Left out or deferred, and why
 
 - **Generated agents and installer:** DoIA's generated agents, `install.py` and its generator are not installed. They would be a second agent registry, with pinned models and all four policies in every prompt. `ROSTER` is the single runtime source.
-- **Ollama probe:** SAFO's probe is not needed. Paddock already has a non-loading probe (`loadLocalModels` in `src/pipeline.ts`, `/api/tags`, 3 s), and it re-runs on every pipeline mount and spawn menu.
+- **Ollama probe:** SAFO's probe is not needed. Gideon already has a non-loading probe (`loadLocalModels` in `src/pipeline.ts`, `/api/tags`, 3 s), and it re-runs on every pipeline mount and spawn menu.
 - **Usage meters:** SAFO's meters are left out. They duplicate the Rust `claude_usage`/`codex_usage` commands.
 - **Board modes:** SAFO's `bootstrap`, `reconcile` and `sync` are left out. They mutate GitHub by default (only `--dry-run` stops them).
-- **Hook installer:** `safo hooks install` is left out because it rewrites `~/.claude/settings.json`. The guard rules were ported into Paddock's own hook path, which touches only per-console settings.
+- **Hook installer:** `safo hooks install` is left out because it rewrites `~/.claude/settings.json`. The guard rules were ported into Gideon's own hook path, which touches only per-console settings.
 - **Board audit (DROPPED 2026-10-25):** SAFO does not run on native Windows. See "2026-10-25: SAFO audit dropped" below.
 - **Block mode (DEFERRED):** Block mode for the dispatch check needs a synchronous Rust hook reply, because the hook server answers 204 at once today. It stays off until Stage C data shows warn mode is accurate.
 - **AEGIS skills (INSTALLED 2026-10-25):** `aegis-threat-model` and `aegis-untrusted-input`, approved by the user ("APPROVE AEGIS") and moved from `~/.claude/skill-proposals/` to `~/.claude/skills/`.
 - **Packs:** DoIA packs `linux-platform`, `rf-emcomm` and `gha-security-dast` are left out. The last one returns once CI exists.
 
-## Verification record (cloud copy of Paddock, Linux, Node 22.22.0)
+## Verification record (cloud copy of Gideon, Linux, Node 22.22.0)
 
 | Check | Command | Result |
 |---|---|---|
@@ -60,12 +60,12 @@ Notes:
   - [minor] pass verdicts counted their notes as blocking. They now count as minor.
 - An earlier defect was found by orchestrator review before the reviewer ran. `read_text` refuses files over 2 MB, and a failed read would have wiped the log. The log now rotates at 1.5 MiB, and any non-missing read error skips the row.
 - The fixes were re-reviewed by the orchestrator (claude-opus-5-5) with a mutation check. They were not re-reviewed by a fresh reviewer.
-- **Cross-family CRITIC: NOT RUN.** NVIDIA is not reachable from cloud containers. To run it on the PC, open a Paddock Git Bash console in the repo and run:
-  `paddock llm strong "$(printf 'Adversarial review. Attack: fail-open paths, tests that only check the correct form, two parsers of one input, trust across a boundary, replay, weakened checks, secrets in outputs, sibling call forms, fix-introduced defects. Findings as [blocking|important|minor] path:line, tagged REPRODUCED or SPECULATIVE.\n\n'; cat docs/integrations/stage-ab.diff)"`
+- **Cross-family CRITIC: NOT RUN.** NVIDIA is not reachable from cloud containers. To run it on the PC, open a Gideon Git Bash console in the repo and run:
+  `gideon llm strong "$(printf 'Adversarial review. Attack: fail-open paths, tests that only check the correct form, two parsers of one input, trust across a boundary, replay, weakened checks, secrets in outputs, sibling call forms, fix-introduced defects. Findings as [blocking|important|minor] path:line, tagged REPRODUCED or SPECULATIVE.\n\n'; cat docs/integrations/stage-ab.diff)"`
 
 ## Known limitations
 
-- **Overwrite on every append:** each row rewrites the whole file through `write_file`. A crash mid-write can truncate the log. `tauri-plugin-single-instance` prevents a second Paddock process, so the in-process chain covers concurrency. A Rust append-mode command is the proper fix; it was not done because no Rust can be compiled here.
+- **Overwrite on every append:** each row rewrites the whole file through `write_file`. A crash mid-write can truncate the log. `tauri-plugin-single-instance` prevents a second Gideon process, so the in-process chain covers concurrency. A Rust append-mode command is the proper fix; it was not done because no Rust can be compiled here.
 - **Logging can stop silently:** if the log grows past 2 MB through hand edits, rows are skipped, with only a `console.warn` as notice.
 - **Severity is approximate:** review severity comes from the verdict, not from per-issue tags.
 - **Opus warnings are noisy:** `expensive-model` warns on every architect call, which is by design. If that is too noisy, relax it.
@@ -95,7 +95,7 @@ Full record: `docs/integrations/stage-c-2026-10-24.md`. Early attempts were bloc
 3. reviewer: extra edge-case checks go in a test file run by the project test command, never `node -e`, or else they are marked NOT VERIFIED.
 `npx tsc --noEmit` exit 0, `npm test` exit 0 (41 pass).
 
-### Paddock defects found (not fixed)
+### Gideon defects found (not fixed)
 - After an app restart, an orchestrator console shows its restored screen, but no Claude is running in it. The Mission then types the task into cmd.exe (run 1: "Le fichier spécifié est introuvable.").
 - A Mission whose orchestrator died (app restart or reinstall) stays "working" forever. Only Stop plus a native confirmation clears it, and CDP can't click that confirmation.
 - The external project stray mission (started by a CDP mis-click in run 1) still shows "starting". Clear it with Stop plus OK.
@@ -110,7 +110,7 @@ Full record: `docs/integrations/stage-c-2026-10-24.md`. Early attempts were bloc
 ## Next steps
 
 1. **PC:** build and install the prompt fixes (`npx tauri build`, then the install safety order in CLAUDE.md), then rerun a Stage C task and confirm there are no permission prompts.
-2. **Paddock defects:** relaunch Claude, or refuse delivery, when a restored console has no live process. Auto-stop a mission whose orchestrator is gone. Stop the external project stray mission.
+2. **Gideon defects:** relaunch Claude, or refuse delivery, when a restored console has no live process. Auto-stop a mission whose orchestrator is gone. Stop the external project stray mission.
 3. **Cross-family CRITIC:** rerun with a larger token budget, or keep reasoning off and give it a narrower prompt.
 4. **Once the private GitHub repo exists:** make the first commit and attach the repo. SAFO's read-only `audit`: DROPPED (2026-10-25, see below).
 5. **AEGIS skills:** INSTALLED 2026-10-25 (see above).

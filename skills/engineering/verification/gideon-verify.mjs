@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+// gideon-verify: the agent-facing front door for verification. The engine is scripts/gea.mjs; this adds inspect, snapshot,
+// the regression guard and the feature-map check. Exit codes follow gea: 0 ok, 1 failed, 2 usage, 3 incomplete (not run or blocked).
+//   gideon-verify inspect [--json]                 what is running here and what can be checked
+//   gideon-verify build|test|lint|regression [--task id] [--json]
+//   gideon-verify runtime|performance              NOT_RUN until the runtime harness lands (next PR); never reports PASS
+//   gideon-verify snapshot [--task id]             record the working tree (file hashes) as a baseline
+//   gideon-verify report [id|--last|--list|--verify]
+//   gideon-verify map check|update|list           feature map: validate, accept a review, list
+import { spawnSync, execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseFeature, checkMap, lockDrift, sha } from "./lib/mapcheck.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "..", "..", "..");
+const gea = join(root, "scripts", "gea.mjs");
+const mapDir = join(here, "feature-map");
+const lockFile = join(mapDir, "map.lock.json");
+const unmappedFile = join(mapDir, "unmapped.json");
+const node = process.execPath;
+const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
+const [cmd, ...rest] = process.argv.slice(2);
+if (!cmd) usage("no command");
+const json = rest.includes("--json");
+const arg = (f, d) => { const i = rest.indexOf(f); return i >= 0 && rest[i + 1] ? rest[i + 1] : d; };
+const git = (...a) => { try { return execFileSync("git", a, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
+const callGea = (args) => spawnSync(node, [gea, ...args], { cwd: root, stdio: "inherit" }).status ?? 1;
+
+// ---------- feature map ----------
+function loadMap() {
+  const dir = join(mapDir, "features");
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")).sort() : [];
+  const features = [], errors = [];
+  for (const f of files) {
+    const r = parseFeature(readFileSync(join(dir, f), "utf8"), `feature-map/features/${f}`);
+    errors.push(...r.errors); if (r.feature) features.push(r.feature);
+  }
+  return { features, errors };
+}
+function navIds() {
+  const t = readFileSync(join(root, "src", "nav.ts"), "utf8");
+  const m = /export type NavId = ([^;]+);/.exec(t);
+  return m ? [...m[1].matchAll(/"(\w+)"/g)].map((x) => x[1]) : [];
+}
+function mapFindings() {
+  const { features, errors } = loadMap();
+  const srcFiles = readdirSync(join(root, "src")).filter((f) => /\.tsx?$/.test(f) && !f.endsWith(".d.ts")).map((f) => `src/${f}`);
+  const unmapped = existsSync(unmappedFile) ? JSON.parse(readFileSync(unmappedFile, "utf8")) : {};
+  const out = errors.map((message) => ({ level: "FAIL", message, path: "feature-map" }));
+  out.push(...checkMap({ features, srcFiles, exists: (p) => existsSync(join(root, p)), navIds: navIds(), unmapped }));
+  const lock = existsSync(lockFile) ? JSON.parse(readFileSync(lockFile, "utf8")) : null;
+  const current = currentHashes(features);
+  if (!lock) out.push({ level: "WARN", message: "no map.lock.json yet; run `map update` after reviewing the map", path: "feature-map" });
+  else out.push(...lockDrift(lock, current));
+  return { findings: out, features, current };
+}
+function currentHashes(features) {
+  const h = {};
+  for (const p of new Set(features.flatMap((f) => f.files))) if (existsSync(join(root, p))) h[p] = sha(readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n"));
+  return h;
+}
+
+if (cmd === "map") {
+  const sub = rest[0];
+  if (sub === "list") { const { features } = loadMap(); for (const f of features) console.log(`${f.id.padEnd(18)} ${f.files.length} files, ${f.tests.length} tests  ${f.name}`); }
+  else if (sub === "check") {
+    const { findings } = mapFindings();
+    const fails = findings.filter((f) => f.level === "FAIL");
+    if (json) console.log(JSON.stringify({ status: fails.length ? "FAIL" : "PASS", findings }, null, 2));
+    else { for (const f of findings) console.log(`${f.level} ${f.message} (${f.path})`); console.log(`map: ${fails.length} fail, ${findings.length - fails.length} warn`); }
+    process.exit(fails.length ? 1 : 0);
+  } else if (sub === "update") {
+    const { findings, current } = mapFindings();
+    const fails = findings.filter((f) => f.level === "FAIL");
+    if (fails.length) { for (const f of fails) console.error(`FAIL ${f.message} (${f.path})`); console.error("map update refused: fix the failures first. The lock records that a person or agent read the map against the source."); process.exit(1); }
+    mkdirSync(mapDir, { recursive: true });
+    writeFileSync(lockFile, JSON.stringify(Object.fromEntries(Object.entries(current).sort()), null, 2) + "\n");
+    console.log(`map: lock written for ${Object.keys(current).length} files`);
+  } else usage("map needs check, update or list");
+} else if (cmd === "inspect") {
+  const tl = spawnSync("tasklist", ["/FO", "CSV", "/NH"], { encoding: "utf8" });
+  const procs = (tl.stdout ?? "").split(/\r?\n/).map((l) => l.split('","')[0]?.replace(/^"/, "")).filter(Boolean);
+  const running = procs.filter((p) => /^(gideon|paddock)\.exe$/i.test(p)).length;
+  const tool = (c, a) => { const r = spawnSync(c, a, { encoding: "utf8" }); return r.error ? null : `${r.stdout}${r.stderr}`.trim().split("\n")[0]; };
+  const { findings } = mapFindings();
+  const info = {
+    app: { installedAppRunning: running > 0, processCount: running, note: "never driven or written to by gideon-verify; attach needs an explicit --cdp-port" },
+    tools: { node: process.version, cargo: tool("cargo", ["--version"]), chrome: ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].filter(existsSync) },
+    git: { branch: git("branch", "--show-current"), head: git("rev-parse", "--short", "HEAD"), dirty: git("status", "--porcelain").length > 0 },
+    deps: { nodeModules: existsSync(join(root, "node_modules")) },
+    map: { fail: findings.filter((f) => f.level === "FAIL").length, warn: findings.filter((f) => f.level === "WARN").length },
+    lastEvidence: (() => { try { const d = join(root, ".gea", "evidence"); const f = readdirSync(d).filter((x) => x.endsWith(".json")).sort().at(-1); if (!f) return null; const r = JSON.parse(readFileSync(join(d, f), "utf8")); return { id: r.id, verdict: r.verdict }; } catch { return null; } })(),
+  };
+  if (json) console.log(JSON.stringify(info, null, 2));
+  else { console.log(`installed app running: ${info.app.installedAppRunning ? `yes (${running} process)` : "no"}  (not touched)`); console.log(`node ${info.tools.node}, cargo ${info.tools.cargo ?? "NOT FOUND"}, chrome ${info.tools.chrome.length ? "found" : "NOT FOUND"}`); console.log(`git ${info.git.branch}@${info.git.head}${info.git.dirty ? " (dirty)" : ""}; node_modules ${info.deps.nodeModules ? "present" : "MISSING (npm ci)"}`); console.log(`feature map: ${info.map.fail} fail, ${info.map.warn} warn`); console.log(`last evidence: ${info.lastEvidence ? `${info.lastEvidence.id} ${info.lastEvidence.verdict}` : "none"}`); }
+} else if (["build", "test", "lint"].includes(cmd)) {
+  process.exit(callGea([cmd, ...(arg("--task") ? ["--task", arg("--task")] : []), ...(json ? ["--json"] : [])]));
+} else if (cmd === "regression") {
+  // The full suite, plus a guard: the number of tests must not drop against the last record. A deleted test is not a fix.
+  const prev = (() => { try { const d = join(root, ".gea", "evidence"); const fs2 = readdirSync(d).filter((x) => x.endsWith(".json")).sort().reverse(); for (const f of fs2) { const r = JSON.parse(readFileSync(join(d, f), "utf8")); const c = r.checks?.find((x) => x.id === "regression" && x.status === "PASS"); if (c?.counts?.tests) return c.counts.tests; } } catch {} return null; })();
+  const code = callGea(["regression", ...(arg("--task") ? ["--task", arg("--task")] : []), ...(json ? ["--json"] : [])]);
+  const now = (() => { try { const d = join(root, ".gea", "evidence"); const f = readdirSync(d).filter((x) => x.endsWith(".json")).sort().at(-1); return JSON.parse(readFileSync(join(d, f), "utf8")).checks[0]?.counts?.tests ?? null; } catch { return null; } })();
+  if (code === 0 && prev && now && now < prev) { console.error(`REGRESSION GUARD: test count fell from ${prev} to ${now}. Removed or skipped tests need a stated reason from GIDEON.`); process.exit(1); }
+  process.exit(code);
+} else if (cmd === "runtime" || cmd === "performance") {
+  console.log(`NOT_RUN ${cmd}: the runtime harness is not in this version. Nothing was checked, and this is not a pass.`);
+  process.exit(3);
+} else if (cmd === "snapshot") {
+  const files = git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0").filter(Boolean).filter((f) => !f.startsWith(".gea/") && !f.startsWith(".worktrees/"));
+  const hashes = {};
+  for (const f of files) { try { hashes[f] = sha(readFileSync(join(root, f))); } catch {} }
+  const rec = { schema: "gideon-verify.snapshot/1", task: arg("--task", "adhoc"), at: new Date().toISOString(), head: git("rev-parse", "HEAD"), branch: git("branch", "--show-current"), fileCount: Object.keys(hashes).length, treeHash: sha(JSON.stringify(Object.entries(hashes).sort())), files: hashes };
+  const d = join(root, ".gea", "snapshots"); mkdirSync(d, { recursive: true });
+  const p = join(d, `snap-${rec.at.replace(/[-:.]/g, "").slice(0, 15)}-${rec.task}.json`);
+  writeFileSync(p, JSON.stringify(rec, null, 2) + "\n");
+  console.log(`snapshot: ${rec.fileCount} files, tree ${rec.treeHash}, ${p.replace(root, ".")}`);
+} else if (cmd === "report") {
+  process.exit(callGea(["report", ...rest]));
+} else usage(`unknown command ${cmd}`);

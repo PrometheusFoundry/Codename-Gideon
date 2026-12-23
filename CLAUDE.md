@@ -94,6 +94,14 @@ Missions use `ROSTER` in `src/mission.ts`, not the files above (there ORACLE is 
 - Design kit (2026-12-13): `DESIGN.md` (Gideon's look; read on UI work), `docs/design/references.md` (outside DESIGN.md files, on demand), repo skill `icm-architect`. OpenUI and Freehand assessed, not installed.
 - Rejected: token-optimizer, snyk agent-scan, skills-janitor. Not installed: squeez, claude-code-router. Reasons in `AGENTS.md`.
 
+## Storage and cleanup (user policy 2026-12-23)
+Clean generated waste, not development infrastructure. Applies to this repo only; another repo (for example StageBay) needs the same text added there on purpose.
+- Session start and end: check free disk (`npm run cleanup:report`, read-only) and note the numbers. Flag any generated directory over 5 GB and total build artifacts over 10 GB.
+- Before handoff, remove only what a build recreates: stale `src-tauri/target/tmp`, incremental caches, temp test binaries, profiling and benchmark output, old installers and packaging output, duplicate copies of artifacts. Leave `src-tauri/target/debug` and `release` and the dependency caches alone unless a directory is over 5 GB or a full rebuild is justified. Then `cargo clean` is allowed; say why. Never delete a whole `target` directory out of habit.
+- Never delete: source, `.git`, uncommitted changes, fixtures and test data, docs, config, manifests and lockfiles, databases or app data (`%APPDATA%\com.paddock.app`, `~/.paddock`), release builds kept for distribution, signing material, credentials, or any file whose purpose is unclear. Leave it and report it.
+- Check after cleanup: the target directories shrank, `git status` is unchanged, free disk is measured again. Report the measured recovery; never claim it unmeasured.
+- Every handoff ends with a "Storage & Cleanup Report" (template in `HANDOFF.md`).
+
 ## Knowledge
 - Obsidian vault: `C:\Users\user\Documents\Obsidian Vault`, notes under `Gideon/`. Direct file writes only (no plugin/API).
 - Graphify: skill is installed; no graph exists for Gideon yet (run `/graphify` here to create one; PROPOSED).

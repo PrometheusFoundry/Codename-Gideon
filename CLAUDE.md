@@ -36,7 +36,7 @@ Sessions started from Claude Desktop run inside its MSIX package, so anything th
 - Prefer Bash over PowerShell on this machine, because PowerShell 5 has no `&&` and mangles `~` in `git -C`.
 - Patch files with the Edit tool or raw-string scripts, not fragile shell escaping.
 - Secrets: `NVIDIA_API_KEY` comes from the environment only. Never log it, write it to files, or put it in a prompt.
-- UI follows the client OS palette. Command palette: Ctrl+Shift+P.
+- UI follows the custom dark palette. Command palette: Ctrl+Shift+P.
 
 ## Gideon parameters
 General routing, token and approval rules are in the global file and not repeated here. Operating spec: `docs/master-orchestration-v2.md` (17 agents, approved 2026-10-25). Registry and provider details: `AGENTS.md`. Full agent cards: `docs/claude-md-gideon-parameters.md`.

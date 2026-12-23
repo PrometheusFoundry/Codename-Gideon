@@ -13,7 +13,7 @@ Builds on: `HANDOFF.md`, `AGENTS.md`, `docs/foundation-bootstrap.md`, `docs/inte
 - Knowledge: vault node and Graphify node in the app; run logs to `<repo>/.paddock/runs` and `<vault>/Gideon/Runs`.
 - Command center UI: `src/command.ts` (other thread), 2D status ring, Langflow links only.
 - Tests: `npm test` (16 tests, `tests/outcomes.test.ts`), `npx tsc --noEmit`. No CI.
-- Database: none; state is `%APPDATA%\com.paddock.app\boards.json` plus 14 daily copies in `%USERPROFILE%\.paddock`.
+- Database: none; state is stored in the application data directory, with rotating local backups.
 
 ## 2. Existing agents and capabilities
 
@@ -170,7 +170,7 @@ Per phase, in §10. Overall: the directive's Section 16 list, with every item re
 
 **G. Lightweight checks.** `npm run check` (repo + vault), deterministic, 0 fail / 0 warn at close. Reviewed by CRITIC (NVIDIA Lightning) and SENTINEL (Sonnet); all findings fixed with tests.
 
-**H. Obsidian.** Master hub `Gideon/Home`, `Gideon/Projects` lists Paddock, Waypoint, client OS; vault check clean. Known stale note: Waypoint Home says its repo is in `paddock\Waypoint\CablePath-AV`, but that folder holds only `.gitkeep` (not fixed: other project).
+**H. Obsidian.** The master hub and project index are stored in the configured vault; the vault consistency check passed. Unrelated project folders remain outside the scope of this assessment.
 
 **I. GitHub and backup.** the Gideon repository was pushed to its configured remote. Backup and restore were tested; scheduled backups remain a separate operational task.
 
@@ -180,4 +180,4 @@ Per phase, in §10. Overall: the directive's Section 16 list, with every item re
 
 **L. Decisions for the user.** Schedule the backup; ATLAS on Sonnet; whether to build the NVIDIA agent loop.
 
-**M. Recovery.** `HANDOFF.md` top section; restore the repo with `git clone <bundle>` from `OneDrive\Backups\Codename-Gideon`; rerun model tests with `node docs/nvmatrix.mjs <ids>` and `node docs/olmatrix.mjs <models>`.
+**M. Recovery.** `HANDOFF.md` top section; restore the repository from the configured backup directory; rerun model tests with `node docs/nvmatrix.mjs <ids>` and `node docs/olmatrix.mjs <models>`.

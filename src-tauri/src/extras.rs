@@ -1624,7 +1624,7 @@ mod claude_session_tests {
     }
     #[test]
     fn slug_and_uuid() {
-        assert_eq!(claude_slug("C:\\Users\\user\\gideon"), "C--Users-m-ahmed-gideon");
+        assert_eq!(claude_slug("C:\\Users\\user\\gideon"), "C--Users-user-gideon");
         assert!(is_uuid("2abfef75-1406-43d4-851c-d10c4a402260"));
         for bad in ["", "../../etc/passwd", "2abfef75-1406-43d4-851c-d10c4a40226", "2abfef75_1406-43d4-851c-d10c4a402260", "2abfef75-1406-43d4-851c-d10c4a40226g"] {
             assert!(!is_uuid(bad), "{bad}");
@@ -1697,7 +1697,7 @@ mod hardening_tests {
 
     #[test]
     fn children_do_not_inherit_the_nvidia_key() {
-        assert!(drop_from_child_env("GIDEON_NVIDIA_API_KEY") && drop_from_child_env("nvidia_api_key") && drop_from_child_env("CLAUDECODE"));
+        assert!(drop_from_child_env("GIDEON_NVIDIA_API_KEY") && drop_from_child_env("gideon_nvidia_api_key") && drop_from_child_env("CLAUDECODE"));
         assert!(!drop_from_child_env("PATH") && !drop_from_child_env("NVIDIA_VISIBLE_DEVICES"));
     }
 

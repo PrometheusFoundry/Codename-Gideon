@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Local CI gate. GitHub Actions is off for this repo (no paid minutes, Mubeen 2026-12-11), so this is the check
+// Local CI gate. GitHub Actions is off for this repo (no paid minutes, the maintainer 2026-12-11), so this is the check
 // that must pass before a branch ships. Same steps as .github/workflows/rust.yml, run on this machine.
 //   npm run gate            type-check, lint (oxlint, errors fail; warnings are a backlog), tests, vite build, Rust tests (gideon-core)
 //   npm run gate -- --fast  type-check and tests only

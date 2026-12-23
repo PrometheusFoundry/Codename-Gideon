@@ -70,7 +70,7 @@ An agent never runs `--apply`. Gideon adds a contract rule and a `--disallowedTo
 Plan mode needs only Git Bash; the script prints without calling `gh`. From a clone of SAFO:
 
 ```
-bash scripts/apply-baseline.sh --repo ahmedibnmubeen-ops/codename-gideon
+bash scripts/apply-baseline.sh --repo PrometheusFoundry/Codename-Gideon
 ```
 
 Read this before applying it to Gideon. From the script source:

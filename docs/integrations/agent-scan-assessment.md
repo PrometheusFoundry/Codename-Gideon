@@ -1,6 +1,6 @@
 # Integration assessment — agent-scan (Snyk, formerly mcp-scan)
 
-- Source: https://github.com/snyk/agent-scan, clone `C:\Users\m.ahmed\ext\agent-scan` at `df474d3` (pyproject `snyk-agent-scan` 0.7.4, tag `v0.7.4-snapshot-d5f80ba-1992`), Apache-2.0 (`TERMS.md` also applies).
+- Source: https://github.com/snyk/agent-scan, clone `C:\Users\user\ext\agent-scan` at `df474d3` (pyproject `snyk-agent-scan` 0.7.4, tag `v0.7.4-snapshot-d5f80ba-1992`), Apache-2.0 (`TERMS.md` also applies).
 - Decided: **AVOID for scans; local `inspect` only if ever needed.**
 - Status: assessment VERIFIED from source and docs. agent-scan was NOT run (it uploads).
 

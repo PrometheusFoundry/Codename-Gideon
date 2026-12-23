@@ -95,7 +95,7 @@ Missions use `ROSTER` in `src/mission.ts`, not the files above (there ORACLE is 
 - Rejected: token-optimizer, snyk agent-scan, skills-janitor. Not installed: squeez, claude-code-router. Reasons in `AGENTS.md`.
 
 ## Knowledge
-- Obsidian vault: `C:\Users\user\Documents\Obsidian Vault`, notes under `Gideon/`. Direct file writes only (no plugin/API).
+- Obsidian vault: `${HOME}/Documents/Obsidian Vault`, notes under `Gideon/`. Direct file writes only (no plugin/API).
 - Graphify: skill is installed; no graph exists for Gideon yet (run `/graphify` here to create one; PROPOSED).
 
 ## Reporting

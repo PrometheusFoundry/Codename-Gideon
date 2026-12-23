@@ -80,10 +80,10 @@ No Rust, settings, user data or `~/.claude` files were changed.
 
 ## Stage C result (2026-10-24)
 
-Full record: `docs/integrations/stage-c-2026-10-24.md`. Runs 1 and 2 were blocked; run 3 (Paddock 0.9.10) completed.
-- Task: add a pure `slugify(s)` in a new `text.js`, with `text.test.js`, run by `npm test`. Mission `mvmznutg`, @@DONE 23:00:32Z, outcome done.
-- Outcomes log: 3 `dispatch` rows (coder sonnet, tester haiku, reviewer sonnet) and 1 `mission` row (claude-opus-5-5, 219,045 tokens). 0 warnings, no secrets. VERIFIED.
-- Run log: `pipe-test/.paddock/runs/mission-mvmznutg-mvmzooee.md`. The vault copy `Gideon/Runs/` is byte-identical. VERIFIED.
+Full record: `docs/integrations/stage-c-2026-10-24.md`. Early attempts were blocked; a later run completed.
+- Task: add a pure `slugify(s)` helper with unit tests and run the project test suite. The completed run recorded a successful outcome.
+- Outcomes log: dispatch and mission outcomes were recorded. No warnings or secret-like values were reported. VERIFIED.
+- Run log: persisted successfully and matched its configured vault copy. VERIFIED.
 - tester: EXIT=0, pass. reviewer: SPEC pass, QUALITY pass, no blocking issues.
 - Tokens: opus 89.8k, sonnet 84.9k, haiku 44.3k. Wall time 12 min, mostly waiting on 2 permission prompts that the user approved.
 - The mission row's `note` is cut mid-sentence and keeps raw terminal spacing (minor).

@@ -5,7 +5,7 @@ Trust through evidence. GEA is how Gideon checks that a coding agent's work is c
 - GIDEON stays the only orchestrator (`docs/invariants.md` rule 3). It plans, delegates and decides accept, reject or send back.
 - Agents do the work. They never mark their own work verified (`AGENTS.md` rules for every agent).
 - GEA supplies the standard verification command, the evidence record, the rules and the reports. It reports what ran. It does not decide.
-- Mubeen keeps approval for pushes, merges, installs, deletes, data-format changes and releases (`docs/invariants.md` rule 9).
+- the maintainer keeps approval for pushes, merges, installs, deletes, data-format changes and releases (`docs/invariants.md` rule 9).
 
 Status: Phase A (verification CLI and evidence) is built. Phases B to F are planned below. Status words are the ones in `AGENTS.md`.
 
@@ -62,7 +62,7 @@ Status: Phase A (verification CLI and evidence) is built. Phases B to F are plan
 
 ## Plan
 
-Each phase is one draft PR on its own branch from main, and leaves the app working. `npm run gate` passes before each push. Mubeen merges.
+Each phase is one draft PR on its own branch from main, and leaves the app working. `npm run gate` passes before each push. the maintainer merges.
 
 | Phase | Content | Acceptance |
 |---|---|---|
@@ -70,10 +70,10 @@ Each phase is one draft PR on its own branch from main, and leaves the app worki
 | B. Knowledge | Feature map (`docs/gea/feature-map.json` plus a validator in the gate), engineering playbooks in `docs/gea/playbooks/`, standard agent handoff format | The validator fails on a missing file reference or an undocumented module; the ambiguous-bug scenario resolves through the map |
 | C. Enforcement | Architecture rules as tests: pure modules stay free of DOM and Tauri, dependency boundaries, no circular imports, a `lint` check that replaces NOT_RUN | A prohibited import fails the gate; recurring mistakes get a rule |
 | D. Gardening | `scripts/gardener.mjs`: dead exports, duplicate code, circular imports, unused dependencies, stale doc references; a report with severity; paved-path list | A report is produced from real data; a recurring pattern yields a proposed rule |
-| E. Orchestration | Wire GEA records into `evidence.ts` and the pipeline: `completionVerdict` reads the record; bounded correction loop; GIDEON accepts only on VERIFIED | A failing run goes back to the agent with locations; after the retry limit it escalates to Mubeen; no agent can mark itself accepted |
+| E. Orchestration | Wire GEA records into `evidence.ts` and the pipeline: `completionVerdict` reads the record; bounded correction loop; GIDEON accepts only on VERIFIED | A failing run goes back to the agent with locations; after the retry limit it escalates to the maintainer; no agent can mark itself accepted |
 | F. Interface and events | Engineering Assurance page in the existing UI from real `.gea/` data; local event hooks (CI failure, PR, scheduled gardening) that create tasks and need approval to run | Page shows real records only; an event cannot run code or deploy without approval |
 
-Out of scope unless Mubeen asks: Slack, Datadog, Sentry, PlanetScale, building or installing the app, any StageBay, CablePath or TKNL work.
+Out of scope unless the maintainer asks: Slack, Datadog, Sentry, PlanetScale, building or installing the app, any StageBay, CablePath or TKNL work.
 
 ## Phase A: the verification CLI
 

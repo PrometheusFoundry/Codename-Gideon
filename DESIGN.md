@@ -7,7 +7,7 @@ wins and this file is fixed. Format follows the DESIGN.md convention (VoltAgent/
 ## Overview
 A dark, quiet command center for a live operator: grey grounds, tone-separated cards, one coral accent used sparingly,
 status colours that mean one thing each. Dense but calm; nothing moves unless something changed. Palette lineage:
-TKNL OS (`tknl-os/src/shared_tokens.html`). Light theme exists (`:root[data-theme="light"]`), warm off-white.
+client OS (`tknl-os/src/shared_tokens.html`). Light theme exists (`:root[data-theme="light"]`), warm off-white.
 
 ## Colors (dark)
 | Role | Token | Value | Rule |

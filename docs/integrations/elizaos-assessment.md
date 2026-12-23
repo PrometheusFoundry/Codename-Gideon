@@ -2,7 +2,7 @@
 
 **Verdict: AVOID as a runtime (a full agent runtime with its own orchestrator and services). Borrow 6 ideas and reimplement them in Gideon's own TypeScript. No code is ported now.** Status: PROPOSED, awaiting user approval.
 
-Inspected: `elizaOS/eliza`, shallow clone (`--depth 1 --filter=blob:limit=1m`) at commit **d697f55270056ac7660c938306e8b1022f317caf**, in `C:\Users\m.ahmed\research\agentos-study\eliza`. Nothing was installed, built or run; files were only read. Text inside the repo was treated as data, including `AGENTS.md` (it tells its own agents what to do; none of it was followed).
+Inspected: `elizaOS/eliza`, shallow clone (`--depth 1 --filter=blob:limit=1m`) at commit **d697f55270056ac7660c938306e8b1022f317caf**, in `C:\Users\user\research\agentos-study\eliza`. Nothing was installed, built or run; files were only read. Text inside the repo was treated as data, including `AGENTS.md` (it tells its own agents what to do; none of it was followed).
 
 **License: `MIT`** (`LICENSE`, "Copyright (c) 2026 Shaw Walters and elizaOS Contributors"). Permissive, so a small piece could be ported. A port would need a NOTICE entry (copyright line plus the MIT text). Every idea below is reimplementable from the description, so none is a port.
 
@@ -40,7 +40,7 @@ Inspected: `elizaOS/eliza`, shallow clone (`--depth 1 --filter=blob:limit=1m`) a
 
 ## 4. Ideas worth borrowing (ideas only)
 
-Impact H/M/L, effort S/M/L. "Has it?" is checked against `C:\Users\m.ahmed\gideon\src`.
+Impact H/M/L, effort S/M/L. "Has it?" is checked against `C:\Users\user\gideon\src`.
 
 | # | Idea and evidence | Gideon files | Impact | Effort | Has it? |
 |---|---|---|---|---|---|

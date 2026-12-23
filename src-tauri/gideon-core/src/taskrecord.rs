@@ -182,7 +182,7 @@ pub fn render_task_note(r: &TaskRecord) -> String {
     if let Some(v) = r.verdict.as_deref().filter(|s| !s.is_empty()) { o.extend([format!("Verdict: {}", md(v, 120)), String::new()]); }
     if let Some(g) = r.gates.as_deref().filter(|s| !s.is_empty()) { o.extend([md(g, 300), String::new()]); }
     o.extend([format!("Outcome: {}", outcome_label(r)), String::new()]);
-    let owner = if r.state == "awaiting_approval" { "Mubeen" } else { "GIDEON" };
+    let owner = if r.state == "awaiting_approval" { "User" } else { "GIDEON" };
     o.extend(["## Next steps".into(), String::new()]);
     o.extend(std::iter::once(next_action(r)).chain(r.incomplete.iter().cloned()).chain(r.failures.iter().map(|f| format!("Failure: {f}"))).map(|x| format!("- {}, owner {owner}", md(&x, 400))));
     o.push(String::new());

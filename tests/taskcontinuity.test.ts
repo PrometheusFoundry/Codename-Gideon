@@ -53,7 +53,7 @@ test("Phase 4 wiring: briefs number criteria, verifiers return EVIDENCE rows, th
   assert.equal((m.match(/end with one line per criterion, exactly: EVIDENCE AC-n \| PASS or FAIL/g) ?? []).length, 2, "tester and reviewer prompts");
   assert.ok(m.includes("'AC-1: ...', 'AC-2: ...'") && m.includes("never the coder's summary"), "contract asks GIDEON for numbered criteria");
   assert.ok(m.includes("it is not optional for these"), "mandatory adversarial review for risky areas");
-  assert.ok(m.includes("parseAcs(String(ti.prompt") && m.includes("missionVerdict(c.subs, c.wrote, acIds)") && m.includes("no verifier PASS for"));
+  assert.ok(m.includes("parseAcs(String(ti.prompt") && m.includes("missionVerdict(c.subs, c.wrote, acIds, c.gea)") && m.includes("no verifier PASS for"));
   assert.ok(m.includes("slice(0, 2400)"), "a verifier's EVIDENCE lines are not cut off");
   assert.ok(m.includes("NOT RUN: no verifier row"), "task note lists every criterion");
   assert.ok(o.includes('"acceptance": 2-5 short, checkable') && o.includes("AC-${i + 1}: ${a}"), "Team run plans and briefs carry criteria");

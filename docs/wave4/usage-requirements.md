@@ -1,6 +1,6 @@
 # Wave 4: usage inside Gideon (requirements)
 
-Status: DRAFT for GIDEON review. Requested by Mubeen, 2026-11-07. Nothing is implemented.
+Status: DRAFT for GIDEON review. Requested by the maintainer, 2026-11-07. Nothing is implemented.
 Evidence: read src/models.ts, src/budget.ts, src/router.ts, src/mission.ts (updateTokens, totals), src/command.ts (budgetCard, providerCards, models), src-tauri/src/extras.rs (log_line, nvidia_post, mission_tokens), src-tauri/src/freeproxy.rs (log_llm call sites). Not run: no tests, no app run.
 
 ## Goal
@@ -56,5 +56,5 @@ Show inside Gideon: (a) provider usage across configured routes (limits, tokens,
 
 ## Open questions (max 3)
 1. **Detail page location:** extend the existing Models page (src/command.ts `models()`), or add a new Usage entry to NAV?
-2. **Claude cost:** does Mubeen want an estimated USD figure from a dated price table (needs a source for prices), or tokens only?
+2. **Claude cost:** does the maintainer want an estimated USD figure from a dated price table (needs a source for prices), or tokens only?
 3. **Direct Ollama logging (R5):** may `ollama()` in src/router.ts write to `llm-usage.jsonl` like the free-mode proxy does? This file is read by scripts/perf.mjs, so the row format must stay the same.

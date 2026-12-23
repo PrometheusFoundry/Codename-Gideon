@@ -2,7 +2,7 @@
 
 Date: 2026-12-12. Result: **success rules NOT MET**. The agent briefs cost more and showed no measured gain, so they are off by default.
 
-Mubeen ran both runs in a normal terminal: `node scripts/bench/run.mjs --label before`, then `--label after --layer`. The table shows one run per side of eight tasks, on Sonnet with the app's real roster and contract. Raw data: `scripts/bench/results/before.json` and `after.json`.
+the maintainer ran both runs in a normal terminal: `node scripts/bench/run.mjs --label before`, then `--label after --layer`. The table shows one run per side of eight tasks, on Sonnet with the app's real roster and contract. Raw data: `scripts/bench/results/before.json` and `after.json`.
 
 | # | Task | Tokens before | Tokens after | Change | USD before | USD after | Score before | Score after |
 |---|---|---|---|---|---|---|---|---|
@@ -18,7 +18,7 @@ Mubeen ran both runs in a normal terminal: `node scripts/bench/run.mjs --label b
 
 ## Second run with the briefs
 
-Mubeen ran the `after` side again (`after-2.json`). The `before` side has one run.
+the maintainer ran the `after` side again (`after-2.json`). The `before` side has one run.
 
 | | Before | After, run 1 | After, run 2 |
 |---|---|---|---|

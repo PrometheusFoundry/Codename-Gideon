@@ -2555,7 +2555,7 @@ getCurrentWindow().onCloseRequested(async (e) => {
 }).catch(() => {});
 
 // ---------- workspace sidebar (projects → workspaces, with branch, ports, unread, last notification) ----------
-// The workspaces sidebar is always on (Mubeen, 2026-11-25): every call shows it, on every page.
+// The workspaces sidebar is always on (the maintainer, 2026-11-25): every call shows it, on every page.
 function toggleSidebar(_?: boolean) {
   $("#sidebar").hidden = false;
   document.body.classList.add("withSidebar");

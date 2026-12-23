@@ -30,13 +30,13 @@ Sessions started from Claude Desktop run inside its MSIX package, so anything th
 
 ## Rules
 - Before pushing or running `/ship`, run `/code-review` on the branch and fix valid findings. Review rules: `REVIEW.md`; invariants every change keeps: `docs/invariants.md`.
-- Commit only when asked or as part of Claude Ship: run `/ship` without asking once a branch is finished and `npm run gate` passes (user rule 2026-12-01, `docs/integrations/claude-ship.md`); it commits, pushes the feature branch and opens a draft PR. Never push otherwise. Never merge: Mubeen merges PRs. Several threads share one source tree, so never run `git checkout`, `stash` or `restore` over files another thread changed; work in a worktree. These two are enforced by deny rules and not by this sentence alone: see `docs/integrations/claude-dev-rethinking-best-practices.md`.
+- Commit only when asked or as part of Claude Ship: run `/ship` without asking once a branch is finished and `npm run gate` passes (user rule 2026-12-01, `docs/integrations/claude-ship.md`); it commits, pushes the feature branch and opens a draft PR. Never push otherwise. Never merge: the maintainer merges PRs. Several threads share one source tree, so never run `git checkout`, `stash` or `restore` over files another thread changed; work in a worktree. These two are enforced by deny rules and not by this sentence alone: see `docs/integrations/claude-dev-rethinking-best-practices.md`.
 - Involve agents by need, not by count (user decision 2026-12-11, replaces the 2026-11-08 "all 17 agents in every wave" rule): pick the sub-agents whose context the task needs, skip the rest, report only the ones that ran. Delegation to Haiku/Sonnet sub-agents stays, whichever model the main session runs on.
 - The repo is public (2026-12-22). Commits, PR bodies, docs and notes must not contain Claude session or project-thread links (`claude.ai/code/session_...`), `Claude-Session:` trailers, `claude-projects-attribution` markers or "Requested by ... project thread" lines. Product features that mention Remote Control or `claude.ai/code` in general are fine.
 - Prefer Bash over PowerShell on this machine, because PowerShell 5 has no `&&` and mangles `~` in `git -C`.
 - Patch files with the Edit tool or raw-string scripts, not fragile shell escaping.
-- Secrets: `NVIDIA_API_KEY` comes from the environment only. Never log it, write it to files, or put it in a prompt.
-- UI follows the TKNL OS palette. Command palette: Ctrl+Shift+P.
+- Secrets: `GIDEON_GIDEON_NVIDIA_API_KEY` comes from the environment only. Never log it, write it to files, or put it in a prompt.
+- UI follows the client OS palette. Command palette: Ctrl+Shift+P.
 
 ## Gideon parameters
 General routing, token and approval rules are in the global file and not repeated here. Operating spec: `docs/master-orchestration-v2.md` (17 agents, approved 2026-10-25). Registry and provider details: `AGENTS.md`. Full agent cards: `docs/claude-md-gideon-parameters.md`.
@@ -95,7 +95,7 @@ Missions use `ROSTER` in `src/mission.ts`, not the files above (there ORACLE is 
 - Rejected: token-optimizer, snyk agent-scan, skills-janitor. Not installed: squeez, claude-code-router. Reasons in `AGENTS.md`.
 
 ## Knowledge
-- Obsidian vault: `C:\Users\m.ahmed\Documents\Obsidian Vault`, notes under `Gideon/`. Direct file writes only (no plugin/API).
+- Obsidian vault: `C:\Users\user\Documents\Obsidian Vault`, notes under `Gideon/`. Direct file writes only (no plugin/API).
 - Graphify: skill is installed; no graph exists for Gideon yet (run `/graphify` here to create one; PROPOSED).
 
 ## Reporting

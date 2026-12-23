@@ -1,4 +1,4 @@
-// The agent crew: eighteen named personas (from Mubeen's character sheet, 2026-10-25) that every agent, sub-agent
+// The agent crew: eighteen named personas (from the maintainer's character sheet, 2026-10-25) that every agent, sub-agent
 // type, pipeline stage and Claude thread maps onto. Pure data, so the hive, the flow and the tests share one source.
 
 export type Head = "swept" | "short" | "bun" | "long" | "bald" | "helmet" | "openhelmet" | "hood";

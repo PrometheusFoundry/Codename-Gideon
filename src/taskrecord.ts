@@ -250,7 +250,7 @@ export function renderTaskNote(r: TaskRecord): string {
   if (r.verdict) o.push(`Verdict: ${md(r.verdict, 120)}`, "");
   if (r.gates) o.push(md(r.gates, 300), "");
   o.push(`Outcome: ${outcomeLabel(r)}`, "");
-  const owner = r.state === "awaiting_approval" ? "Mubeen" : "GIDEON";
+  const owner = r.state === "awaiting_approval" ? "the maintainer" : "GIDEON";
   o.push("## Next steps", "", ...[nextAction(r), ...r.incomplete, ...r.failures.map((f) => `Failure: ${f}`)].map((x) => `- ${md(x, 400)}, owner ${owner}`), "");
   o.push("## Handoffs", "", ...bullets(r.handoffs, "None"), "");
   return o.join("\n");

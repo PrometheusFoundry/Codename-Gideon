@@ -152,7 +152,7 @@ export async function askTier(s: Settings, tier: Tier | string, prompt: string, 
   }
 }
 
-/** Who answers the chat. "auto" is Mubeen's standing order: Opus, then the local model, then NVIDIA; free mode skips Opus. Anything else is that one model or tier. */
+/** Who answers the chat. "auto" is the maintainer's standing order: Opus, then the local model, then NVIDIA; free mode skips Opus. Anything else is that one model or tier. */
 export function chatOrder(s: Settings): string[] {
   const m = String(s.chatModel ?? "").trim();
   if (m && m !== "auto") return [TIERS.includes(m as Tier) ? routeFor(s, m as Tier) : m].filter(Boolean);

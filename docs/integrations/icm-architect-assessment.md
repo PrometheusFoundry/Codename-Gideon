@@ -1,7 +1,7 @@
 # Integration assessment — icm-architect (RinDig)
 
 - Source: https://github.com/RinDig/icm-architect @ `8bc2f56`, MIT (Jake Van Clief). Method paper arXiv:2603.16021.
-- Decided 2026-12-13: **ADOPTED — vendored as a project skill for ATLAS** (`.claude/skills/icm-architect/`). Mubeen asked to install it into the design agent; ATLAS is Gideon's design agent.
+- Decided 2026-12-13: **ADOPTED — vendored as a project skill for ATLAS** (`.claude/skills/icm-architect/`). the maintainer asked to install it into the design agent; ATLAS is Gideon's design agent.
 
 ## What it is
 A single Claude skill (SKILL.md ~13 KB, 4 reference files, 14 templates, 4 standard-library Python scripts). It designs
@@ -19,8 +19,8 @@ a `CONTEXT.md` contract per stage (inputs, process, outputs, check), checks writ
 - ATLAS gets it as a "when needed" skill (CLAUDE.md table). SCRIBE may use it for the Obsidian vault.
 - Only the frontmatter description is in context until it fires. Upstream's is ~95 words; shortened to ~35
   (the one edit to upstream text, plus an appended "Gideon notes" section). Body and references load only when invoked.
-- Overlap: Gideon's own handoff/vault conventions. Not applied to Gideon's repo or vault; that needs Mubeen's OK.
+- Overlap: Gideon's own handoff/vault conventions. Not applied to Gideon's repo or vault; that needs the maintainer's OK.
 
 ## Wiring
 `.claude/skills/icm-architect/`, `docs/third-party/NOTICE-icm-architect.md`, CLAUDE.md ATLAS row, AGENTS.md decision entry.
-Reference copy without .git at `C:\Users\m.ahmed\.paddock\ext\icm-architect` (the PC has no GitHub network from Claude's shell).
+Reference copy without .git at `C:\Users\user\.paddock\ext\icm-architect` (the PC has no GitHub network from Claude's shell).

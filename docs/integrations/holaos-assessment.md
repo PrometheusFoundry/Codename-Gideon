@@ -2,7 +2,7 @@
 
 **Verdict: IDEAS ONLY. No code port, no dependency. Borrow 6 UX ideas and reimplement them from scratch.** Status: PROPOSED, awaiting user approval.
 
-Inspected: `holaboss-ai/holaOS`, commit **6fc5431f59e40b7f9b44b6cfac2749a4bff32348** (HEAD of default branch), shallow clone at `C:\Users\m.ahmed\research\agentos-study\holaos`. Nothing was installed, built or run; files were only read and treated as data.
+Inspected: `holaboss-ai/holaOS`, commit **6fc5431f59e40b7f9b44b6cfac2749a4bff32348** (HEAD of default branch), shallow clone at `C:\Users\user\research\agentos-study\holaos`. Nothing was installed, built or run; files were only read and treated as data.
 
 **License: "Modified Apache 2.0" (`LICENSE`). This is NOT an SPDX identifier and NOT permissive.** It adds conditions: (a) no hosted service to third parties and no embedding "as a component of a product or service that is sold, licensed, or otherwise commercially distributed" without written authorization; (b) the logo/copyright in the `desktop/` frontend may not be removed; (c) contributors agree the producer may change the license. Verdict on code: **never copy code from it** (treat like a restricted license). Ideas and UX patterns are not covered by copyright, so reimplementing them is fine. The README also says `desktop/` is the frontend, but the repo actually has `apps/desktop/`; the license text refers to a path that does not exist (inference: stale wording).
 

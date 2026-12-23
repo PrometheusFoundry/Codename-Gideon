@@ -1,7 +1,7 @@
 ---
 title: Second-brain architecture decisions
 date: 2026-11-22
-status: PROPOSED. Each decision becomes ACCEPTED only when Mubeen approves it.
+status: PROPOSED. Each decision becomes ACCEPTED only when the maintainer approves it.
 related: [second-brain-comparison.md, gideon-memory-architecture.md, second-brain-implementation-plan.md]
 ---
 

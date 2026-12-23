@@ -582,7 +582,7 @@ index 3aae5c9..2529a86 100644
    routeLight: "nv:nvidia/nemotron-3.5-lightning-30b-a3b", routeGeneral: "nv:openai/gpt-oss-20b", routeStrong: "nv:nvidia/nemotron-3.5-super-vl-120b-a12b",
    routeFallback: "local:qwen3.5:2b", nvidiaModels: "nvidia/nemotron-3.5-lightning-30b-a3b, openai/gpt-oss-20b, nvidia/nemotron-3.5-super-vl-120b-a12b",
 +  langflowLinks: "",
-   vaultPath: "C:/Users/m.ahmed/Documents/Obsidian Vault",
+   vaultPath: "C:/Users/user/Documents/Obsidian Vault",
    roles: [
      "Architect: Plan the approach before any code: components, data flow, risks. Write the plan; don't implement unless asked.",
 @@ -68,7 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {

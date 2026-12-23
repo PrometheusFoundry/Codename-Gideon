@@ -1,7 +1,7 @@
 # Rust migration: feature-parity checklist
 
 Written by SENTINEL, 2026-12-06. Branch `claude/project-thread-1dxdsi`, worktree `.claude/worktrees/rust`, working tree at HEAD `12b4fe1` plus uncommitted changes (slice-1 TS clean-up, and FORGE's slice-2 work in progress).
-Rule from Mubeen: the TypeScript-to-Rust migration drops no feature. This file lists every user-visible feature or behaviour of each slice, where it lives, what guards it, and where it stands in Rust.
+Rule from the maintainer: the TypeScript-to-Rust migration drops no feature. This file lists every user-visible feature or behaviour of each slice, where it lives, what guards it, and where it stands in Rust.
 
 ## How to read this
 
@@ -21,7 +21,7 @@ Slice 2 is a snapshot. FORGE was editing `src-tauri/gideon-core/src/taskrecord.r
 | Check | Result |
 |---|---|
 | `node --test --experimental-strip-types tests/*.test.ts` in this worktree | 349 tests, 348 pass, 1 fail. The one failure is `tests/csp.test.ts:6` (ENOENT `node_modules/onnxruntime-web/package.json`): this worktree has no `node_modules`. Environmental, not a regression. |
-| `tsc --noEmit` (using `C:\Users\m.ahmed\gideon\node_modules\.bin\tsc`, found by parent-folder resolution) | exit 0, no output. |
+| `tsc --noEmit` (using `C:\Users\user\gideon\node_modules\.bin\tsc`, found by parent-folder resolution) | exit 0, no output. |
 | `cargo test -p gideon-core --offline` (separate target dir in the scratchpad, so FORGE's build was not disturbed) | 35 passed, 0 failed: unit 1, `parity` 3, `parity_core` 12, `parity_learning` 8, `parity_memorycli` 5, `parity_recall` 3, `scan_linear` 3. FORGE's untracked `taskrecord.rs` compiled in that run, but it has no tests yet. |
 | `cargo test --lib` in `src-tauri` (37 `#[test]`s: `memory_cmd.rs` 6, `extras.rs` 10, `scope.rs` 8, `freeproxy.rs` 13) | NOT RUN. It needs the full Tauri build (about 3 GB commit memory) and would collide with FORGE's edits. `npm test` does not run it either (`test:rust` is `-p gideon-core` only); only CI's `cargo test --lib` does. |
 | `npm run check`, installed-app smoke test | NOT RUN. |

@@ -3,7 +3,7 @@
 For ATLAS when a UI question needs an outside pattern. Gideon's own rules are in `/DESIGN.md`; these are inspiration,
 never a look to copy (no logos, brand fonts or signature colours).
 
-- Local copy: `C:\Users\m.ahmed\.paddock\ext\awesome-design-md\design-md\<site>\DESIGN.md`
+- Local copy: `C:\Users\user\.paddock\ext\awesome-design-md\design-md\<site>\DESIGN.md`
   (VoltAgent/awesome-design-md @ `f263c87`, MIT, 134 sites; outside the source tree, not loaded by anything).
 - Online: `https://raw.githubusercontent.com/VoltAgent/awesome-design-md/f263c87/design-md/<site>/DESIGN.md`.
 

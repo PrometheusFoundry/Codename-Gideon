@@ -1,6 +1,6 @@
 # Integration assessment — Token Optimizer (alexgreensh/token-optimizer)
 
-- Source: https://github.com/alexgreensh/token-optimizer, commit `50e19d9` (2026-12-09), `package.json` version 5.13.87. Clone at `C:\Users\m.ahmed\ext\token-optimizer`, read-only. License: PolyForm Noncommercial 1.0.0 plus a small-business permission (see "License").
+- Source: https://github.com/alexgreensh/token-optimizer, commit `50e19d9` (2026-12-09), `package.json` version 5.13.87. Clone at `C:\Users\user\ext\token-optimizer`, read-only. License: PolyForm Noncommercial 1.0.0 plus a small-business permission (see "License").
 - Decided: **AVOID (do not install).** Ideas may be borrowed by reference; no code or hook from it is adopted. Proposed by INTEGRATOR, not yet confirmed by the user.
 - Status: assessment from reading source and docs only. Nothing was run: no `install.sh`, no `measure.py`, no hooks. Every claim below is from file reads (VERIFIED by source) unless tagged otherwise. All benchmark figures are the vendor's own claims, not measured here.
 
@@ -24,7 +24,7 @@ Claim (`PRIVACY.md:5-8`): no telemetry, no analytics. Source agrees: `HOOKS.md:9
 ## License
 PolyForm Noncommercial 1.0.0 (`LICENSE`), plus `LICENSE-SMALL-BUSINESS.md`: internal business use only if the organisation has fewer than 5 people AND under US$20,000 revenue per month (`LICENSE-SMALL-BUSINESS.md` "Small business permission").
 - Personal, hobby and research use with no anticipated commercial application is allowed (`LICENSE` "Personal Uses").
-- **Not clear for this setup.** Gideon is used alongside employer work (TKNL OS, CablePath-AV in the project memory). Use inside an employer's workflow is a commercial purpose unless the employer qualifies under the small-business permission. If Mubeen uses it only for strictly personal projects it is allowed. This needs the user's own judgement; it is a legal reading, not legal advice.
+- **Not clear for this setup.** Gideon is used alongside employer work (client OS, CablePath-AV in the project memory). Use inside an employer's workflow is a commercial purpose unless the employer qualifies under the small-business permission. If Mubeen uses it only for strictly personal projects it is allowed. This needs the user's own judgement; it is a legal reading, not legal advice.
 - Obligations: a copy of the terms (or the URL) and the line `Required Notice: Copyright Alex Greenshpun (https://linkedin.com/in/alexgreensh)` must travel with any copy you distribute. Private use that is not distributed triggers no notice duty. Gideon ships to nobody, so vendoring code would create a notice duty and a noncommercial restriction on Gideon itself. Do not vendor.
 
 ## Overlap with Gideon

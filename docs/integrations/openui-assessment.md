@@ -24,7 +24,7 @@ Vue, Svelte, Angular, SwiftUI, Compose; `lang-core` is framework-agnostic with n
 - `@openuidev/observability-cloud` ships events to Thesys's hosted gateway: never use.
 - Its quick start is `npx @openuidev/cli@latest create` — an unpinned `@latest`, which AGENTS.md forbids.
 
-## If pursued (PROPOSED, needs Mubeen)
+## If pursued (PROPOSED, needs the maintainer)
 Spike in phase 3: pin `@openuidev/lang-core` exactly, telemetry off, 4-6 Gideon card components rendered by a ~200-line
 vanilla renderer, measure tokens against plain markdown on 10 real GIDEON answers; adopt only if it is not more expensive.
 Owner: ATLAS (design) then FORGE; AEGIS reviews the dependency.

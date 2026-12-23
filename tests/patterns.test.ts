@@ -9,7 +9,7 @@ const POLLUTED = `## 2026-11-01 Verify and commit clamp and slugify WIP
 Fresh reviewer before commit found clamp accepting NaN and non-number input; fixed test-first, re-reviewed, then committed five named files on a new branch.
 Agents: Explore/haiku, tester/haiku, reviewer/sonnet, coder/sonnet, coder/haiku.
 Gotcha: passing tests hid the gap; stage files by name because the repo root holds a stray untracked env-style file.
-Constraints: edit no other file. Do not open Usersm.ahmed.paddock.
+Constraints: edit no other file. Do not open Usersuser.paddock.
 Ownership: that one file only.
 Done when: the entry is at the end of the file.
 `;

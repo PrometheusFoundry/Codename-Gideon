@@ -125,6 +125,6 @@ Then run the form's own checks, in its reference. If a step fails, fix the struc
 
 - Vendored from RinDig/icm-architect @ `8bc2f56` (MIT, see `LICENSE` here and `docs/third-party/NOTICE-icm-architect.md`). Owner: ATLAS; SCRIBE may use it for vault structure.
 - This is a structuring method, not an orchestrator. GIDEON and `ROSTER` stay the only planner. Its line "one agent replaces a multi-agent framework" describes the workspaces it builds, not Gideon.
-- Never run Restructure mode on Gideon's own repo, `AGENTS.md`, `CLAUDE.md` or the Obsidian vault without Mubeen's approval of the migration map (its own step 5). Do not turn Gideon's `CLAUDE.md` into a pointer.
+- Never run Restructure mode on Gideon's own repo, `AGENTS.md`, `CLAUDE.md` or the Obsidian vault without the maintainer's approval of the migration map (its own step 5). Do not turn Gideon's `CLAUDE.md` into a pointer.
 - Scripts are standard-library Python; run them as `python -I`. `viz.py` writes an HTML page that loads cytoscape and marked from jsdelivr (pinned versions): open it only when online is fine.
 

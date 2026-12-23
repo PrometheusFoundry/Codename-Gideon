@@ -1,6 +1,6 @@
 # Integration assessment — skills-janitor
 
-- Source: https://github.com/khendzel/skills-janitor, clone `C:\Users\m.ahmed\ext\skills-janitor` at `4b42f39` (tag v1.8.0), MIT.
+- Source: https://github.com/khendzel/skills-janitor, clone `C:\Users\user\ext\skills-janitor` at `4b42f39` (tag v1.8.0), MIT.
 - Decided: **AVOID.**
 - Status: assessment VERIFIED from source; not run.
 

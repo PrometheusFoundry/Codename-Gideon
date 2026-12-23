@@ -1,6 +1,6 @@
 # ChiefGyk3D suite (12 repos): assessment and integration
 
-> Status: PARTIALLY VERIFIED. Date: 2026-12-11. Asked by Mubeen ("include and update these repos as well", 2026-12-10).
+> Status: PARTIALLY VERIFIED. Date: 2026-12-11. Asked by the maintainer ("include and update these repos as well", 2026-12-10).
 > Shallow clones in a cloud scratch folder, outside the Gideon tree. No third-party code was executed, installed or copied; only
 > ideas and rules were re-implemented in Gideon's own code. Their test suites: NOT RUN.
 
@@ -13,13 +13,13 @@
 | git-your-ship-together, GYST (`b277b4832b81`) | Apache-2.0 | Shared, hardened GitHub Actions | **ADOPT RULES, not the workflows.** `rust.yml` now has `permissions: contents: read`, actions pinned to full commit SHAs with version comments, `persist-credentials: false`. Calling GYST's reusable workflows is rejected: they are Python/Ubuntu-shaped and fetch secrets from Doppler, and Gideon builds on Windows. |
 | Strategic-Herding-of-IT-Tasks, SHIT (`2c16c3c1f8f5`) | Apache-2.0 | Portable, provider-neutral edition of the SAFO harness | **REFERENCE.** Same base as SAFO; also POSIX-only (`fcntl` in `project.py`, `approval.py`). Its model-output validator rules (byte cap before parse, refuse duplicate keys, closed labels, no repair) are a PROPOSED follow-up for `pipeline.ts` verdict parsing. |
 | FAFO (`399cbda1094d`) | Apache-2.0 | Read-only observer of Claude/Codex/Ollama sessions and runners | **REFERENCE.** Gideon already has usage, stall and attention views. Idea kept: every source polled with its own hard timeout so one hung source never blanks the rest. Linux-oriented (procfs, ssh). |
-| AI-security-crash-course (`4a6b6ce0d5b0`) | GPL-3.0 | Talk deck + docs on agent security | **REFERENCE (link only).** GPL text is not copied into Gideon. Its three rules already match Gideon's security model. Good reading for AEGIS and for the TKNL leadership brief. |
+| AI-security-crash-course (`4a6b6ce0d5b0`) | GPL-3.0 | Talk deck + docs on agent security | **REFERENCE (link only).** GPL text is not copied into Gideon. Its three rules already match Gideon's security model. Good reading for AEGIS and for the client leadership brief. |
 | LLMFAO (`bbf76c7955be`) | GPL-3.0 | Livestream AI bot, design stage ("nothing runs yet") | **REJECT.** No code to use; GPL; out of scope. Revisit only if Gideon ever gets a streaming persona. |
 | typo-sniper (`3a550dcac0d5`) | AGPL-3.0 | Domain typosquatting detector | **REJECT.** Unrelated to Gideon; AGPL. |
 | github-readme-stats (`fccbea466ac0`) | MIT | Fork of anuraghazra/github-readme-stats (README stat cards) | **REJECT.** Unrelated; a public Vercel service, not something a private desktop app needs. |
 | Clouds-Against-Humanity (`aa7dbc84a8b1`) | Apache-2.0 | DigitalOcean + OpenTofu + Twingate teaching environment | **REJECT.** Unrelated to Gideon. |
 | Reach-Around (`0714e80146eb`) | Apache-2.0 | Creator analytics / link page (alpha) | **REJECT.** Unrelated. |
-| ProjectPlus-Without-The-Bullshit (`4db3821faede`) | MIT | CompTIA Project+ study guide | **REJECT for Gideon.** Not software for Gideon; may be useful to Mubeen personally. |
+| ProjectPlus-Without-The-Bullshit (`4db3821faede`) | MIT | CompTIA Project+ study guide | **REJECT for Gideon.** Not software for Gideon; may be useful to the maintainer personally. |
 
 ## Safety scan
 
@@ -73,7 +73,7 @@ Manual sweep across all 12: no `curl | sh` or base64-eval install steps in code 
 
 ## Follow-ups (built 2026-12-11, second PR)
 
-Mubeen: "continue integration - will not buy for more actions".
+the maintainer: "continue integration - will not buy for more actions".
 - **Local CI gate** (`scripts/gate.mjs`, `npm run gate`, GYST's single "CI green" gate idea): type-check, tests, vite build, gideon-core Rust tests, argument lists only, one summary line per step. `rust.yml` and `datadog-synthetics.yml` are now `workflow_dispatch` only, since push/PR runs could not start without paid minutes. Verified: gate PASS in the cloud (all four steps).
 - **Strict verdict parsing** (`src/modelout.ts`, SHIT model-output rules): replaces `lastJson` in `src/pipeline.ts`. Refuses duplicate keys (JSON.parse kept the last, so `{"verdict":"changes","verdict":"pass"}` passed), unknown keys, labels outside the closed set, non-string issues; strips control, bidi and zero-width characters from issues and caps them; fails closed when a permissive verdict follows a stricter one (a planted line quoted from the diff). A refused reply becomes "changes" for a reviewer and "human" for the approver, with the reason.
 - **Per-source timeouts on the Usage panel** (`settle()` in `src/usage.ts`, used in `src/panels.ts`, FAFO idea): Claude and each Codex home get 15 s each; one hung or failing source no longer blanks the panel, and the totals line names the missing source.

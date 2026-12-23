@@ -1,6 +1,6 @@
 # Model layout per agent (2026-12-12)
 
-Goal: cut Claude token spend without losing quality. In this branch: the contract line in `src/mission.ts` that keeps Explore, tester and docs on haiku, and Sonnet 5.5 as the default GIDEON orchestrator (Mubeen's decision 2026-12-13). Other rows are PROPOSED.
+Goal: cut Claude token spend without losing quality. In this branch: the contract line in `src/mission.ts` that keeps Explore, tester and docs on haiku, and Sonnet 5.5 as the default GIDEON orchestrator (the maintainer's decision 2026-12-13). Other rows are PROPOSED.
 
 ## Orchestrator bench (2026-12-13)
 

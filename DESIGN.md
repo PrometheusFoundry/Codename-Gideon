@@ -7,7 +7,7 @@ wins and this file is fixed. Format follows the DESIGN.md convention (VoltAgent/
 ## Overview
 A dark, quiet command center for a live operator: grey grounds, tone-separated cards, one coral accent used sparingly,
 status colours that mean one thing each. Dense but calm; nothing moves unless something changed. Palette lineage:
-TKNL OS (`tknl-os/src/shared_tokens.html`). Light theme exists (`:root[data-theme="light"]`), warm off-white.
+client OS (`tknl-os/src/shared_tokens.html`). Light theme exists (`:root[data-theme="light"]`), warm off-white.
 
 ## Colors (dark)
 | Role | Token | Value | Rule |
@@ -17,7 +17,7 @@ TKNL OS (`tknl-os/src/shared_tokens.html`). Light theme exists (`:root[data-them
 | Terminal | `--term` | `#111113` | xterm wells |
 | Lines | `--line` / `--line-2` | white 8% / 14% | hairlines only |
 | Text | `--ink` / `--ink-soft` / `--muted` / `--dim` | `#f5f5f5` / `#c4c4c8` / `#9a9aa2` / `#7c7c85` | four steps, no more |
-| Accent | `--accent` | `#e8604d` coral | primary button and selection only (Mubeen's choice, 2026-12) |
+| Accent | `--accent` | `#e8604d` coral | primary button and selection only (the maintainer's choice, 2026-12) |
 | Working | `--work` | `#2bbcb3` teal | only for "working" |
 | Ready | `--ok` | `#6db86d` | idle / ready |
 | Needs you | `--needs` | `#e8b048` gold | attention, approvals |

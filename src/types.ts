@@ -83,7 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   langflowLinks: "",
   chatModel: "auto",
   langflowAuto: true,
-  vaultPath: "C:/Users/m.ahmed/Documents/Obsidian Vault",
+  vaultPath: "C:/Users/user/Documents/Obsidian Vault",
   roles: [
     "Architect: Plan the approach before any code: components, data flow, risks. Write the plan; don't implement unless asked.",
     "Frontend developer: Build UI changes with the project's existing components and styles. Run the dev server and check the page.",

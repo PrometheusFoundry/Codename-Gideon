@@ -1,7 +1,7 @@
 ---
 title: Gideon memory and agent architecture (second brain)
 date: 2026-11-22
-status: PROPOSED, awaiting Mubeen's approval
+status: PROPOSED, awaiting the maintainer's approval
 base: main 7e4e21b on GitHub (PC tree at 5d55818, one docs merge behind)
 related: [second-brain-comparison.md, second-brain-implementation-plan.md, second-brain-decisions.md]
 ---
@@ -18,7 +18,7 @@ Baseline checks on 7e4e21b (cloud copy, 2026-11-22): `npm test` 258 pass, 0 fail
 
 ```mermaid
 flowchart LR
-  U[Mubeen] -->|task, chat, voice| UI[Gideon UI<br/>command.ts, main.ts]
+  U[the maintainer] -->|task, chat, voice| UI[Gideon UI<br/>command.ts, main.ts]
   UI -->|give task| M[Mission node<br/>GIDEON on claude-opus-5-5<br/>mission.ts contract]
   UI --> TR[Team run<br/>orchestrator.ts<br/>JSON plan, git worktrees]
   UI --> PL[Review pipeline<br/>pipeline.ts<br/>spec, build, 4 reviews, approver]
@@ -173,7 +173,7 @@ last_verified: 2026-11-22
 supersedes: []        # [[mem-…]] links, both directions kept
 superseded_by: null
 conflicts_with: []
-approved_by: null     # "Mubeen 2026-11-22 <link>" — required for type preference/instruction
+approved_by: null     # "the maintainer 2026-11-22 <link>" — required for type preference/instruction
 ---
 ```
 
@@ -208,7 +208,7 @@ Rules enforced by `memory.ts`, not by prompts:
 
 ```mermaid
 sequenceDiagram
-  participant U as Mubeen
+  participant U as the maintainer
   participant G as GIDEON
   participant R as recall.ts
   participant A as Specialists

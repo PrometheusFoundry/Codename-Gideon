@@ -35,7 +35,7 @@ Sessions started from Claude Desktop run inside its MSIX package, so anything th
 - The repo is public (2026-12-22). Commits, PR bodies, docs and notes must not contain Claude session or project-thread links (`claude.ai/code/session_...`), `Claude-Session:` trailers, `claude-projects-attribution` markers or "Requested by ... project thread" lines. Product features that mention Remote Control or `claude.ai/code` in general are fine.
 - Prefer Bash over PowerShell on this machine, because PowerShell 5 has no `&&` and mangles `~` in `git -C`.
 - Patch files with the Edit tool or raw-string scripts, not fragile shell escaping.
-- Secrets: `GIDEON_NVIDIA_API_KEY` comes from the environment only. Never log it, write it to files, or put it in a prompt.
+- Secrets: `GIDEON_GIDEON_NVIDIA_API_KEY` comes from the environment only. Never log it, write it to files, or put it in a prompt.
 - UI follows the TKNL OS palette. Command palette: Ctrl+Shift+P.
 
 ## Gideon parameters

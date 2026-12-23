@@ -433,7 +433,7 @@ For the latest engineering handoff, see [HANDOFF.md](HANDOFF.md). For visual des
 
 <div align="center">
 
-**GIDEON · Built by Moe**
+**GIDEON · Independent engineering project**
 
 <sub>Plan deliberately. Delegate clearly. Verify everything. Keep the human in command.</sub>
 

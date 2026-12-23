@@ -22,3 +22,6 @@ test("runtime and garden sections appear with their scope note", () => {
   const h = renderDashboard({ records: [], chainErrors: [], runtime: { status: "PASS", metrics: { navFound: ["a"], navMissing: [], domNodes: 9, pageErrors: [] } }, garden: { counts: { stale: 2 }, proposals: ["as any: 12"], at: "2026-12-23T18:00", head: "abc" } });
   assert.match(h, /Tauri window are not covered/); assert.match(h, /Proposed rule: as any/);
 });
+test("a record without a checks array does not crash the page", () => {
+  assert.match(renderDashboard({ records: [{ ...rec, checks: undefined }], chainErrors: [] }), /Latest verification/);
+});

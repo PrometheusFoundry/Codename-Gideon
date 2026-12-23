@@ -16,7 +16,7 @@ export function renderDashboard(d) {
     ? `<p class="bad">Evidence chain BROKEN: ${esc(d.chainErrors.length)} problem(s)</p><ul>${d.chainErrors.slice(0, 8).map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`
     : recs.length ? `<p class="ok">Evidence chain intact: ${recs.length} record(s) re-checked against their hashes.</p>` : empty("No evidence records yet. Run `node scripts/gea.mjs verify --profile quick`.");
 
-  const latest = last ? `<div class="grid">${last.checks.map((c) => `<div class="card"><b>${esc(c.id)}</b>${pill(c.status)}<small>${esc(c.reason ?? (c.counts?.tests != null ? `${c.counts.pass ?? ""}/${c.counts.tests} tests` : c.cmd ?? ""))}</small></div>`).join("")}</div>
+  const latest = last ? `<div class="grid">${(last.checks ?? []).map((c) => `<div class="card"><b>${esc(c.id)}</b>${pill(c.status)}<small>${esc(c.reason ?? (c.counts?.tests != null ? `${c.counts.pass ?? ""}/${c.counts.tests} tests` : c.cmd ?? ""))}</small></div>`).join("")}</div>
     <p class="mute">${esc(last.id)} · profile ${esc(last.profile)} · task ${esc(last.task)} · ${esc(last.git?.branch)}@${esc(last.git?.head?.slice?.(0, 8))}${last.git?.dirty ? " (dirty)" : ""} · ${pill(last.verdict)}</p>` : empty("Nothing has been verified here yet.");
 
   const history = recs.length ? `<table><tr><th>When</th><th>Task</th><th>Profile</th><th>Verdict</th><th>Checks</th></tr>${recs.slice(0, 15).map((r) => `<tr><td>${esc(r.finishedAt?.slice(0, 16).replace("T", " "))}</td><td>${esc(r.task)}</td><td>${esc(r.profile)}</td><td>${pill(r.verdict)}</td><td>${esc(r.counts ? Object.entries(r.counts).map(([k, v]) => `${v} ${k}`).join(", ") : "")}</td></tr>`).join("")}</table>` : empty("No history.");

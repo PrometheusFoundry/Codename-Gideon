@@ -90,7 +90,7 @@ pub async fn claude_probe() -> bool {
     }).await.unwrap_or(false)
 }
 
-/// The free models to try for what Claude Code asked for: local Qwen first, then the NVIDIA model for its tier (Mubeen's order, 2026-10-31).
+/// The free models to try for what Claude Code asked for: local Qwen first, then the NVIDIA model for its tier (the configured fallback order, 2026-10-31).
 fn candidates(r: &Routes, model: &str) -> Vec<String> {
     let m = model.to_ascii_lowercase();
     let tier = if m.contains("haiku") { &r.light } else if m.contains("sonnet") { &r.general } else { &r.strong };

@@ -1,7 +1,7 @@
 ---
 title: Second-brain implementation plan
 date: 2026-11-22
-status: PROPOSED, awaiting Mubeen's approval. Nothing below has been built.
+status: PROPOSED, awaiting the maintainer's approval. Nothing below has been built.
 approach: A (lightweight, Gideon's own components) — see gideon-memory-architecture.md Part 3
 related: [gideon-memory-architecture.md, second-brain-decisions.md, second-brain-comparison.md]
 ---
@@ -16,7 +16,7 @@ Shared rules for every phase:
 - New logic goes in pure modules under `src/` with tests in `tests/`, as `TESTING.md` requires (no DOM, no `@tauri-apps` imports in the module, erasable TypeScript only).
 - Gates: `npx tsc --noEmit` exit 0, `npm test` all pass, `npm run check` (repo + vault) no new FAIL, `cargo test --lib -j 1` when Rust changes.
 - Crew: FORGE (`coder`, Sonnet) writes; SENTINEL (`tester`, Haiku) runs gates; SENTINEL `reviewer` (Sonnet) reviews against the ACs; CRITIC (NVIDIA `strong`) gives the cross-family advisory review on memory-write and parsing code; AEGIS (`security`, Sonnet) on Phases 1 and 2; SCRIBE (`docs`, Haiku) updates docs and the vault; RELEASE builds and installs with the backup steps in `CLAUDE.md`. Opus only for GIDEON and a risky-change second review.
-- Every phase ends with: vault task note, `Decisions.md` entry if a decision was approved, HANDOFF.md "Current state", the TESTING.md "Last recorded run", and a commit (pushed only when Mubeen says so).
+- Every phase ends with: vault task note, `Decisions.md` entry if a decision was approved, HANDOFF.md "Current state", the TESTING.md "Last recorded run", and a commit (pushed only when the maintainer says so).
 
 ## Phase 0. Fix the existing patterns memory (S, about half a day)
 
@@ -61,7 +61,7 @@ Shared rules for every phase:
 - **Dependencies:** Phase 1 (lessons from a task go through `memory.ts`, not into the task note's body as knowledge).
 - **Tests:** `tests/taskrecord.test.ts`: record from fixtures for each of the three engines; illegal state transitions rejected; note rendering stable; "next action" always present for non-terminal states; a stopped-at-cap mission produces a resumable note.
 - **Risks:** touching `mission.ts` status handling, which has had turn-end bugs (`HANDOFF.md` "Fixed bugs"); keep the change additive and covered by the recovery drills in `tests/recovery.test.ts`.
-- **Benefit:** a new session, a different agent, or Mubeen can resume from one note; task state and knowledge stay separate.
+- **Benefit:** a new session, a different agent, or the maintainer can resume from one note; task state and knowledge stay separate.
 - **Acceptance:** kill Gideon mid-task, restart, press Continue: GIDEON names the task, done items, files changed and the next step from the note without reading the whole HANDOFF.md; a finished task's note lists request, implementation, files, tests and results, incomplete items, commit or "not committed", and doc links.
 
 ## Phase 4. Independent verification (S-M, 1-2 days)
@@ -82,7 +82,7 @@ Shared rules for every phase:
 - **Dependencies:** Phases 1-3.
 - **Tests:** `tests/learning.test.ts`: one signal never proposes; three from one session never propose; a rejected proposal is suppressed until evidence doubles; a proposal contradicting an approved rule is flagged, not raised; violated-twice raises a retire proposal; no file outside the vault is written without an approval event.
 - **Risks:** false-positive correction detection (thresholds and human approval contain it); proposal fatigue (cap open proposals at 5).
-- **Benefit:** Gideon improves from repeated corrections while Mubeen keeps control of every permanent change.
+- **Benefit:** Gideon improves from repeated corrections while the maintainer keeps control of every permanent change.
 - **Acceptance:** replaying a fixture of 6 sessions with the same correction three times produces exactly one proposal with three evidence links; approving it changes behaviour in the next mission (the rule appears in the pack); rejecting it suppresses it.
 
 ## Phase 6. Optional optimisations, only with evidence
@@ -105,7 +105,7 @@ Each needs a measured reason from Phases 2-5 before it starts.
 | M4 | 4 | "Done" means every acceptance criterion was independently observed |
 | M5 | 5 | First learning proposal approved or rejected in the UI |
 
-## What needs Mubeen
+## What needs the maintainer
 
 - Approval of Approach A and of this phase order (or changes to it).
 - Permission to commit these research docs to a branch and open a draft PR on `Codename-Gideon`.

@@ -8,7 +8,7 @@ Builds on: `HANDOFF.md`, `AGENTS.md`, `docs/foundation-bootstrap.md`, `docs/inte
 
 - Tauri 2 desktop app, Rust core (`src-tauri/src/lib.rs`, `extras.rs`: PTY, `http_post_json`, `nvidia_key`, `nvidia_post`), vanilla TypeScript + Vite front end (`src/main.ts` 3353 lines). Version 0.7.0 in `package.json`, 0.9.7 installed per `HANDOFF.md`.
 - Orchestration: Mission node (`src/mission.ts`) runs Claude Code on `claude-opus-5-5` with a `ROSTER` of 6 sub-agents passed via `--agents`; `contract()` is GIDEON's prompt; `checkDispatch` (warn-only) and the outcomes log (`src/outcomes.ts`) came from the SAFO/DoIA thread.
-- Other orchestration: `src/orchestrator.ts` (visible workers, `paddock worker/check/reply`), `src/pipeline.ts` (spec, builder, four reviews, approver, local merge).
+- Other orchestration: `src/orchestrator.ts` (visible workers, `gideon worker/check/reply`), `src/pipeline.ts` (spec, builder, four reviews, approver, local merge).
 - Model router: `src/router.ts` (light/general/strong tiers, free fallback `local:qwen3.5:2b`, never a paid fallback), defaults in `src/types.ts`; `~/.claude/bin/nv.mjs` is the same router for Claude Code agents.
 - Knowledge: vault node and Graphify node in the app; run logs to `<repo>/.paddock/runs` and `<vault>/Gideon/Runs`.
 - Command center UI: `src/command.ts` (other thread), 2D status ring, Langflow links only.
@@ -25,8 +25,8 @@ Builds on: `HANDOFF.md`, `AGENTS.md`, `docs/foundation-bootstrap.md`, `docs/inte
 | FORGE | `coder` sub-agent | sonnet |
 | SHERLOCK | `coder`/`architect` | sonnet/opus |
 | SENTINEL | `tester` (haiku), `reviewer` (sonnet) | Claude |
-| CRITIC | `paddock llm strong` + pipeline security review | NVIDIA super-vl (text only) |
-| SCRIBE | `quick-edit` + `paddock llm light` | haiku + NVIDIA |
+| CRITIC | `gideon llm strong` + pipeline security review | NVIDIA super-vl (text only) |
+| SCRIBE | `quick-edit` + `gideon llm light` | haiku + NVIDIA |
 | AEGIS | `architect` / `aegis.md` | opus |
 | DISPATCH | today means *operations* (workers, installs) | GIDEON / tester |
 | PHOENIX | `phoenix.md` | Claude |
@@ -44,7 +44,7 @@ Skills: `~/.claude/skill-proposals/` quarantine exists, inventory empty; `skill-
 |---|---|---|
 | 5 new agents (SAFO, TRANSCRIBER, SCOUT, MNEMOSYNE, KEEPER) | missing or folded into other roles | registry entries + invocation |
 | DISPATCH = model/task router | name used for operations | rename: operations moves to SAFO, DISPATCH becomes the router (`router.ts` + `checkDispatch`) |
-| Specialists on free NVIDIA models | NVIDIA models are text-only in Paddock; file-editing agents are Claude | see Decision D1 |
+| Specialists on free NVIDIA models | NVIDIA models are text-only in Gideon; file-editing agents are Claude | see Decision D1 |
 | Verified model IDs and test matrix | 3 models verified earlier; candidates not tested | done in §5 |
 | Free-access status | assumed | UNVERIFIED officially; see §5 |
 | Lightweight deterministic checks | tsc and `npm test` only | `scripts/check.mjs` (§7) |
@@ -89,7 +89,7 @@ Method: `GET /v1/models` (85 models listed), then four minimal calls per model a
 
 Free-access status: UNVERIFIED. The calls succeeded with no billing prompt, and the router already budgets 35 calls/min, but I found no official NVIDIA page stating the current free-tier terms; forum posts mention about 40 requests/min and a credit allowance. Check the usage or credits page on build.nvidia.com before routine production use.
 
-Real-task test (CRITIC review of `scripts/check.mjs`, 2026-10-24): lightning, minimax and super-vl all spent the whole token budget (4096, 16384 for minimax, 8192 for super-vl) on reasoning and returned no answer. With `chat_template_kwargs: {"enable_thinking": false}`, lightning answered in 23 s with 0 reasoning tokens and gave usable findings. `/no_think` and `reasoning_effort: "low"` did not help. So the micro-tests above do not prove fitness for longer tasks: use `NV_THINK=0 node ~/.claude/bin/nv.mjs strong ...` for reviews. Paddock's `src/router.ts` does not send this flag yet (PROPOSED).
+Real-task test (CRITIC review of `scripts/check.mjs`, 2026-10-24): lightning, minimax and super-vl all spent the whole token budget (4096, 16384 for minimax, 8192 for super-vl) on reasoning and returned no answer. With `chat_template_kwargs: {"enable_thinking": false}`, lightning answered in 23 s with 0 reasoning tokens and gave usable findings. `/no_think` and `reasoning_effort: "low"` did not help. So the micro-tests above do not prove fitness for longer tasks: use `NV_THINK=0 node ~/.claude/bin/nv.mjs strong ...` for reviews. Gideon's `src/router.ts` does not send this flag yet (PROPOSED).
 
 Not tested: rate-limit headers (none were returned), behaviour under load, long-context quality, and quality on real project tasks (one representative task per role is part of Phase 1).
 
@@ -133,7 +133,7 @@ Only when a check needs language (for example "does this note match the code?") 
 | 1 Models | update `DEFAULT_SETTINGS` in `src/types.ts` and `TIERS` in `nv.mjs`; one real task per role on its model | `tsc` exit 0, `npm test` pass, router test shows every tier PASS, `served=` equals requested |
 | 2 Registry | `AGENTS.md`: 5 new agents, DISPATCH/SAFO split, fallback, permissions, status per agent; `~/.claude/agents/` for SCOUT, MNEMOSYNE, KEEPER, SAFO | every ROSTER entry and agent file appears in `AGENTS.md`; no model listed without a test |
 | 3 Checks | `scripts/check.mjs` + `npm run check` + tests | seeded faults found, clean repo exits 0, no new dependencies |
-| 4 Vault | Home hub, Projects, Paddock project graph, links | `check.mjs vault`: 0 broken links, 0 orphans, every project links Home |
+| 4 Vault | Home hub, Projects, Gideon project graph, links | `check.mjs vault`: 0 broken links, 0 orphans, every project links Home |
 | 5 Git | identity, `.gitignore` review, first local commit, then remote | secret scan clean; after you create the repo: visibility shown as private, you the only collaborator, push only on your word |
 | 6 QA + docs | `reviewer` (sonnet) and CRITIC (super-vl) on the diff; SCRIBE updates `HANDOFF.md` and the vault | no blocking findings open; handoff lists branch, commit, tests |
 
@@ -141,7 +141,7 @@ Phases 1 to 4 fit one session. Phase 5 waits on you. `src/mission.ts` and `src/p
 
 ## 11. Decisions needed
 
-- D1: NVIDIA models cannot edit files inside Paddock today. Keep Claude (sonnet/haiku) for file-editing roles and use NVIDIA for text work (recommended), or build a tool-calling agent loop for NVIDIA models (bolt, minimax and lightning passed the tool test; larger job, separate session).
+- D1: NVIDIA models cannot edit files inside Gideon today. Keep Claude (sonnet/haiku) for file-editing roles and use NVIDIA for text work (recommended), or build a tool-calling agent loop for NVIDIA models (bolt, minimax and lightning passed the tool test; larger job, separate session).
 - D2: approve the routing in §6.
 - D3: git name and email for commits, and approval for the first local commit.
 - D4: create the private repo on GitHub yourself (or install `gh` and sign in), then tell me its name.
@@ -158,7 +158,7 @@ Per phase, in §10. Overall: the directive's Section 16 list, with every item re
 
 **B. Existing functionality preserved.** `npx tsc --noEmit` exit 0, `npm test` 41/41 (includes the other threads' tests). Only defaults, the router body and one planner preset changed in app code. Installer build and install: NOT RUN.
 
-**C. Changes.** `src/types.ts` (tiers, fallback), `src/router.ts` (reasoning off for NVIDIA and Ollama), `src/main.ts` (Ollama planner preset model), `scripts/check.mjs`, `scripts/backup.mjs`, `tests/check.test.ts`, `docs/nvmatrix.mjs`, `docs/olmatrix.mjs`, `AGENTS.md`, `HANDOFF.md`, `README.md`, `.gitignore`, `~/.claude/bin/nv.mjs`, vault notes (Home, Projects, Paddock Overview, Agent Registry, Model Routing, Decisions; Welcome moved to `.trash`).
+**C. Changes.** `src/types.ts` (tiers, fallback), `src/router.ts` (reasoning off for NVIDIA and Ollama), `src/main.ts` (Ollama planner preset model), `scripts/check.mjs`, `scripts/backup.mjs`, `tests/check.test.ts`, `docs/nvmatrix.mjs`, `docs/olmatrix.mjs`, `AGENTS.md`, `HANDOFF.md`, `README.md`, `.gitignore`, `~/.claude/bin/nv.mjs`, vault notes (Home, Projects, project overview, Agent Registry, Model Routing, Decisions; Welcome moved to `.trash`).
 
 **D. Roster and models.** `AGENTS.md` (16 agents incl. SAFO, DISPATCH router, TRANSCRIBER, SCOUT, MNEMOSYNE, KEEPER). Tiers: light `nvidia/nemotron-3.5-bolt-e4b`, general `minimaxai/minimax-m3.1-flash`, strong `nvidia/nemotron-3.5-lightning-30b-a3b`, fallback `local:qwen3.5:0.8b`.
 
@@ -176,7 +176,7 @@ Per phase, in §10. Overall: the directive's Section 16 list, with every item re
 
 **J. Security and QA.** Secret scan clean on every commit; fake fixtures allow-listed or git-ignored. Repo-local git identity only.
 
-**K. Outstanding.** Paddock's saved Settings still use the old router models (Paddock was running; change in Settings → Model router). Weekly schedule. Collaborator check. ATLAS → Sonnet (needs `src/mission.ts`, owned by the SAFO/DoIA thread). NVIDIA tool-calling agent loop (D1, not started). Live mission routing test (Stage C, other thread).
+**K. Outstanding.** Gideon's saved Settings still use the old router models (Gideon was running; change in Settings → Model router). Weekly schedule. Collaborator check. ATLAS → Sonnet (needs `src/mission.ts`, owned by the SAFO/DoIA thread). NVIDIA tool-calling agent loop (D1, not started). Live mission routing test (Stage C, other thread).
 
 **L. Decisions for the user.** Schedule the backup; ATLAS on Sonnet; whether to build the NVIDIA agent loop.
 

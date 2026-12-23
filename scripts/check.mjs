@@ -2,10 +2,11 @@
 // Usage: node scripts/check.mjs [repo|vault|all] [--root <dir>] [--vault <dir>]
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const DEFAULT_VAULT = "${HOME}/Documents/Obsidian Vault";
+const DEFAULT_VAULT = path.join(os.homedir(), "Documents", "Obsidian Vault");
 const DEFAULT_EXCLUDE = ["client OS Graph", ".obsidian", ".trash"];
 const REQUIRED = ["AGENTS.md", "HANDOFF.md", "CLAUDE.md", "README.md"];
 const SECRETS = [

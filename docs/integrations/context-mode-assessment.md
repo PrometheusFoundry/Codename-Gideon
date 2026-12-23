@@ -10,7 +10,7 @@ A "context window saver" for 11 coding agents. Nine MCP tools (`ctx_execute`, `c
 ## Why MCP server only
 - **The hooks are the second-orchestrator part.** PreToolUse can `deny` a tool call and tell the model which `ctx_*` tool to use instead (tested: native `WebFetch` is denied with a redirect to `ctx_index` + `ctx_search`; `Bash`/`Read` pass through when the output is small). SessionStart injects an instruction ("call ctx_resume"). That steers Claude by injecting instructions, which AGENTS.md §Third-party rejects. It would also run a Node process on every tool call of every Gideon console and sub-agent, overlap `src/cmdguard.ts` and the evidence/outcome logging, and the plugin installer writes to the user's Claude settings. Not installed: no `claude plugin install`, no `context-mode setup`, no `ctx_upgrade`.
 - **The MCP server alone is passive.** The agent only uses it when it chooses to. Verified: starting it with `npx`-style `cli.mjs mcp` touched only `$HOME/.context-mode` (144 KB after the test); it created no `~/.claude` files.
-- Skills (`ctx-doctor`, `ctx-stats`, `ctx-upgrade`) not installed; new skills need Mubeen's approval and `ctx-upgrade` is the installer.
+- Skills (`ctx-doctor`, `ctx-stats`, `ctx-upgrade`) not installed; new skills need the maintainer's approval and `ctx-upgrade` is the installer.
 
 ## Tested (cloud sandbox, 2026-12-19)
 | Test | Result |
@@ -45,7 +45,7 @@ Free to use, copy and modify for our own use, including at work. Not allowed: of
 - `.mcp.json` — `context-mode` entry, pinned `2.2.22`.
 - `docs/third-party/NOTICE-context-mode.md` — attribution and licence summary.
 - `CLAUDE.md` Extra tools and `AGENTS.md` decision line — usage rule: use `ctx_execute`/`ctx_batch` only for read-only analysis of large output (logs, test runs, `git log`, big files); never for writes, installs, `git`, deletes or secrets; never call `ctx_upgrade` or `ctx_purge`; do not use it as memory.
-- Suggested, needs Mubeen: add `mcp__context-mode__ctx_upgrade` and `mcp__context-mode__ctx_purge` to the permissions deny list in `~/.claude/settings.json` (not done; the tooling here cannot write `.claude/` and the governance rule requires approval).
+- Suggested, needs the maintainer: add `mcp__context-mode__ctx_upgrade` and `mcp__context-mode__ctx_purge` to the permissions deny list in `~/.claude/settings.json` (not done; the tooling here cannot write `.claude/` and the governance rule requires approval).
 
 ## Revert
 Delete the `context-mode` entry from `.mcp.json`. To remove stored data, delete `~/.context-mode` yourself after checking nothing there is wanted. Do not run any uninstaller.

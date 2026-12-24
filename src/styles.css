@@ -2308,5 +2308,6 @@ select { min-height: 22px; font-size: 12px; }
 .gdSeg i { border-radius: 4px; }
 :root[data-theme="light"] .gdSeg:not(.on) { background: transparent; border-color: transparent; box-shadow: none; }
 :root[data-theme="light"] .gdSeg.on { color: var(--ink); }
-.gdUPeriod { gap: 6px; overflow-x: auto; } .gdUPeriod .gdUCol { min-width: 34px; } .gdUPeriod .gdUCol small { font-size: 10.5px; white-space: nowrap; }
+.gdUPeriod { gap: 6px; height: 210px; padding-bottom: 8px; overflow-x: auto; overflow-y: hidden; } .gdUPeriod.sess .gdUCol { min-width: 52px; } .gdUPeriod .gdUCol { min-width: 34px; } .gdUPeriod .gdUCol small { font-size: 10.5px; white-space: nowrap; }
 .gdUCol.live .gdUStack i.c { box-shadow: 0 0 0 1px var(--accent); }
+.gdULim.stale { opacity: .55; }

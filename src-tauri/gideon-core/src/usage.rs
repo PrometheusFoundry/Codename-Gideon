@@ -212,6 +212,19 @@ pub fn sessions(rows: &[ClaudeRow], now: f64, max: usize) -> Vec<Window5h> {
     out
 }
 
+/// `sessions`, but the current block is the plan's real 5 h window `anchor` = (start, end) when it is still running (from the status line bridge: resets_at - 5 h .. resets_at).
+/// Rows before the anchor form the estimated blocks; the last of those is cut off where the real window starts.
+pub fn sessions_anchored(rows: &[ClaudeRow], now: f64, max: usize, anchor: Option<(f64, f64)>) -> Vec<Window5h> {
+    let Some((a, b)) = anchor.filter(|(a, b)| a.is_finite() && b.is_finite() && *a < *b && *a <= now && now < *b) else { return sessions(rows, now, max) };
+    let before: Vec<ClaudeRow> = rows.iter().filter(|r| r.at < a).cloned().collect();
+    let mut out = sessions(&before, now, max.saturating_sub(1));
+    if let Some(w) = out.last_mut() { w.end_ms = w.end_ms.min(a); w.live = false; }
+    let mut total = Totals::default();
+    for r in rows.iter().filter(|r| r.at >= a && r.at < b && r.at <= now) { add_claude(&mut total, r); }
+    out.push(Window5h { start_ms: a, end_ms: b, live: true, total });
+    out
+}
+
 /// Daily buckets for the long views: a day with scanned activity takes the scan (transcripts are complete for it); a day without keeps what an
 /// earlier run stored, because Claude Code deletes old transcripts (30 days by default). Returns the merged days and the store to write back
 /// (only days with calls, newest `keep`).
@@ -244,6 +257,14 @@ mod history_tests {
         assert!(s[2].live && !s[1].live);
         assert_eq!(sessions(&rows, 21.0 * H, 1).len(), 1);
         assert!(sessions(&rows, -1.0, 5).is_empty());
+    }
+    #[test]
+    fn anchored_block_replaces_the_estimate_and_cuts_the_one_before() {
+        let rows = [row(0.0), row(H), row(10.0 * H), row(11.0 * H)];
+        let s = sessions_anchored(&rows, 12.0 * H, 9, Some((9.0 * H, 14.0 * H)));
+        assert_eq!(s.iter().map(|w| (w.start_ms, w.end_ms, w.live, w.total.calls)).collect::<Vec<_>>(), vec![(0.0, 5.0 * H, false, 2.0), (9.0 * H, 14.0 * H, true, 2.0)]);
+        assert_eq!(sessions_anchored(&rows, 12.0 * H, 9, Some((9.0 * H, 11.0 * H))).len(), sessions(&rows, 12.0 * H, 9).len()); // window already over: plain estimate
+        assert_eq!(sessions_anchored(&rows, 12.0 * H, 9, None).len(), sessions(&rows, 12.0 * H, 9).len());
     }
     #[test]
     fn last_block_matches_window_5h() {

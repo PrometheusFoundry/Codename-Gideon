@@ -1,7 +1,7 @@
 // One list drives the sidebar, the command palette and the number keys, so the three always agree (UI redesign phase 2).
 // Pure: no DOM, so tests/nav.test.ts can run it under Node.
 
-export type NavId = "overview" | "boards" | "agile" | "tasks" | "processes" | "workflows" | "agents" | "models" | "usage" | "knowledge" | "activity" | "settings";
+export type NavId = "overview" | "boards" | "agile" | "tasks" | "processes" | "workflows" | "agents" | "models" | "usage" | "knowledge" | "activity" | "assurance" | "settings";
 export interface NavItem { id: NavId; label: string; group: string; hint: string }
 
 const ITEMS: [NavId, string, string, string][] = [
@@ -16,6 +16,7 @@ const ITEMS: [NavId, string, string, string][] = [
   ["usage", "Usage", "Crew", "tokens and limits"],
   ["knowledge", "Knowledge", "Knowledge", "memory, notes and the neural map"],
   ["activity", "Activity & Logs", "Knowledge", "audit events and logs"],
+  ["assurance", "Assurance", "Knowledge", "verification evidence per project"],
 ];
 
 /** Main navigation, in sidebar order. Settings sits apart at the foot of the sidebar. */

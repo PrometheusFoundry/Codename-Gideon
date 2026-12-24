@@ -7,7 +7,7 @@ Trust through evidence. GEA is how Gideon checks that a coding agent's work is c
 - GEA supplies the standard verification command, the evidence record, the rules and the reports. It reports what ran. It does not decide.
 - the maintainer keeps approval for pushes, merges, installs, deletes, data-format changes and releases (`docs/invariants.md` rule 9).
 
-Status (2026-12-23): built: verification CLI and evidence, feature map and the gideon-verify skill, runtime harness, architecture rules, gardener, playbooks with a handoff validator, and the HTML dashboard. Orchestration: `missionVerdict` reads the newest GEA record (see below). Still planned: local event hooks, and an in-app Engineering Assurance page. The plan table below keeps the original phase letters; the order they shipped in differs. Status words are the ones in `AGENTS.md`.
+Status (2026-12-23): built: verification CLI and evidence, feature map and the gideon-verify skill, runtime harness, architecture rules, gardener, playbooks with a handoff validator, and the HTML dashboard. Orchestration: `missionVerdict` reads the newest GEA record (see below). Still planned: local event hooks,  The plan table below keeps the original phase letters; the order they shipped in differs. Status words are the ones in `AGENTS.md`.
 
 ## Phase 0 assessment (2026-12-23, on main at 1e926fc)
 
@@ -152,7 +152,7 @@ It also counts recurring patterns (`as any`, empty `catch`, TODO) and proposes a
 
 ## Dashboard
 
-`node skills/engineering/verification/gideon-verify.mjs dashboard` writes `.gea/dashboard.html`, one self-contained page: latest verification by check, evidence-chain integrity (every record re-hashed), the last runtime run, the architecture and feature-map status, the gardener report with proposed rules, and history. It shows only data on disk; a section without data says so. Open it in a browser. An in-app page that reads the same files is the next step.
+`node skills/engineering/verification/gideon-verify.mjs dashboard` writes `.gea/dashboard.html`, one self-contained page: latest verification by check, evidence-chain integrity (every record re-hashed), the last runtime run, the architecture and feature-map status, the gardener report with proposed rules, and history. It shows only data on disk; a section without data says so. Open it in a browser. The in-app **Assurance** page (sidebar, Knowledge group) shows the same evidence per open project, read-only: latest verdict, failing and not-run checks, chain integrity (the CLI's `report --verify` exit code) and age. Its call path from the app is UNVERIFIED until run in the real app; the page renders in the runtime harness with an empty state.
 
 ## Orchestration: how GIDEON uses the records
 

@@ -23,6 +23,8 @@ import { memoryUserAction, userApproveProposal, userRejectProposal, migratePatte
 import type { LProposal } from "./learning";
 import type { Memory } from "./memory";
 import { proposalView, actionsFor, bestSource, conflictGroups, filterNotes, projects as memProjects, scopeLabel, type MemAction } from "./memorytab.ts";
+import { assuranceRow, assuranceHtml, sortRows, type AssuranceRow } from "./assurance";
+import type { GeaRecord } from "./geaevidence";
 import { NAV as NAV_ITEMS, SETTINGS as NAV_SETTINGS, digitFor, dockWidth, type NavId } from "./nav";
 import { buildProcs, filterProcs, runningCount, type Proc } from "./procs";
 import { COST_LABEL, HISTORY_DAYS, PERIODS, addTotals, dayBounds, liveLimits, rollup, sessionBlocks, type Bucket, type Period, type Totals, type UsageHistory, type UsageSummary } from "./usage";
@@ -68,7 +70,7 @@ export interface CommandCtx {
 export interface CommandApi { show(page?: Page): void; nav(id: string): void; hide(): void; visible(): boolean; openProject(cwd: string): void; openCode(cwd: string, sessionId: string): void; heard(you: string, reply: string): void; report(cwd: string, text: string): void; runMigration(): Promise<void>;
   /** GIDEON dock (new layout): open, close or toggle it; send text to the global chat; live processes; stop one after asking. */
   dock(open?: boolean): void; ask(text: string): void; procs(): Proc[]; stop(id: string): Promise<void> }
-export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "usage" | "processes" | "project";
+export type Page = "overview" | "agile" | "tasks" | "agents" | "models" | "workflows" | "knowledge" | "activity" | "assurance" | "usage" | "processes" | "project";
 type PTab = "overview" | "chat" | "code" | "git" | "threads" | "tasks" | "files" | "instructions" | "memory" | "vault" | "workflows" | "settings";
 const PTABS: [PTab | "board", string][] = [["overview", "Overview"], ["chat", "Chat"], ["code", "Code"], ["git", "Git"], ["board", "Board"], ["threads", "Threads"], ["tasks", "Tasks"], ["files", "Files"], ["instructions", "Instructions"], ["memory", "Memory"], ["vault", "Vault"], ["workflows", "Workflows"], ["settings", "Settings"]];
 
@@ -80,7 +82,7 @@ const I: Record<string, string> = {
   workflows: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.3 11l7.4-4M8.3 13l7.4 4"/>',
   knowledge: '<path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5z"/><path d="M12 6v13.5"/>',
   agile: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="9.5" y="4" width="5" height="10" rx="1"/><rect x="16" y="4" width="5" height="13" rx="1"/>',
-  usage: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', processes: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 14h3l1.5-3 2 6 1.5-3H17"/>',
+  usage: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', assurance: '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>', processes: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 14h3l1.5-3 2 6 1.5-3H17"/>',
   activity: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
   boards: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>', at: '<circle cx="12" cy="12" r="3.5"/><path d="M15.5 8.5v5a2.5 2.5 0 005 0V12a8.5 8.5 0 10-3.4 6.8"/>',
@@ -97,7 +99,7 @@ const I: Record<string, string> = {
 const svg = (n: string, s = 16) => `<svg class="gi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] ?? ""}</svg>`;
 // Old layout's own nav order (Boards and Settings at the foot); labels come from the shared list in nav.ts.
 const label = (id: NavId) => [...NAV_ITEMS, NAV_SETTINGS].find((n) => n.id === id)!.label;
-const NAV: [Page | "settings" | "boards", string][] = (["overview", "agile", "tasks", "agents", "models", "usage", "workflows", "knowledge", "activity", "settings", "boards"] as NavId[]).map((id) => [id as Page | "settings" | "boards", label(id)]);
+const NAV: [Page | "settings" | "boards", string][] = (["overview", "agile", "tasks", "agents", "models", "usage", "workflows", "knowledge", "activity", "assurance", "settings", "boards"] as NavId[]).map((id) => [id as Page | "settings" | "boards", label(id)]);
 
 const navBtn = ([id, label]: [Page | "settings" | "boards", string], page: Page) => `<button data-nav="${id}" class="${id === page ? "on" : ""}"${id === page ? ' aria-current="page"' : ""}>${svg(id)}<span>${label}</span><i class="gdBadge" data-badge="${id}" hidden></i></button>`;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -523,6 +525,31 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const body = rows.map((r) => `<div class="gdTr gdUseT"><span class="mut">${esc(PROV[r.provider] ?? r.provider)}${r.reg ? "" : " · unregistered"}</span><span class="gdCell"><b title="${esc(r.name)}">${esc(r.name)}</b></span><span>${r.active.length ? `<span class="gdPill ok">${esc(r.active.join(", "))}</span>` : '<span class="mut">No</span>'}</span><span>${r.t.calls}</span><span title="${nTok(r.t.cached)} cached">${nTok(r.t.fresh)}</span><span>${r.free ? "Free" : esc(usd(r.t))}</span><span class="${r.fail ? "gdBadTxt" : "mut"}">${r.fail === undefined ? "Not recorded" : r.fail}</span><span class="mut">Not recorded</span><span class="mut">${r.last ? esc(ago(r.last)) : "Never"}</span></div>`).join("");
     return card("Every model", "last 7 days", `<div class="gdTable gdUseTbl"><div class="gdTr gdTh gdUseT"><span>Provider</span><span>Model</span><span>Active now</span><span>Calls</span><span>Tokens</span><span>Cost</span><span>Failures</span><span>Fallbacks</span><span>Last used</span></div>${body}</div><p class="mut gdUNote">Claude cost is an ${esc(COST_LABEL)}; NVIDIA and Ollama are free; Antigravity calls are counted, but it reports no tokens or cost. Claude failures are not tracked and fallbacks are not recorded yet.</p>`);
   }
+  // ----- Assurance: GEA evidence per project, read from each project's .gea/evidence (read-only) -----
+  let asRows: AssuranceRow[] = [], asAt = 0, asBusy = false;
+  async function loadAssurance() {
+    if (asBusy) return;
+    asBusy = true;
+    try {
+      const rows: AssuranceRow[] = [];
+      for (const cwd of openProjects()) {
+        const files = (await invoke<{ name: string; path: string }[]>("list_dir", { path: `${cwd}/.gea/evidence` }).catch(() => [])).filter((f) => f.name.endsWith(".json")).sort((a, b) => a.name.localeCompare(b.name)).slice(-30);
+        const recs: GeaRecord[] = [];
+        for (const f of files) { try { recs.push(JSON.parse(await invoke<string>("read_text", { path: f.path }))); } catch { /* unreadable: counted as no record */ } }
+        let chain: AssuranceRow["chain"] = "unchecked";
+        if (recs.length) { const r = await invoke<{ code: number }>("run_cmd", { cwd, program: "node", args: ["scripts/gea.mjs", "report", "--verify"], stdin: null }).catch(() => undefined); if (r && (r.code === 0 || r.code === 1)) chain = r.code === 0 ? "intact" : "broken"; }
+        rows.push(assuranceRow(projLabel(cwd), cwd, recs, chain));
+      }
+      asRows = sortRows(rows); asAt = Date.now();
+    } finally { asBusy = false; }
+    if (page === "assurance") refresh();
+  }
+  function assurancePanel() {
+    if (!asAt) return card("Verification evidence", "", `<p class="mut">${asBusy ? "Reading evidence" : "Not loaded yet"}.</p>`);
+    const withData = asRows.filter((r) => r.latest);
+    if (!withData.length) return card("Verification evidence", "", `<p class="mut">No evidence records in your open projects yet. In a project, run <code>node scripts/gea.mjs verify --profile quick</code>; this page shows only what is on disk.</p>`);
+    return card("Verification evidence", `${withData.length} project${withData.length === 1 ? "" : "s"}`, assuranceHtml(asRows, esc, ago));
+  }
   function usageDaily() {
     if (!uAt) return card("Daily tokens", "", usagePending());
     const { claude: c, nvidia: n, ollama: o } = uS!.days;
@@ -814,7 +841,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return head ? `<i class="gdColDot"></i><h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdColEmpty">${svg(id === "done" ? "check" : id === "needs" ? "hand" : "agile", 18)}<span>${EMPTY[id]}</span></div>`;
   };
   const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "tasksBar" ? tasksBar() : name === "tasksList" ? tasksList() : name === "procBar" ? procBar() : name === "procList" ? procList() : name === "budget" ? budgetCard() : name === "providers" ? providerCards() : name === "knowHead" ? knowHead() : name === "memBar" ? memBar() : name === "memList" ? memList() : name === "activityBar" ? activityBar() : name === "activityList" ? activityList() : name === "insp" ? inspector() : panel2(name);
-  const panel2 = (name: string) => (({ projNav, shellNav, shellFoot, projHead, projArch, crumb, status: statusCells, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: () => chatLog(), dockLog: () => chatLog(""), dockApr, queue: () => queue(false), queueFull: () => queue(true), models, usageClaude, usagePeriods, usageModels, usageDaily, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+  const panel2 = (name: string) => (({ projNav, shellNav, shellFoot, projHead, projArch, crumb, status: statusCells, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: () => chatLog(), dockLog: () => chatLog(""), dockApr, queue: () => queue(false), queueFull: () => queue(true), models, assurance: assurancePanel, usageClaude, usagePeriods, usageModels, usageDaily, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
   function projHead() {
     return `<div class="gdPHead"><small>Projects</small><span class="grow"></span><button data-act="pnew" title="New project">+</button><button data-act="popen" title="Open an existing folder">${svg("doc", 13)}</button></div>`;
@@ -949,6 +976,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (page === "processes") return `${pageHead("Processes", "Every live agent process across your projects. Open one, or stop it.")}<div class="gdFull"><div class="gdTBar"><div class="gdSegs" data-panel="procBar"></div></div><section class="gdCard gdFull" data-panel="procList"></section></div>`;
     if (page === "models") return `${pageHead("Models", "Which provider answers each tier, what it costs, and your daily Claude budget.", `<button class="gdBtn" data-act="opensettings">${svg("settings", 14)} Routing in Settings</button>`)}<div class="gdFull"><div data-panel="budget" class="gdFull"></div><div class="gdProvGrid" data-panel="providers"></div></div>`;
     if (page === "usage") return `${pageHead("Usage", "Claude tokens and estimated cost, plan limits, and every model Gideon can route to. Read-only; refreshes every minute.")}<div class="gdFull"><div data-panel="usageClaude" class="gdFull"></div><div data-panel="usagePeriods" class="gdFull"></div><section class="gdCard" data-panel="usageDaily"></section><section class="gdCard" data-panel="usageModels"></section></div>`;
+    if (page === "assurance") return `${pageHead("Assurance", "Verification evidence from each project's .gea records: the latest verdict, what failed or did not run, and whether the evidence chain is intact. Read-only.")}<div class="gdFull"><section class="gdCard" data-panel="assurance"></section></div>`;
     if (page === "activity") return `${pageHead("Activity & Logs", "A timeline of events, alerts and handoffs, newest first.")}<div class="gdFull"><section class="gdCard"><div class="gdSegs gdSegsBar" data-panel="activityBar"></div><div data-panel="activityList"></div></section></div>`;
     if (page === "workflows") return `<h1 class="gdH1">Workflows</h1><div class="gdFull"><section class="gdCard gdMxSec"><header class="gdHead gdMxBar" data-panel="hiveBar"></header><div data-matrix></div>
       <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("flow")}${P("workflows")}</div>`;
@@ -1374,6 +1402,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (p === "knowledge" && was !== p) { memMsg = ""; void loadMem(); }
     if (p === "usage" || !uTried) void usageScan();
     if (p === "usage") void usageHistory();
+    if (p === "assurance" && (was !== p || Date.now() - asAt > 30000)) void loadAssurance();
   }
   function hide() {
     root.hidden = true;

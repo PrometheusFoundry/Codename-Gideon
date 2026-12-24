@@ -3,13 +3,16 @@
 //   node scripts/gea.mjs verify [--profile quick|standard|deep|release] [--task <id>] [--json]
 //   node scripts/gea.mjs <typecheck|lint|test|build|security|runtime|regression|performance|audit|rust-test> [--task <id>] [--json]
 //   node scripts/gea.mjs report [<id>|--last|--list|--verify]     show a record, list records, or re-check the whole chain
+//   node scripts/gea.mjs propose <ci-failure|pr-event|garden-due> [--ref r] [--check c] [--number n] [--action a] [--url u]   PROPOSE only: writes .gea/proposals/, runs nothing
+//   node scripts/gea.mjs proposals [--json]                      list proposals; decide <id> approved|rejected --by <name> records a human decision (still runs nothing)
 //   node scripts/gea.mjs checks                                  what each check does and whether it is implemented
 // Exit: 0 VERIFIED, 1 FAILED, 2 usage, 3 INCOMPLETE (something did not run), 4 AWAITING_APPROVAL (release). Evidence: .gea/evidence/*.json.
 // Skipped or unrunnable checks are NOT_RUN or BLOCKED, never PASS. GIDEON decides acceptance; this tool only reports what ran.
 import { spawnSync, execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildProposal, validProposal, isDuplicate, decide as decideProposal, KINDS } from "./geahooks.mjs";
 import {
   SCHEMA, CHECKS, PROFILES, resolveProfile, rollUp, EXIT, counts, seal, sha256, verifyChain, verifyRecord, tail, looksOffline,
   parseNodeTest, parseNodeTestFailures, parseFailedTests, parseTsc, parseCheckFindings, parseCargoTest,
@@ -20,7 +23,7 @@ const root = join(here, "..");
 const evDir = join(root, ".gea", "evidence");
 const node = process.execPath;
 const bin = (p) => join(root, "node_modules", ...p.split("/"));
-const usage = (m) => { console.error(`gea: ${m}\nusage: gea.mjs verify [--profile ${Object.keys(PROFILES).join("|")}] [--task id] [--json] | <check> | report [id|--last|--list|--verify] | checks`); process.exit(2); };
+const usage = (m) => { console.error(`gea: ${m}\nusage: gea.mjs verify [--profile ${Object.keys(PROFILES).join("|")}] [--task id] [--json] | <check> | report [id|--last|--list|--verify] | propose <ci-failure|pr-event|garden-due> [--ref|--number|--check|--action|--url v] | proposals [--json] | decide <id> approved|rejected --by <name> | checks`); process.exit(2); };
 
 function run(cmd, argv, timeoutMs = 15 * 60_000) {
   const t = Date.now();
@@ -214,6 +217,30 @@ if (cmd === "checks") {
     const errs = verifyRecord(rec);
     print(rec, json);
     if (errs.length) { for (const e of errs) console.error(`TAMPERED ${e}`); process.exit(1); }
+  }
+} else if (cmd === "propose" || cmd === "proposals" || cmd === "decide") {
+  // Propose-only hooks: these write and read .gea/proposals/*.json and run nothing else.
+  const prDir = join(root, ".gea", "proposals");
+  const load = () => (existsSync(prDir) ? readdirSync(prDir).filter((f) => f.endsWith(".json")).sort().flatMap((f) => { try { const p = JSON.parse(readFileSync(join(prDir, f), "utf8")); if (validProposal(p)) return [p]; } catch { /* fall through */ } console.error(`gea: skipped invalid proposal file ${f}`); return []; }) : []);
+  const save = (p, overwrite) => { mkdirSync(prDir, { recursive: true }); const dest = join(prDir, `${p.id}.json`); if (!overwrite && existsSync(dest)) throw new Error(`${p.id} already exists`); const tmp = `${dest}.tmp`; writeFileSync(tmp, JSON.stringify(p, null, 2) + "\n"); renameSync(tmp, dest); };
+  if (cmd === "propose") {
+    const kind = rest[0];
+    if (!kind || !KINDS.includes(kind)) usage(`propose needs one of: ${KINDS.join(", ")}`);
+    let p;
+    try { p = buildProposal(kind, { ref: opt("--ref", ""), check: opt("--check", ""), number: opt("--number", ""), action: opt("--action", ""), url: opt("--url", "") }); } catch (e) { usage(String(e.message ?? e)); }
+    if (isDuplicate(load(), p)) { console.log(json ? JSON.stringify({ duplicate: true, dedupeKey: p.dedupeKey }) : "DUPLICATE: a proposal is already open for this event; nothing written"); process.exit(0); }
+    try { save(p, false); } catch (e) { usage(String(e.message ?? e)); }
+    console.log(json ? JSON.stringify(p, null, 2) : `PROPOSED ${p.id}\n  ${p.title}\n  would run (only after approval): ${p.command}\n  nothing was run`);
+  } else if (cmd === "proposals") {
+    const all = load();
+    if (json) console.log(JSON.stringify(all, null, 2)); else for (const p of all) console.log(`${p.status.padEnd(9)} ${p.id}  ${p.title}`);
+  } else {
+    // A decision is a human act: refuse when no terminal is attached, which is how an agent or script runs. This is a guard, not authentication (anything that can write .gea/ can edit the file).
+    if (!process.stdin.isTTY && process.env.GEA_ALLOW_NONINTERACTIVE_DECIDE !== "1") usage("decide needs an interactive terminal: a person decides, an agent does not");
+    const [id, decision] = rest;
+    const p = load().find((x) => x.id === id);
+    if (!p) usage(`no proposal ${id ?? ""}`);
+    try { const d = decideProposal(p, decision, opt("--by", "")); save(d, true); console.log(`${d.status.toUpperCase()} ${d.id} by ${d.decidedBy}; nothing was run`); } catch (e) { usage(String(e.message ?? e)); }
   }
 } else if (cmd === "verify") {
   const rec = verifyRun(opt("--profile", "quick"), [], { task: opt("--task", "adhoc"), json });

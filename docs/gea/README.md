@@ -167,3 +167,6 @@ It also counts recurring patterns (`as any`, empty `catch`, TODO) and proposes a
 | `INCOMPLETE`, `AWAITING_APPROVAL`, or no passing tests | no effect |
 
 A record can fail or support a task. It cannot accept one: acceptance stays with GIDEON and, for sensitive paths and releases, with a person. If the check could not run at all (node or the script missing, call refused) there is no GEA input and the old rule stands. A record is tied to a commit, not to edits made after it ran, so the reviewer pass stays required. Limits: a miss on the first poll falls back to the old rule; the chain is tamper-evident, not tamper-proof (anchoring the last hash outside the agents' reach is still open); the in-app call path (`run_cmd` with `node`) is UNVERIFIED until run in the real app on Windows.
+
+## Event hooks
+Propose-only hooks (CI failure, PR event, scheduled gardening) turn an event into a proposal a person approves or rejects. See `docs/gea/hooks.md`. They are not wired to anything until you wire them.

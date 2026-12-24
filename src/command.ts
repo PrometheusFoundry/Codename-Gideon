@@ -526,29 +526,37 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return card("Every model", "last 7 days", `<div class="gdTable gdUseTbl"><div class="gdTr gdTh gdUseT"><span>Provider</span><span>Model</span><span>Active now</span><span>Calls</span><span>Tokens</span><span>Cost</span><span>Failures</span><span>Fallbacks</span><span>Last used</span></div>${body}</div><p class="mut gdUNote">Claude cost is an ${esc(COST_LABEL)}; NVIDIA and Ollama are free; Antigravity calls are counted, but it reports no tokens or cost. Claude failures are not tracked and fallbacks are not recorded yet.</p>`);
   }
   // ----- Assurance: GEA evidence per project, read from each project's .gea/evidence (read-only) -----
-  let asRows: AssuranceRow[] = [], asAt = 0, asBusy = false;
-  async function loadAssurance() {
+  let asRows: AssuranceRow[] = [], asAt = 0, asBusy = false, asVerified = false, asErr = "";
+  /** `verify` runs the project's own scripts/gea.mjs, so it only happens when the user presses "Verify chains": a repo you merely have open never gets code run by opening this page. */
+  async function loadAssurance(verify = false) {
     if (asBusy) return;
-    asBusy = true;
+    asBusy = true; asErr = "";
     try {
       const rows: AssuranceRow[] = [];
       for (const cwd of openProjects()) {
-        const files = (await invoke<{ name: string; path: string }[]>("list_dir", { path: `${cwd}/.gea/evidence` }).catch(() => [])).filter((f) => f.name.endsWith(".json")).sort((a, b) => a.name.localeCompare(b.name)).slice(-30);
-        const recs: GeaRecord[] = [];
-        for (const f of files) { try { recs.push(JSON.parse(await invoke<string>("read_text", { path: f.path }))); } catch { /* unreadable: counted as no record */ } }
-        let chain: AssuranceRow["chain"] = "unchecked";
-        if (recs.length) { const r = await invoke<{ code: number }>("run_cmd", { cwd, program: "node", args: ["scripts/gea.mjs", "report", "--verify"], stdin: null }).catch(() => undefined); if (r && (r.code === 0 || r.code === 1)) chain = r.code === 0 ? "intact" : "broken"; }
-        rows.push(assuranceRow(projLabel(cwd), cwd, recs, chain));
+        try {
+          const all = (await invoke<{ name: string; path: string }[]>("list_dir", { path: `${cwd}/.gea/evidence` }).catch(() => [])).filter((f) => f.name.endsWith(".json")).sort((a, b) => a.name.localeCompare(b.name));
+          const recs: GeaRecord[] = [];
+          for (const f of all.slice(-30)) { try { recs.push(JSON.parse(await invoke<string>("read_text", { path: f.path }))); } catch { /* unreadable: counted as no record */ } }
+          let chain: AssuranceRow["chain"] = "unchecked";
+          // Exit 1 also means "script missing" to node, so confirm the script is there before reading 1 as tampering.
+          const hasScript = verify && recs.length > 0 && (await invoke<{ name: string }[]>("list_dir", { path: `${cwd}/scripts` }).catch(() => [])).some((f) => f.name === "gea.mjs");
+          if (hasScript) { const r = await invoke<{ code: number }>("run_cmd", { cwd, program: "node", args: ["scripts/gea.mjs", "report", "--verify"], stdin: null, timeoutSecs: 20 }).catch(() => undefined); if (r && (r.code === 0 || r.code === 1)) chain = r.code === 0 ? "intact" : "broken"; }
+          const row = assuranceRow(projLabel(cwd), cwd, recs, chain);
+          row.records = Math.max(row.records, all.length);
+          rows.push(row);
+        } catch (e) { asErr = `${projLabel(cwd)}: ${String(e).slice(0, 120)}`; }
       }
-      asRows = sortRows(rows); asAt = Date.now();
-    } finally { asBusy = false; }
+      asRows = sortRows(rows); asAt = Date.now(); asVerified = verify;
+    } catch (e) { asErr = String(e).slice(0, 160); asAt = Date.now(); }
+    finally { asBusy = false; }
     if (page === "assurance") refresh();
   }
   function assurancePanel() {
     if (!asAt) return card("Verification evidence", "", `<p class="mut">${asBusy ? "Reading evidence" : "Not loaded yet"}.</p>`);
     const withData = asRows.filter((r) => r.latest);
     if (!withData.length) return card("Verification evidence", "", `<p class="mut">No evidence records in your open projects yet. In a project, run <code>node scripts/gea.mjs verify --profile quick</code>; this page shows only what is on disk.</p>`);
-    return card("Verification evidence", `${withData.length} project${withData.length === 1 ? "" : "s"}`, assuranceHtml(asRows, esc, ago));
+    return card("Verification evidence", `${withData.length} project${withData.length === 1 ? "" : "s"}`, assuranceHtml(asRows, esc, ago) + `<p class="gdBtns"><button class="gdBtn" data-act="asverify"${asBusy ? " disabled" : ""}>${asVerified ? "Re-verify chains" : "Verify chains"}</button><span class="mut"> Runs each project's own <code>scripts/gea.mjs</code> (20 s limit). Only do this for projects you trust.</span></p>${asErr ? `<p class="gdBadTxt">${esc(asErr)}</p>` : ""}`);
   }
   function usageDaily() {
     if (!uAt) return card("Daily tokens", "", usagePending());
@@ -1263,6 +1271,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (!act) return;
     switch (act.dataset.act) {
       case "opensettings": return ctx.openSettings();
+      case "asverify": return void loadAssurance(true);
       case "run": return void run(false);
       case "plan": return void run(true);
       case "mic": return ctx.toggleVoice();

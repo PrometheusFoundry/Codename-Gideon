@@ -31,3 +31,8 @@ test("the table escapes names, shows failing and not-run checks, and names proje
   assert.ok(!h.includes("<b>Evil</b>")); assert.match(h, /failing: test/); assert.match(h, /not run: runtime/);
   assert.match(h, /chain broken/); assert.match(h, /1h ago/); assert.match(h, /No records yet: Empty/); assert.match(h, /0\/2 passed/);
 });
+
+test("a record with no usable finish time is never shown as the latest", () => {
+  const r = assuranceRow("G", "/g", [rec("old", "2026-12-23T18:00:00Z"), { ...rec("bad", ""), finishedAt: undefined }], "unchecked");
+  assert.equal(r.latest?.id, "old"); assert.equal(r.records, 1);
+});

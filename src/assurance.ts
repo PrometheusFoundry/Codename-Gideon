@@ -15,7 +15,7 @@ export const verdictClass = (v: string) => VERDICT_CLASS[v] ?? "dim";
 
 /** Build the row for one project. `chain`: the CLI's verdict on the whole chain, or "unchecked" when it could not run there. */
 export function assuranceRow(project: string, cwd: string, records: Rec[], chain: AssuranceRow["chain"]): AssuranceRow {
-  const sorted = [...records].filter((r) => r.id && r.verdict).sort((a, b) => Date.parse(a.finishedAt ?? "") - Date.parse(b.finishedAt ?? ""));
+  const sorted = [...records].filter((r) => r.id && r.verdict && Number.isFinite(Date.parse(r.finishedAt ?? ""))).sort((a, b) => Date.parse(a.finishedAt ?? "") - Date.parse(b.finishedAt ?? ""));
   const last = sorted.at(-1);
   const checks = last?.checks ?? [];
   return {
@@ -41,7 +41,7 @@ export function assuranceHtml(rows: AssuranceRow[], esc: (v: string) => string, 
   const chainNote = (c: AssuranceRow["chain"]) => c === "intact" ? '<span class="gdPill ok">chain intact</span>' : c === "broken" ? '<span class="gdPill bad">chain broken</span>' : '<span class="gdPill dim">chain not re-checked</span>';
   const body = rows.filter((r) => r.latest).map((r) => {
     const l = r.latest!;
-    return `<tr><td><b>${esc(r.project)}</b><br><small class="mut">${r.records} record${r.records === 1 ? "" : "s"}</small></td><td><span class="gdPill ${verdictClass(l.verdict)}">${esc(l.verdict)}</span></td>`
+    return `<tr><td><b>${esc(r.project)}</b><br><small class="mut">${r.records} record${r.records === 1 ? "" : "s"} on disk</small></td><td><span class="gdPill ${verdictClass(l.verdict)}">${esc(l.verdict)}</span></td>`
       + `<td>${esc(l.profile)} · ${l.passed}/${l.total} passed${l.failing.length ? `<br><small class="bad">failing: ${esc(l.failing.join(", "))}</small>` : ""}${l.notRun.length ? `<br><small class="mut">not run: ${esc(l.notRun.join(", "))}</small>` : ""}</td>`
       + `<td>${chainNote(r.chain)}</td><td>${esc(ago(Date.parse(l.finishedAt)))}<br><small class="mut mono">${esc(l.id)}</small></td></tr>`;
   }).join("");

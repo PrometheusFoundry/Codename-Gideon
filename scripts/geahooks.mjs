@@ -19,11 +19,13 @@ const sha = (s) => createHash("sha256").update(s).digest("hex");
 export function buildProposal(kind, raw = {}, now = new Date()) {
   const def = EVENTS[kind];
   if (!def) throw new Error(`unknown event kind "${kind}"; use ${KINDS.join(", ")}`);
+  const full = [raw.ref, raw.number, raw.check, raw.url].map((v) => String(v ?? ""));
+  if (kind !== "garden-due" && !full.some((v) => v.trim())) throw new Error(`${kind} needs at least one of --ref, --number, --check, --url so separate events stay separate`);
   const e = { ref: clean(raw.ref, 80), check: clean(raw.check, 60), number: /^\d{1,7}$/.test(String(raw.number ?? "")) ? String(raw.number) : "", action: clean(raw.action, 40), url: /^https:\/\/[^\s]{1,200}$/.test(String(raw.url ?? "")) ? String(raw.url) : "" };
   // One open proposal per distinct event: the garden one per day, the others per ref/number/check.
-  const dedupeKey = sha([kind, kind === "garden-due" ? now.toISOString().slice(0, 10) : [e.ref, e.number, e.check].join("|")].join(":")).slice(0, 16);
+  const dedupeKey = sha([kind, kind === "garden-due" ? now.toISOString().slice(0, 10) : full.join("|")].join(":")).slice(0, 16);
   return {
-    schema: PROPOSAL_SCHEMA, id: `prop-${now.toISOString().replace(/[-:.TZ]/g, "").slice(0, 17)}-${kind}`, kind, dedupeKey,
+    schema: PROPOSAL_SCHEMA, id: `prop-${now.toISOString().replace(/[-:.TZ]/g, "").slice(0, 17)}-${kind}-${dedupeKey.slice(0, 6)}`, kind, dedupeKey,
     title: def.title(e), detail: [e.url && `Source: ${e.url}`, e.action && `Action: ${e.action}`].filter(Boolean).join("\n"),
     command: def.command, playbook: def.playbook,
     status: "proposed", autoRun: false, requiresApproval: true, createdAt: now.toISOString(),

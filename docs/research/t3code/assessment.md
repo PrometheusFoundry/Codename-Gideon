@@ -1,7 +1,7 @@
 # T3 Code assessment for Gideon
 
-Status: PROPOSED. Nothing here is built. Mubeen approves before any implementation.
-Companion: `plan.md` (work units). Knowledge, skills and workflow ideas are in `docs/research/founderos/` (separate thread).
+Status: PROPOSED. Nothing here is built. the maintainer approves before any implementation.
+Companion: `plan.md` (work units). Knowledge, skills and workflow ideas are covered in a separate FounderOS thread.
 
 ## 1. Source and licence
 

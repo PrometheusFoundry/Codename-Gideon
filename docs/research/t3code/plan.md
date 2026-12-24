@@ -1,8 +1,8 @@
 # T3 Code plan for Gideon
 
-Status: PROPOSED, awaiting Mubeen's approval. See `assessment.md` for the reasons. Knowledge and skills work: `docs/research/founderos/`.
+Status: PROPOSED, awaiting maintainer approval. See `assessment.md` for the reasons. Knowledge and skills work is in a separate thread (FounderOS) and is not linked here until it lands.
 
-Rules for every unit: one draft PR on its own branch from main; Mubeen merges; `npm run gate` passes before each push; no new dependency; pure modules stay free of DOM and Tauri; a saved-format change ships a migration (invariant 2); back up `%APPDATA%\com.paddock.app` before any build or install; one build at a time.
+Rules for every unit: one draft PR on its own branch from main; the maintainer merges; `npm run gate` passes before each push; no new dependency; pure modules stay free of DOM and Tauri; a saved-format change ships a migration (invariant 2); back up `%APPDATA%\com.paddock.app` before any build or install; one build at a time.
 
 ## Order
 
@@ -38,6 +38,7 @@ T1 and T3 touch different files and can run at once. T2 and T4 wait for T1. T5 a
 
 ### T3 Permission tiers
 - Existing: `approval.ts` (merge), `cmdguard.ts` (warn-only), `SECURITY.md` tiers.
+- Also the Rust copy of cmdguard (`gideon-core/src/cmdguard.rs`) and its parity fixture; both must report the same findings.
 - New: `scope.ts` with `tierOf(task)`, `allows(tier, action)`, and `narrow(parent, child)`. A child never gets more than its parent. cmdguard findings carry the tier. Project-supplied commands are run only when the approved text matches exactly.
 - Acceptance: a sub-agent at read tier cannot be handed a write action; narrowing never widens; an unapproved or edited command text is refused; cmdguard still never throws.
 - Risk: behaviour change. Mitigation: warn and record first; blocking is a later change that needs Mubeen's approval.

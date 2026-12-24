@@ -3,6 +3,8 @@
 //   node scripts/gea.mjs verify [--profile quick|standard|deep|release] [--task <id>] [--json]
 //   node scripts/gea.mjs <typecheck|lint|test|build|security|runtime|regression|performance|audit|rust-test> [--task <id>] [--json]
 //   node scripts/gea.mjs report [<id>|--last|--list|--verify]     show a record, list records, or re-check the whole chain
+//   node scripts/gea.mjs propose <ci-failure|pr-event|garden-due> [--ref r] [--check c] [--number n] [--action a] [--url u]   PROPOSE only: writes .gea/proposals/, runs nothing
+//   node scripts/gea.mjs proposals [--json]                      list proposals; decide <id> approved|rejected --by <name> records a human decision (still runs nothing)
 //   node scripts/gea.mjs checks                                  what each check does and whether it is implemented
 // Exit: 0 VERIFIED, 1 FAILED, 2 usage, 3 INCOMPLETE (something did not run), 4 AWAITING_APPROVAL (release). Evidence: .gea/evidence/*.json.
 // Skipped or unrunnable checks are NOT_RUN or BLOCKED, never PASS. GIDEON decides acceptance; this tool only reports what ran.
@@ -10,6 +12,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildProposal, validProposal, isDuplicate, decide as decideProposal, KINDS } from "./geahooks.mjs";
 import {
   SCHEMA, CHECKS, PROFILES, resolveProfile, rollUp, EXIT, counts, seal, sha256, verifyChain, verifyRecord, tail, looksOffline,
   parseNodeTest, parseNodeTestFailures, parseFailedTests, parseTsc, parseCheckFindings, parseCargoTest,
@@ -214,6 +217,27 @@ if (cmd === "checks") {
     const errs = verifyRecord(rec);
     print(rec, json);
     if (errs.length) { for (const e of errs) console.error(`TAMPERED ${e}`); process.exit(1); }
+  }
+} else if (cmd === "propose" || cmd === "proposals" || cmd === "decide") {
+  // Propose-only hooks: these write and read .gea/proposals/*.json and run nothing else.
+  const prDir = join(root, ".gea", "proposals");
+  const load = () => (existsSync(prDir) ? readdirSync(prDir).filter((f) => f.endsWith(".json")).sort().flatMap((f) => { try { const p = JSON.parse(readFileSync(join(prDir, f), "utf8")); return validProposal(p) ? [p] : []; } catch { return []; } }) : []);
+  const save = (p) => { mkdirSync(prDir, { recursive: true }); writeFileSync(join(prDir, `${p.id}.json`), JSON.stringify(p, null, 2) + "\n"); };
+  if (cmd === "propose") {
+    const kind = rest.find((a) => !a.startsWith("--"));
+    if (!kind || !KINDS.includes(kind)) usage(`propose needs one of: ${KINDS.join(", ")}`);
+    const p = buildProposal(kind, { ref: opt("--ref", ""), check: opt("--check", ""), number: opt("--number", ""), action: opt("--action", ""), url: opt("--url", "") });
+    if (isDuplicate(load(), p)) { console.log(`proposal already open for this event; nothing written`); process.exit(0); }
+    save(p);
+    console.log(json ? JSON.stringify(p, null, 2) : `PROPOSED ${p.id}\n  ${p.title}\n  would run (only after approval): ${p.command}\n  nothing was run`);
+  } else if (cmd === "proposals") {
+    const all = load();
+    if (json) console.log(JSON.stringify(all, null, 2)); else for (const p of all) console.log(`${p.status.padEnd(9)} ${p.id}  ${p.title}`);
+  } else {
+    const [id, decision] = rest.filter((a) => !a.startsWith("--") && a !== opt("--by", ""));
+    const p = load().find((x) => x.id === id);
+    if (!p) usage(`no proposal ${id ?? ""}`);
+    try { const d = decideProposal(p, decision, opt("--by", "")); save(d); console.log(`${d.status.toUpperCase()} ${d.id} by ${d.decidedBy}; nothing was run`); } catch (e) { usage(String(e.message ?? e)); }
   }
 } else if (cmd === "verify") {
   const rec = verifyRun(opt("--profile", "quick"), [], { task: opt("--task", "adhoc"), json });

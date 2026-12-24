@@ -86,3 +86,6 @@ A check that did not run is reported as NOT RUN, never as passed. The claims in 
 ## Remote Control (0.9.25)
 
 With Agents > Show in the Claude app on (the default), Claude consoles join Remote Control, so anyone signed in to the Claude account can read and drive them from claude.ai/code or the phone, with that console's permission mode. Turn the setting off to keep consoles local. It does not apply on free models.
+
+## GEA event hooks
+`gea.mjs propose` writes a proposal file and nothing else; `decide` records a human decision and runs nothing. Details and guarantees: `docs/gea/hooks.md`.

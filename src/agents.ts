@@ -77,11 +77,9 @@ export async function inventory(cwd: string): Promise<Inventory> {
       parsed.push({ ...parseSkill(meta, e.name), item: inv.skills[inv.skills.length - 1] });
     }
   }
-  // Contract check per scope: draft status and errors show as a badge on the Agents page.
-  for (const scope of ["project", "user"] as Scope[]) {
-    const group = parsed.filter((p) => p.item.scope === scope);
-    badges(group).forEach((b, i) => Object.assign(group[i].item, b));
-  }
+  // Contract check over all skills, project first so it shadows user skills of the same name: draft status and errors show as a badge.
+  const ordered = [...parsed.filter((p) => p.item.scope === "project"), ...parsed.filter((p) => p.item.scope === "user")];
+  badges(ordered.map((p) => ({ ...p, scope: p.item.scope }))).forEach((b, i) => Object.assign(ordered[i].item, b));
   for (const [scope, path] of [["project", join(cwd, "CLAUDE.md")], ["project", join(cwd, ".claude", "CLAUDE.md")], ["user", join(home, ".claude", "CLAUDE.md")]] as [Scope, string][]) {
     const t = await readText(path);
     if (t) inv.memory.push({ path, scope, lines: t.split("\n").length });
@@ -176,7 +174,7 @@ export function mountAgents(body: HTMLElement, _n: Node, host: StudioHost) {
       }), newAgent], ""),
       box("Commands", "commands", i.commands.map((c) => chip(c.name, c.scope, c.description || c.path, () => host.openFile(c.path, c.name))), "No slash commands."),
       box("Skills", "skills", i.skills.map((s) => {
-        const c = chip(s.name + (s.errors.length ? " ⚠" : s.status !== "enabled" ? " · " + s.status : ""), s.scope, (s.description || s.path) + s.errors.map((m) => "\n⚠ " + m).join(""), () => host.openFile(s.path, s.name));
+        const c = chip(s.name + (s.status !== "enabled" ? " · " + s.status : "") + (s.errors.length ? " ⚠" : ""), s.scope, (s.description || s.path) + s.errors.map((m) => "\n⚠ " + m).join(""), () => host.openFile(s.path, s.name));
         if (s.status !== "enabled") c.classList.add("off");
         return c;
       }), "No skills."),

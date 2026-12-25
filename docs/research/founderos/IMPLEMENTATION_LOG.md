@@ -8,7 +8,7 @@
 - Open: not wired into the Agents page or `npm run check` (unit 2).
 
 ## Unit 2: skill badges on the Agents page
-- Files: `src/skillcontract.ts` (`badges`), `src/agents.ts` (inventory runs the contract check per scope; Skills chips show `· draft` or `⚠` with the errors in the tooltip, dimmed when not enabled), `tests/skillcontract.test.ts`.
+- Files: `src/skillcontract.ts` (`badges`), `src/agents.ts` (inventory runs one contract check over all skills, project first; Skills chips show `· draft` or `⚠` with the errors in the tooltip, dimmed when not enabled), `tests/skillcontract.test.ts`.
 - Legacy skills (no contract fields) stay plain, so third-party skills with their own `status` or `version` keys do not get warnings.
 - Tests: fast gate PASS (type-check, lint, architecture, tests). The UI rendering was not run in the app: NOT RUN.
 - Changed from the roadmap: the `npm run check` lint is not added. `scripts/check.mjs` is plain JavaScript and cannot import the TypeScript module without a build step; revisit if a skill CLI is needed.

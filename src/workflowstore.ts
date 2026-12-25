@@ -1,6 +1,6 @@
 // Workflow files: specs and run state under <repo>/.paddock/workflows. File access is injected (like the outcomes log), so this is testable without Tauri.
 // A run file holds the spec snapshot and the run state, so a run survives a restart and a later edit of the spec does not change a run in progress.
-import { validateSpec, resume, type Run, type Spec, type StepState } from "./workflow.ts";
+import { validateSpec, resume, settle, type Run, type Spec, type StepState } from "./workflow.ts";
 import type { Registry } from "./skillcontract.ts";
 
 export type RunFile = { id: string; spec: Spec; run: Run; saved: string };
@@ -9,9 +9,11 @@ export interface WorkflowIo { read(path: string): Promise<string>; write(path: s
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const STATES: StepState[] = ["pending", "waiting-approval", "running", "ok", "failed", "skipped"];
 export const dir = (repo: string) => `${repo}/.paddock/workflows`;
-export const specPath = (repo: string, name: string) => `${dir(repo)}/${name}.workflow.json`;
-export const runPath = (repo: string, id: string) => `${dir(repo)}/runs/${id}.json`;
-export const newRunId = (name: string, now: Date) => `${name}-${now.toISOString().replace(/\D/g, "").slice(0, 14)}`;
+const safe = (n: string) => { if (typeof n !== "string" || !NAME.test(n.replace(/\d{14,}$/, "x"))) throw new Error(`unsafe name "${n}"`); return n; };
+export const specPath = (repo: string, name: string) => `${dir(repo)}/${safe(name)}.workflow.json`;
+export const runPath = (repo: string, id: string) => `${dir(repo)}/runs/${safe(id)}.json`;
+/** Name, then the time to the millisecond, then a short random suffix, so two runs started together never share an id. */
+export const newRunId = (name: string, now: Date, salt = Math.random().toString(36).slice(2, 6)) => `${safe(name)}-${now.toISOString().replace(/\D/g, "")}-${salt.replace(/[^a-z0-9]/g, "") || "0"}`;
 
 /** Parse and check a spec file. Never throws. */
 export function parseSpec(text: string): { spec?: Spec; errors: string[] } {
@@ -27,49 +29,63 @@ export function parseSpec(text: string): { spec?: Spec; errors: string[] } {
 /** Every step's `do` must name an enabled skill in the registry, so each step maps to a reviewed, versioned capability. */
 export function checkSkills(spec: Spec, reg: Registry): string[] {
   return spec.steps.flatMap((s) => {
-    const k = Object.hasOwn(Object.fromEntries(reg.skills), s.do) ? reg.skills.get(s.do) : undefined;
+    const k = reg.skills.get(s.do);
     return !k ? [`step "${s.id}": "${s.do}" is not a skill in the registry`] : k.status !== "enabled" ? [`step "${s.id}": skill "${s.do}" is ${k.status}, not enabled`] : [];
   });
 }
 
-/** Parse a run file; the run must match its own spec exactly. Never throws. */
+/** Parse a run file; the run must match its own spec and be a state `settle` could have produced. Never throws.
+ *  Limit: a plain file cannot prove who approved a step, so someone who can edit the file can set `approved`. The files sit in the user's own repo, which is inside the trust boundary. */
 export function parseRunFile(text: string): { file?: RunFile; error?: string } {
   try {
     const f = JSON.parse(text) as RunFile;
-    if (!f || typeof f.id !== "string" || !f.spec || !f.run) return { error: "missing id, spec or run" };
+    if (!f || typeof f.id !== "string" || !NAME.test(f.id.replace(/\d{14,}/, "x")) || typeof f.saved !== "string" || !f.spec || !f.run) return { error: "missing or unsafe id, saved time, spec or run" };
     const errs = validateSpec(f.spec);
     if (errs.length) return { error: errs[0] };
+    if (typeof f.spec.name !== "string" || !NAME.test(f.spec.name) || f.run.name !== f.spec.name) return { error: "run name does not match the spec name" };
     const ids = f.spec.steps.map((s) => s.id);
     if (typeof f.run.steps !== "object" || !f.run.steps || Object.keys(f.run.steps).length !== ids.length) return { error: "run steps do not match the spec" };
-    for (const id of ids) {
-      const st = f.run.steps[id];
-      if (!st || !STATES.includes(st.state) || !Number.isInteger(st.attempts) || st.attempts < 0) return { error: `bad state for step "${id}"` };
+    for (const sp of f.spec.steps) {
+      const st = f.run.steps[sp.id];
+      if (!st || !STATES.includes(st.state) || !Number.isInteger(st.attempts) || st.attempts < 0) return { error: `bad state for step "${sp.id}"` };
+      if (st.approved && !sp.approve) return { error: `step "${sp.id}" is marked approved but needs no approval` };
+      if (["ok", "failed", "running"].includes(st.state) && sp.approve && !st.approved && st.state !== "failed") return { error: `step "${sp.id}" ran without approval` };
+      if (["ok", "failed", "running", "waiting-approval"].includes(st.state) && (sp.needs ?? []).some((n) => !["ok", "failed", "skipped"].includes(f.run.steps[n].state))) return { error: `step "${sp.id}" is ahead of its needs` };
     }
+    const settled = settle(f.spec, f.run);
+    if (settled.status !== f.run.status || ids.some((id) => settled.steps[id].state !== f.run.steps[id].state)) return { error: "run state is not consistent with its spec" };
     return { file: f };
   } catch { return { error: "not valid JSON" }; }
 }
 
 export function makeStore(io: WorkflowIo, now: () => Date = () => new Date()) {
-  const save = async (repo: string, f: Omit<RunFile, "saved">) => io.write(runPath(repo, f.id), JSON.stringify({ ...f, saved: now().toISOString() }, null, 1) + "\n");
-  return {
-    save,
-    async load(repo: string, id: string) { return parseRunFile(await io.read(runPath(repo, id)).catch(() => "")); },
-    /** Every readable run, newest first, plus the files that could not be read (reported, never dropped silently). */
-    async list(repo: string) {
-      const names = (await io.list(`${dir(repo)}/runs`).catch(() => [])).filter((n) => n.endsWith(".json"));
-      const runs: RunFile[] = [], bad: { file: string; error: string }[] = [];
-      for (const n of names) { const r = parseRunFile(await io.read(`${dir(repo)}/runs/${n}`).catch(() => "")); if (r.file) runs.push(r.file); else bad.push({ file: n, error: r.error ?? "unreadable" }); }
-      return { runs: runs.sort((a, b) => b.saved.localeCompare(a.saved)), bad };
-    },
-    /** After a restart: resume every run saved as running (waiting runs need no change), and save it again. Returns the resumed ids. */
-    async resumeAll(repo: string): Promise<string[]> {
-      const out: string[] = [];
-      for (const f of (await this.list(repo)).runs) {
-        if (f.run.status !== "running") continue;
-        await save(repo, { id: f.id, spec: f.spec, run: resume(f.spec, f.run) });
-        out.push(f.id);
-      }
-      return out;
-    },
+  const queues = new Map<string, Promise<unknown>>(); // one write at a time per run, so a resume cannot overwrite a newer save
+  const save = async (repo: string, f: Omit<RunFile, "saved">) => {
+    const path = runPath(repo, f.id), job = (queues.get(path) ?? Promise.resolve()).catch(() => {}).then(() => io.write(path, JSON.stringify({ ...f, saved: now().toISOString() }, null, 1) + "\n"));
+    queues.set(path, job);
+    return job;
   };
+  const load = async (repo: string, id: string) => parseRunFile(await io.read(runPath(repo, id)).catch(() => ""));
+  /** Every readable run, newest first, plus the files that could not be read (reported, never dropped silently). */
+  const list = async (repo: string) => {
+    const names = (await io.list(`${dir(repo)}/runs`).catch(() => [])).filter((n) => n.endsWith(".json"));
+    const runs: RunFile[] = [], bad: { file: string; error: string }[] = [];
+    for (const n of names) {
+      const r = parseRunFile(await io.read(`${dir(repo)}/runs/${n}`).catch(() => ""));
+      if (r.file && `${r.file.id}.json` === n) runs.push(r.file); else bad.push({ file: n, error: r.error ?? "file name does not match the run id" });
+    }
+    return { runs: runs.sort((a, b) => (a.saved < b.saved ? 1 : a.saved > b.saved ? -1 : a.id < b.id ? -1 : 1)), bad };
+  };
+  /** Call once at start, before any executor runs. Resumes every run saved as running that actually changes; a failed write is reported and does not stop the others. */
+  const resumeAll = async (repo: string): Promise<{ resumed: string[]; failed: string[] }> => {
+    const resumed: string[] = [], failed: string[] = [];
+    for (const f of (await list(repo)).runs) {
+      if (f.run.status !== "running") continue;
+      const run = resume(f.spec, f.run);
+      if (JSON.stringify(run) === JSON.stringify(f.run)) continue;
+      try { await save(repo, { id: f.id, spec: f.spec, run }); resumed.push(f.id); } catch { failed.push(f.id); }
+    }
+    return { resumed, failed };
+  };
+  return { save, load, list, resumeAll };
 }

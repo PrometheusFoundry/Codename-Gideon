@@ -128,6 +128,6 @@ pub fn append_row(io: &mut dyn FileIo, used: &mut BTreeSet<String>, repo: &str, 
 }
 
 /// JS `/os error 2\b/`.
-fn os_error_2(e: &str) -> bool {
+pub(crate) fn os_error_2(e: &str) -> bool {
     e.match_indices("os error 2").any(|(i, m)| !e[i + m.len()..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
 }

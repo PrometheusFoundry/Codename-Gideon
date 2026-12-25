@@ -1,0 +1,30 @@
+// Tests for src/agentstats.ts. Run: npm test
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { agentStats, timeline } from "../src/agentstats.ts";
+
+const row = (role: string, at: number, verdict = "pass", o: object = {}) => ({ at, kind: "dispatch", role, model: "sonnet", verdict, project: "g", ...o });
+
+test("stats: runs, models, tokens and verdict counts per role, busiest first", () => {
+  const s = agentStats([row("coder", 1, "pass", { tokens: 100 }), row("coder", 2, "pass", { model: "haiku", tokens: 50 }), row("coder", 3, "fail"), row("tester", 4)]);
+  assert.deepEqual(s.map((x) => x.role), ["coder", "tester"]);
+  assert.deepEqual(s[0].models, ["sonnet", "haiku"]);
+  assert.equal(s[0].tokens, 150); assert.equal(s[0].last, 3); assert.equal(s[0].failed, 1);
+  assert.deepEqual(s[0].verdicts, { pass: 2, fail: 1 });
+});
+
+test("health: new under 3 runs, ok, watch on one bad, failing when half the last five are bad", () => {
+  const h = (vs: string[]) => agentStats(vs.map((v, i) => row("r", i, v)))[0].health;
+  assert.equal(h(["fail", "fail"]), "new");
+  assert.equal(h(["pass", "pass", "pass"]), "ok");
+  assert.equal(h(["fail", "pass", "pass", "pass", "pass", "pass"]), "ok"); // the old failure is outside the last five
+  assert.equal(h(["pass", "pass", "pass", "pass", "fail"]), "watch");
+  assert.equal(h(["pass", "pass", "fail", "fail", "pass", "fail"]), "failing");
+});
+
+test("timeline: newest first, limited, bad verdicts flagged", () => {
+  const t = timeline([row("a", 1), row("b", 3, "rejected", { mission: "m1", tokens: 9 }), row("c", 2)], 2);
+  assert.deepEqual(t.map((x) => x.at), [3, 2]);
+  assert.equal(t[0].bad, true);
+  assert.equal(t[0].line, "dispatch · b on sonnet → rejected (m1) · 9 tokens");
+});

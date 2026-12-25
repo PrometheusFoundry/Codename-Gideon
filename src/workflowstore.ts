@@ -6,6 +6,7 @@ import type { Registry } from "./skillcontract.ts";
 export type RunFile = { id: string; spec: Spec; run: Run; saved: string };
 export interface WorkflowIo { read(path: string): Promise<string>; write(path: string, text: string): Promise<void>; list(dir: string): Promise<string[]> }
 
+const MAX_RUN_FILES = 100;
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const STATES: StepState[] = ["pending", "waiting-approval", "running", "ok", "failed", "skipped"];
 export const dir = (repo: string) => `${repo}/.paddock/workflows`;
@@ -68,7 +69,7 @@ export function makeStore(io: WorkflowIo, now: () => Date = () => new Date()) {
   const load = async (repo: string, id: string) => parseRunFile(await io.read(runPath(repo, id)).catch(() => ""));
   /** Every readable run, newest first, plus the files that could not be read (reported, never dropped silently). */
   const list = async (repo: string) => {
-    const names = (await io.list(`${dir(repo)}/runs`).catch(() => [])).filter((n) => n.endsWith(".json"));
+    const names = (await io.list(`${dir(repo)}/runs`).catch(() => [])).filter((n) => n.endsWith(".json")).sort().reverse().slice(0, MAX_RUN_FILES); // ids start with the workflow name then the start time; cap the cost of each poll
     const runs: RunFile[] = [], bad: { file: string; error: string }[] = [];
     for (const n of names) {
       const r = parseRunFile(await io.read(`${dir(repo)}/runs/${n}`).catch(() => ""));

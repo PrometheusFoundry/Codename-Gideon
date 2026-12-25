@@ -173,6 +173,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const agileCols = () => deriveBoard(snapshot());
   const passes = (c: Card) => (!fProj || c.project === fProj) && (!fAgent || c.agent === fAgent) && (!fModel || (c.exec?.models ?? [c.model]).some((m) => shortModel(m) === fModel)) && (!fState || c.exec?.state === fState);
   let wfRuns: { cwd: string; f: RunFile }[] = [], wfBad = 0;
+  const wfBusy = new Set<string>(); // approvals in flight, so a double click is one approval and one audit row
   async function loadOutcomes() {
     const rows: OutcomeIn[] = [], seen = new Set<string>();
     for (const b of ctx.state().boards) {
@@ -182,8 +183,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       rows.push(...parseOutcomes(txt ?? "", projLabel(b.cwd)));
     }
     outcomes = rows;
-    wfRuns = []; wfBad = 0;
-    for (const cwd of seen) { const l = await workflowStore.list(cwd).catch(() => ({ runs: [], bad: [] })); wfRuns.push(...l.runs.map((f) => ({ cwd, f }))); wfBad += l.bad.length; }
+    const runs: { cwd: string; f: RunFile }[] = []; let bad = 0; // built locally and assigned once, so overlapping loads cannot duplicate rows
+    for (const cwd of seen) { const l = await workflowStore.list(cwd).catch(() => ({ runs: [], bad: [] })); runs.push(...l.runs.map((f) => ({ cwd, f }))); bad += l.bad.length; }
+    wfRuns = runs; wfBad = bad;
     // Work running outside Gideon (Claude project threads) that the agents list in ~/.paddock/gideon-work.json.
     const home = await invoke<string>("home_dir").catch(() => "");
     work = home ? parseWork(await invoke<string>("read_text", { path: `${home}/.paddock/gideon-work.json` }).catch(() => "")) : [];
@@ -1285,12 +1287,17 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const wfa = q("[data-wfapprove]");
     if (wfa) { // the only place a step is approved: a click here, with "user" supplied by this handler
       const [rid, sid] = wfa.dataset.wfapprove!.split("|"), cwd = wfa.dataset.wfcwd!;
+      const key = `${cwd}|${rid}`;
+      if (wfBusy.has(key)) return;
+      wfBusy.add(key);
+      try {
       const lf = await workflowStore.load(cwd, rid);
       if (!lf.file) return void ctx.showText("Workflow", `Cannot read this run: ${lf.error}`);
       try {
         await workflowStore.save(cwd, { id: rid, spec: lf.file.spec, run: wfApprove(lf.file.spec, lf.file.run, sid, "user") });
         await appendOutcome(cwd, { kind: "approval", role: "user", model: "none", who: "user", verdict: "approve", mission: lf.file.spec.name, note: `workflow run ${rid}: approved step ${sid}` });
       } catch (e) { ctx.showText("Workflow", String(e)); }
+      } finally { wfBusy.delete(key); }
       await loadOutcomes(); return refresh();
     }
     const flow = q("[data-flow]")?.dataset.flow;

@@ -1,0 +1,255 @@
+//! Run log (T3 Code plan, unit T1): an append-only, SHA-256 hash-chained record of a task run's commands, events and effects.
+//! A command row records intent. An event row records an accepted state change. An effect_start / effect_done pair brackets one outside action.
+//! Retries are idempotent: a command or effect id that is already in the log returns Duplicate and writes nothing.
+//! After a crash, `interrupted` lists effects that started and never finished. A destructive one is never retried by itself.
+//! ponytail: one file, no rotation (a full log refuses the append); the caller serialises appends. Rotation like outcomes.rs if volume ever needs it.
+use crate::outcomes::{line_hash, os_error_2, redact, FileIo, MAX_LOG_BYTES};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+
+const KINDS: [&str; 4] = ["command", "event", "effect_start", "effect_done"];
+const MAX_PAYLOAD: usize = 4096;
+
+#[derive(Debug)]
+pub enum Appended { Written { seq: u64 }, Duplicate { seq: u64, done: bool } }
+pub struct NewRow<'a> { pub kind: &'a str, pub task: &'a str, pub id: &'a str, pub typ: &'a str, pub payload: Value, pub destructive: bool }
+#[derive(Debug, PartialEq)]
+pub struct Interrupted { pub task: String, pub id: String, pub typ: String, pub destructive: bool, pub action: &'static str }
+#[derive(Debug, Default, PartialEq)]
+pub struct TaskView { pub commands: u64, pub events: u64, pub last_event: Option<String>, pub open_effects: Vec<String> }
+
+/// Printable ASCII only, secrets redacted, cut to `max` characters.
+fn clean(s: &str, max: usize) -> String { redact(&s.chars().filter(|c| (' '..='~').contains(c)).collect::<String>()).chars().take(max).collect() }
+fn redact_value(v: &Value) -> Value {
+    match v {
+        Value::String(s) => Value::String(redact(s)),
+        Value::Array(a) => Value::Array(a.iter().map(redact_value).collect()),
+        Value::Object(o) => Value::Object(o.iter().map(|(k, v)| (redact(k), redact_value(v))).collect()),
+        o => o.clone(),
+    }
+}
+/// JSON with object keys sorted at every level, so the same row always hashes the same.
+fn canon(v: &Value) -> String {
+    match v {
+        Value::Object(o) => {
+            let mut keys: Vec<&String> = o.keys().collect();
+            keys.sort();
+            format!("{{{}}}", keys.iter().map(|k| format!("{}:{}", Value::String((*k).clone()), canon(&o[*k]))).collect::<Vec<_>>().join(","))
+        }
+        Value::Array(a) => format!("[{}]", a.iter().map(canon).collect::<Vec<_>>().join(",")),
+        o => o.to_string(),
+    }
+}
+fn s<'a>(r: &'a Value, k: &str) -> &'a str { r.get(k).and_then(Value::as_str).unwrap_or("") }
+
+fn build(n: &NewRow, seq: u64, ts: &str, prev: &str) -> Result<String, String> {
+    if !KINDS.contains(&n.kind) { return Err(format!("bad kind: {}", n.kind)); }
+    let (task, typ, id) = (clean(n.task, 120), clean(n.typ, 120), clean(n.id, 120));
+    if task.is_empty() || typ.is_empty() { return Err("task and type required".into()); }
+    if n.kind != "event" && id.is_empty() { return Err("id required".into()); }
+    if n.destructive && n.kind != "effect_start" { return Err("destructive only on effect_start".into()); }
+    let payload = redact_value(&n.payload);
+    if canon(&payload).len() > MAX_PAYLOAD { return Err("payload too large".into()); }
+    let mut row = Map::new();
+    for (k, v) in [("v", Value::from(1)), ("seq", seq.into()), ("ts", ts.into()), ("kind", n.kind.into()), ("task", task.into()), ("id", id.into()), ("type", typ.into()), ("payload", payload), ("destructive", n.destructive.into()), ("prev", prev.into())] { row.insert(k.into(), v); }
+    let hash = line_hash(&canon(&Value::Object(row.clone())));
+    row.insert("hash".into(), hash.into());
+    Ok(canon(&Value::Object(row)))
+}
+
+pub fn parse(text: &str) -> Result<Vec<Value>, String> {
+    text.split('\n').enumerate().filter(|(_, l)| !l.trim().is_empty())
+        .map(|(i, l)| serde_json::from_str::<Value>(l).ok().filter(Value::is_object).ok_or_else(|| format!("line {} is not a JSON object", i + 1))).collect()
+}
+
+/// Checks sequence numbers, links, hashes and kinds. The chain has no secret: it detects accidental damage and naive edits, not a forger who recomputes every hash.
+pub fn verify(rows: &[Value]) -> Result<(), String> {
+    let mut prev = String::new();
+    for (i, r) in rows.iter().enumerate() {
+        if r.get("seq").and_then(Value::as_u64) != Some(i as u64) { return Err(format!("row {i}: seq out of order")); }
+        if !KINDS.contains(&s(r, "kind")) { return Err(format!("row {i}: bad kind")); }
+        if s(r, "prev") != prev { return Err(format!("row {i}: prev does not match the row before")); }
+        let mut body = r.as_object().cloned().unwrap_or_default();
+        let hash = body.remove("hash");
+        if hash.as_ref().and_then(Value::as_str) != Some(&line_hash(&canon(&Value::Object(body)))) { return Err(format!("row {i}: hash mismatch (row was edited)")); }
+        prev = s(r, "hash").to_string();
+    }
+    Ok(())
+}
+
+fn find<'a>(rows: &'a [Value], kind: &str, task: &str, id: &str) -> Option<&'a Value> { rows.iter().find(|r| s(r, "kind") == kind && s(r, "task") == task && s(r, "id") == id) }
+
+/// A last line with no newline is either a torn write (dropped) or a complete row missing its newline (kept and terminated).
+fn repair_tail(text: &str) -> String {
+    if text.is_empty() || text.ends_with('\n') { return text.to_string(); }
+    let (head, tail) = text.rsplit_once('\n').map_or(("", text), |(h, t)| (h, t));
+    let whole = serde_json::from_str::<Value>(tail).ok().filter(Value::is_object).is_some();
+    if whole { format!("{text}\n") } else if head.is_empty() { String::new() } else { format!("{head}\n") }
+}
+
+/// One append to the log at `path`. `Err` means nothing was written. The caller runs one append at a time.
+pub fn append(io: &mut dyn FileIo, path: &str, n: &NewRow, now: &dyn Fn() -> String) -> Result<Appended, String> {
+    let text = match io.read(path) { Ok(t) => t, Err(e) if os_error_2(&e) => String::new(), Err(e) => return Err(format!("could not read the run log: {e}")) };
+    let text = repair_tail(&text);
+    let rows = parse(&text)?;
+    verify(&rows).map_err(|e| format!("run log chain broken: {e}"))?;
+    let (task, id) = (clean(n.task, 120), clean(n.id, 120));
+    if task != n.task || id != n.id { return Err("task and id must be plain printable text, at most 120 characters, with no secrets".into()); }
+    if let Some(r) = (n.kind != "event").then(|| find(&rows, n.kind, &task, &id)).flatten() {
+        let done = n.kind == "effect_start" && find(&rows, "effect_done", &task, &id).is_some();
+        return Ok(Appended::Duplicate { seq: r["seq"].as_u64().unwrap_or(0), done });
+    }
+    if n.kind == "effect_done" && find(&rows, "effect_start", &task, &id).is_none() { return Err("effect_done without effect_start".into()); }
+    let seq = rows.len() as u64;
+    let line = build(n, seq, &now(), rows.last().map_or("", |r| s(r, "hash")))?;
+    if text.len() + line.len() + 1 > MAX_LOG_BYTES { return Err("run log is full".into()); }
+    io.write(path, &format!("{text}{line}\n"))?; // the FileIo must write atomically (temp file and rename)
+    Ok(Appended::Written { seq })
+}
+
+/// Effects that started and never finished. Destructive ones need a person; others may be tried again. Nothing here runs anything.
+pub fn interrupted(rows: &[Value]) -> Vec<Interrupted> {
+    rows.iter().filter(|r| s(r, "kind") == "effect_start" && find(rows, "effect_done", s(r, "task"), s(r, "id")).is_none()).map(|r| {
+        let destructive = r["destructive"].as_bool().unwrap_or(true);
+        Interrupted { task: s(r, "task").into(), id: s(r, "id").into(), typ: s(r, "type").into(), destructive, action: if destructive { "needs-review" } else { "may-retry" } }
+    }).collect()
+}
+
+/// Rebuilds the state of every task from the rows alone.
+pub fn replay(rows: &[Value]) -> BTreeMap<String, TaskView> {
+    let mut out: BTreeMap<String, TaskView> = BTreeMap::new();
+    for r in rows {
+        let v = out.entry(s(r, "task").into()).or_default();
+        match s(r, "kind") {
+            "command" => v.commands += 1,
+            "event" => { v.events += 1; v.last_event = Some(s(r, "type").into()); }
+            "effect_start" => v.open_effects.push(s(r, "id").into()),
+            "effect_done" => v.open_effects.retain(|e| e != s(r, "id")),
+            _ => {}
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[derive(Default)] struct Mem(BTreeMap<String, String>);
+    impl FileIo for Mem {
+        fn read(&mut self, p: &str) -> Result<String, String> { self.0.get(p).cloned().ok_or_else(|| "os error 2".into()) }
+        fn write(&mut self, p: &str, t: &str) -> Result<(), String> { self.0.insert(p.into(), t.into()); Ok(()) }
+    }
+    const P: &str = "run.jsonl";
+    fn now() -> String { "2026-12-24T00:00:00.000Z".into() }
+    fn row<'a>(kind: &'a str, id: &'a str, typ: &'a str) -> NewRow<'a> { NewRow { kind, task: "t1", id, typ, payload: json!({}), destructive: false } }
+    fn put(m: &mut Mem, n: &NewRow) -> Result<Appended, String> { append(m, P, n, &now) }
+    fn rows(m: &Mem) -> Vec<Value> { parse(&m.0[P]).unwrap() }
+
+    #[test]
+    fn a_missing_final_newline_or_torn_last_line_does_not_break_appends() {
+        let mut m = Mem::default();
+        put(&mut m, &row("command", "c1", "start")).unwrap();
+        let t = m.0[P].trim_end().to_string();
+        m.0.insert(P.into(), t.clone());
+        assert!(matches!(put(&mut m, &row("command", "c2", "go")), Ok(Appended::Written { seq: 1 })));
+        let torn = format!("{}{{\"v\":1,\"se", m.0[P]);
+        m.0.insert(P.into(), torn);
+        assert!(matches!(put(&mut m, &row("command", "c3", "go")), Ok(Appended::Written { seq: 2 })));
+        verify(&rows(&m)).unwrap();
+    }
+
+    #[test]
+    fn duplicate_effect_start_says_whether_it_finished_and_ids_that_change_are_refused() {
+        let mut m = Mem::default();
+        put(&mut m, &row("effect_start", "e1", "x")).unwrap();
+        assert!(matches!(put(&mut m, &row("effect_start", "e1", "x")), Ok(Appended::Duplicate { done: false, .. })));
+        put(&mut m, &row("effect_done", "e1", "x")).unwrap();
+        assert!(matches!(put(&mut m, &row("effect_start", "e1", "x")), Ok(Appended::Duplicate { done: true, .. })));
+        assert!(put(&mut m, &row("command", "id\u{e9}", "x")).is_err());
+        assert!(put(&mut m, &row("command", &"a".repeat(121), "x")).is_err());
+    }
+
+    #[test]
+    fn a_retried_command_returns_the_first_result_and_writes_nothing() {
+        let mut m = Mem::default();
+        assert!(matches!(put(&mut m, &row("command", "c1", "start")), Ok(Appended::Written { seq: 0 })));
+        let before = m.0[P].clone();
+        assert!(matches!(put(&mut m, &row("command", "c1", "start")), Ok(Appended::Duplicate { seq: 0, .. })));
+        assert_eq!(m.0[P], before);
+        // the same id on another task is a different command
+        assert!(matches!(append(&mut m, P, &NewRow { task: "t2", ..row("command", "c1", "start") }, &now), Ok(Appended::Written { seq: 1 })));
+    }
+
+    #[test]
+    fn the_chain_detects_an_edited_removed_or_reordered_row() {
+        let mut m = Mem::default();
+        for (i, k) in ["command", "event", "event"].iter().enumerate() { put(&mut m, &row(k, &format!("c{i}"), "x")).unwrap(); }
+        assert!(verify(&rows(&m)).is_ok());
+        let edited = m.0[P].replacen("\"x\"", "\"y\"", 1);
+        assert!(verify(&parse(&edited).unwrap()).unwrap_err().contains("hash mismatch"));
+        let mut lines: Vec<&str> = m.0[P].lines().collect();
+        let removed = { let mut l = lines.clone(); l.remove(1); l.join("\n") };
+        assert!(verify(&parse(&removed).unwrap()).is_err());
+        lines.swap(1, 2);
+        assert!(verify(&parse(&lines.join("\n")).unwrap()).is_err());
+        // Known limit: cutting rows off the end leaves a valid shorter chain. Keeping the last hash elsewhere would catch it.
+        let original: Vec<&str> = m.0[P].lines().collect();
+        assert!(verify(&parse(&original[..2].join("\n")).unwrap()).is_ok());
+    }
+
+    #[test]
+    fn an_append_to_a_broken_chain_is_refused() {
+        let mut m = Mem::default();
+        put(&mut m, &row("command", "c1", "a")).unwrap();
+        m.0.insert(P.into(), m.0[P].replacen("\"a\"", "\"b\"", 1));
+        let before = m.0[P].clone();
+        assert!(put(&mut m, &row("event", "", "e")).unwrap_err().contains("chain broken"));
+        assert_eq!(m.0[P], before);
+    }
+
+    #[test]
+    fn replay_rebuilds_state_from_rows_alone() {
+        let mut m = Mem::default();
+        put(&mut m, &row("command", "c1", "start")).unwrap();
+        put(&mut m, &row("event", "", "started")).unwrap();
+        put(&mut m, &row("effect_start", "e1", "run-agent")).unwrap();
+        put(&mut m, &row("effect_done", "e1", "run-agent")).unwrap();
+        put(&mut m, &row("effect_start", "e2", "write")).unwrap();
+        put(&mut m, &row("event", "", "verified")).unwrap();
+        let v = &replay(&rows(&m))["t1"];
+        assert_eq!((v.commands, v.events, v.last_event.as_deref(), v.open_effects.clone()), (1, 2, Some("verified"), vec!["e2".to_string()]));
+    }
+
+    #[test]
+    fn an_interrupted_destructive_effect_goes_to_a_person_and_nothing_retries_it() {
+        let mut m = Mem::default();
+        put(&mut m, &NewRow { destructive: true, ..row("effect_start", "e1", "delete-branch") }).unwrap();
+        put(&mut m, &row("effect_start", "e2", "lint")).unwrap();
+        put(&mut m, &row("effect_start", "e3", "lint")).unwrap();
+        put(&mut m, &row("effect_done", "e3", "lint")).unwrap();
+        let i = interrupted(&rows(&m));
+        assert_eq!(i.iter().map(|x| (x.id.as_str(), x.action)).collect::<Vec<_>>(), vec![("e1", "needs-review"), ("e2", "may-retry")]);
+        // a start that is repeated after a restart does not add a second row
+        assert!(matches!(put(&mut m, &row("effect_start", "e1", "delete-branch")), Ok(Appended::Duplicate { .. })));
+    }
+
+    #[test]
+    fn bad_input_is_refused_and_secrets_are_redacted() {
+        let mut m = Mem::default();
+        assert!(put(&mut m, &row("bogus", "c", "t")).is_err());
+        assert!(put(&mut m, &row("command", "", "t")).is_err());
+        assert!(put(&mut m, &row("effect_done", "nope", "t")).is_err());
+        assert!(put(&mut m, &NewRow { destructive: true, ..row("event", "", "t") }).is_err());
+        assert!(put(&mut m, &NewRow { payload: json!({"x": "a".repeat(5000)}), ..row("event", "", "t") }).is_err());
+        assert!(m.0.is_empty());
+        put(&mut m, &NewRow { payload: json!({"note": "key nvapi-ABCDEFGHIJKL1234"}), ..row("event", "", "t") }).unwrap();
+        assert!(!m.0[P].contains("ABCDEFGHIJKL") && m.0[P].contains("[redacted]"));
+    }
+
+    #[test]
+    fn a_read_error_other_than_missing_file_writes_nothing() {
+        struct Bad; impl FileIo for Bad { fn read(&mut self, _: &str) -> Result<String, String> { Err("access denied".into()) } fn write(&mut self, _: &str, _: &str) -> Result<(), String> { panic!("must not write") } }
+        assert!(append(&mut Bad, P, &row("event", "", "t"), &now).is_err());
+    }
+}

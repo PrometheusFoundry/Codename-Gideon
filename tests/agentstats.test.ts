@@ -43,6 +43,7 @@ test("crewRecord folds roles into their persona; crewView attaches the record", 
   const rec = crewRecord([row("coder", 1, "pass"), row("quick-edit", 2, "changes"), row("coder", 3, "pass"), row("tester", 4, "pass")]);
   assert.equal(rec.forge.runs, 3); assert.equal(rec.forge.failed, 1); assert.equal(rec.forge.health, "watch");
   assert.equal(rec.sentinel.runs, 1);
+  assert.equal(crewRecord([row("", 1)]).standby, undefined);
   const cv = crewView([{ project: "g", active: 0, waiting: 0, cells: [{ key: "forge", name: "FORGE", title: "", role: "seat", model: "", state: "idle", task: "", jobs: 0, at: 0, q: 0, r: 0 }] }], "", rec);
   assert.equal(cv.forge.record?.runs, 3);
   assert.equal(crewView([], "", rec).forge, undefined);

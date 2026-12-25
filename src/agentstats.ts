@@ -13,7 +13,7 @@ const BAD = { test: (v: string) => isFail(v) || /discard/i.test(v) }; // the app
 /** One row per role, busiest first. Health: "new" under 3 runs with a verdict; "failing" when at least half of the last 5 verdicts are bad; "watch" when one of the last five is bad. */
 export function agentStats(rows: OutcomeIn[]): AgentStat[] {
   const by = new Map<string, OutcomeIn[]>();
-  for (const r of rows) if (r.role) by.set(r.role, [...(by.get(r.role) ?? []), r]);
+  for (const r of rows) if (r.role) { const l = by.get(r.role); if (l) l.push(r); else by.set(r.role, [r]); }
   return [...by.entries()].map(([role, rs]) => {
     rs = [...rs].sort((a, b) => a.at - b.at);
     const verdicts: Record<string, number> = {};
@@ -39,6 +39,6 @@ export type Record5 = { health: AgentStat["health"]; runs: number; failed: numbe
 /** Run record per persona id (the hive and matrix key), folding every role that maps to the same persona into one. */
 export function crewRecord(rows: OutcomeIn[]): Record<string, Record5> {
   const out: Record<string, Record5> = {};
-  for (const s of agentStats(rows.map((r) => ({ ...r, role: personaFor(r.role).id })))) out[s.role] = { health: s.health, runs: s.runs, failed: s.failed };
+  for (const s of agentStats(rows.filter((r) => r.role).map((r) => ({ ...r, role: personaFor(r.role).id })))) out[s.role] = { health: s.health, runs: s.runs, failed: s.failed };
   return out;
 }

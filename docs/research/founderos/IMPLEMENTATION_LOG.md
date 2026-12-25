@@ -33,7 +33,9 @@
 - Caller duty: `approve()` takes `who` as a plain string. The UI layer must pass "user" itself and never forward agent output.
 
 ## Workflow run store (wiring piece 1)
-- Files: `src/workflowstore.ts` (new), `tests/workflowstore.test.ts` (new, 4 tests), feature map entry.
+- Files: `src/workflowstore.ts` (new), `tests/workflowstore.test.ts` (new, 7 tests), feature map entry.
 - Specs: `.paddock/workflows/<name>.workflow.json`; runs: `.paddock/workflows/runs/<id>.json` (spec snapshot plus run state). File access is injected, so no Rust change.
 - `parseSpec` and `checkSkills` (every step's `do` must be an enabled skill in the registry); `parseRunFile` checks that the run matches its own spec; `list` reports unreadable run files instead of hiding them; `resumeAll` resumes runs saved as `running`.
 - NOT DONE: the real file functions are not connected (the Tauri `read_text`, `write_file`, `list_dir` adapter), and no UI or executor uses the store yet (pieces 2 and 3).
+- Review fixes (6): names and ids are path-safe (a run file with `../` in its id could write outside the folder); a run file must be a state `settle` could produce (no approved flag on a step that needs none, no running ahead of needs, consistent status); `saved` is required; writes are queued per run; `resumeAll` skips unchanged runs and reports failed writes; run ids carry milliseconds and a random suffix.
+- Limit, by design: a plain file cannot prove who approved a step. Anyone who can edit the run file can set `approved`; the files sit in the user's own repo, inside the trust boundary. Writes are not atomic (the injected `write` decides that); the real adapter should write a temp file and rename it.

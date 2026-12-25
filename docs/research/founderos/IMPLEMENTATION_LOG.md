@@ -39,3 +39,9 @@
 - NOT DONE: the real file functions are not connected (the Tauri `read_text`, `write_file`, `list_dir` adapter), and no UI or executor uses the store yet (pieces 2 and 3).
 - Review fixes (6): names and ids are path-safe (a run file with `../` in its id could write outside the folder); a run file must be a state `settle` could produce (no approved flag on a step that needs none, no running ahead of needs, consistent status); `saved` is required; writes are queued per run; `resumeAll` skips unchanged runs and reports failed writes; run ids carry milliseconds and a random suffix.
 - Limit, by design: a plain file cannot prove who approved a step. Anyone who can edit the run file can set `approved`; the files sit in the user's own repo, inside the trust boundary. Writes are not atomic (the injected `write` decides that); the real adapter should write a temp file and rename it.
+
+## Workflows tab (wiring piece 2)
+- `src/workflowio.ts` (new): Tauri adapter using the existing `read_text`, `write_file`, `list_dir`. `describeRun` in `workflowstore.ts`.
+- `src/command.ts`: "Workflow runs" panel on the Workflows page and the project Workflows tab. Runs load with the outcomes. A step waiting for approval shows an Approve button; the click handler loads the run, calls `approve(..., "user")`, saves, and appends an `approval` row (`who: user`) to the outcomes log.
+- Review fixes: loads build the run list locally and assign once; a double click on Approve is one approval and one audit row (in-flight guard); `list` reads at most 100 run files per project.
+- NOT RUN in the app: the panel and button were checked by type-check and tests only. Nothing starts a run yet (piece 3), so the panel is empty until a run file exists. `resumeAll` is not called at startup yet.

@@ -31,3 +31,9 @@
 - NOT DONE: nothing executes a workflow yet. The orchestrator must call `ready`, run the step, and report back with `finish`; run state must be saved to a file per run; steps must name enabled skills from the skill contract. Scheduling and templates are also not done.
 - Review fixes (5): approval is a separate `approved` flag set only by `approve()` (a review showed agent text in `result` could forge it); each retry asks for approval again, a resume keeps it; a failed run reports `failed`, not `waiting`; a `when: failed` handler requires `onFail: continue` on its target; a skipped need still skips its dependants; malformed specs return errors instead of throwing.
 - Caller duty: `approve()` takes `who` as a plain string. The UI layer must pass "user" itself and never forward agent output.
+
+## Workflow run store (wiring piece 1)
+- Files: `src/workflowstore.ts` (new), `tests/workflowstore.test.ts` (new, 4 tests), feature map entry.
+- Specs: `.paddock/workflows/<name>.workflow.json`; runs: `.paddock/workflows/runs/<id>.json` (spec snapshot plus run state). File access is injected, so no Rust change.
+- `parseSpec` and `checkSkills` (every step's `do` must be an enabled skill in the registry); `parseRunFile` checks that the run matches its own spec; `list` reports unreadable run files instead of hiding them; `resumeAll` resumes runs saved as `running`.
+- NOT DONE: the real file functions are not connected (the Tauri `read_text`, `write_file`, `list_dir` adapter), and no UI or executor uses the store yet (pieces 2 and 3).

@@ -1,5 +1,6 @@
 // Permission tiers for agent work (T3 Code plan, unit T3). Pure: no imports, erasable TS only.
 // A tier says what a task may do while it runs. It is not the merge gate (approval.ts) and does not replace it.
+// "write" is not a sandbox: run-tool at write must still pass cmdguard and argument filtering; destructive, network, push and settings need "full" and, for settings, a separate user approval.
 // Groundwork: nothing calls this yet; wiring into the task path is a later unit.
 // Rules: unknown input fails closed (read); a child never gets more than its parent; a project-supplied command runs only if its exact text was approved.
 export type Tier = "read" | "write" | "full";

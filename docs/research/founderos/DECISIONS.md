@@ -9,3 +9,4 @@
 | F-5 | Contract skills default to draft | Mirrors FounderOS: nothing executes before a person enables it |
 | F-6 | Obsidian remains the only knowledge store | No second source of truth |
 | F-7 | T3 Code is out of scope here | Mubeen moved it to its own thread |
+| F-8 | No separate agent ledger; derive agent history and the timeline from `gideon-outcomes.jsonl` | The outcomes log already records role, model, verdict, tokens and mission in a hash chain. A second store would be a second source of truth. Roadmap units 3 and 5 become one derived view; no Rust change, no backup or install needed |

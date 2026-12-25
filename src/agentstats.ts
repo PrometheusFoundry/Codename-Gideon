@@ -1,6 +1,7 @@
 // Agent run history derived from the outcomes log (no new store, so there is one source of truth). Pure; no I/O.
 // Idea from FounderOS (concept only): see each agent's activity, health and cost, and one timeline of what happened.
 import { isFail, type OutcomeIn } from "./agile.ts";
+import { personaFor } from "./personas.ts";
 
 export type AgentStat = {
   role: string; runs: number; last: number; models: string[]; tokens: number;
@@ -32,4 +33,12 @@ export function timeline(rows: OutcomeIn[], limit = 50): TimelineEntry[] {
     at: r.at, bad: BAD.test(r.verdict),
     line: `${r.kind} · ${r.role} on ${r.model}${r.verdict ? " → " + r.verdict : ""}${r.mission ? " (" + r.mission + ")" : ""}${r.tokens ? ` · ${r.tokens} tokens` : ""}`,
   }));
+}
+
+export type Record5 = { health: AgentStat["health"]; runs: number; failed: number };
+/** Run record per persona id (the hive and matrix key), folding every role that maps to the same persona into one. */
+export function crewRecord(rows: OutcomeIn[]): Record<string, Record5> {
+  const out: Record<string, Record5> = {};
+  for (const s of agentStats(rows.map((r) => ({ ...r, role: personaFor(r.role).id })))) out[s.role] = { health: s.health, runs: s.runs, failed: s.failed };
+  return out;
 }

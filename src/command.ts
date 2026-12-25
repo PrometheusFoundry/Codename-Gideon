@@ -9,6 +9,7 @@ import { openInBrowser } from "./nodes";
 import { nvidiaReady, ollamaHas } from "./router";
 import { CODE_EXT, buildGraph, vaultNoteFor, type NFile, type NGraph } from "./neural";
 import { mountNeural, type NeuralView } from "./neuralview";
+import { crewRecord } from "./agentstats";
 import { NODE_W, NODE_H, crewView, deriveFlow, deriveHives, toLangflow, type Hive } from "./hive";
 import { mountMatrix, type MatrixView } from "./matrix";
 import { PERSONA, PERSONAS, personaModel } from "./personas";
@@ -643,7 +644,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return `<h3>Command Matrix</h3><span class="gdCount">${act} working${wait ? ` · ${wait} need${wait === 1 ? "s" : ""} you` : ""}</span><span class="grow"></span>
       ${chip("", "All projects", hs.reduce((n, h) => n + h.active, 0))}${hs.map((h) => chip(h.project, h.project, h.active)).join("")}`;
   }
-  const pushCrew = () => matrix?.set(crewView(hives(), hiveProj), ago);
+  const pushCrew = () => matrix?.set(crewView(hives(), hiveProj, crewRecord(outcomes)), ago);
   function flowPanel() {
     const sel = pickHive(hives());
     if (!sel) return "";
@@ -663,7 +664,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       .catch((e) => ctx.showText("Export to Langflow", `Could not save ${path}: ${e}`));
   }
   function roster() {
-    const crew = crewView(hives());
+    const crew = crewView(hives(), "", crewRecord(outcomes));
     const pill: Record<string, [string, string]> = { running: ["run", "Active"], waiting: ["wait", "Needs you"], queued: ["", "Queued"], failed: ["bad", "Failed"], done: ["ok", "Done"], idle: ["dim", "Idle"] };
     const rows = PERSONAS.map((p) => {
       const m = crew[p.id], st = m?.state ?? "idle", on = st === "running" || st === "waiting", model = m?.model || personaModel(p, ROSTER), tag = m?.cardId ? "button" : "div", attr = m?.cardId ? ` data-inspect="${esc(m.cardId)}" title="Open details"` : "";

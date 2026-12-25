@@ -219,6 +219,7 @@ export function mountMatrix(host: HTMLElement, on: { open(cardId: string): void 
     const jobs = (m?.tasks ?? []).slice(0, 3).map((j) => `<li><span class="gdPill ${{ running: "run", waiting: "wait", failed: "bad", done: "ok", queued: "dim", idle: "dim" }[j.state]}">${STATE_TXT[j.state]}</span> ${esc(j.project)} · ${esc(j.task)}</li>`).join("");
     card.innerHTML = `<img src="${portrait(r.p.id)}" alt="" /><div class="in"><b>${String(r.p.num).padStart(2, "0")}. ${esc(r.p.name)}</b><small>${esc(r.p.title)}</small>
       <div class="gdMxRow"><span class="gdMxDot s-${st}"></span>${STATE_TXT[st]}${m?.at && st !== "idle" ? ` · ${esc(ago(m.at))}` : ""}</div>
+      ${m?.record ? `<div class="gdMxRow"><span class="mut">Record</span> ${m.record.runs} run${m.record.runs === 1 ? "" : "s"} · ${m.record.failed} failed · ${m.record.health}</div>` : ""}
       <div class="gdMxRow"><span class="mut">Model</span> ${esc(m?.model?.replace(/^claude-/, "") || (r.p.roster ? "per routing" : "not assigned"))}</div>
       ${m?.task && st !== "idle" ? `<p>${esc(m.task)}</p>` : `<p class="mut">${esc(r.p.usage)}</p>`}${jobs ? `<ul>${jobs}</ul>` : ""}${m?.cardId ? '<small class="mut">Click to inspect</small>' : ""}</div>`;
     card.style.left = `${Math.max(0, left)}px`; card.style.top = `${Math.max(0, r.y * scale)}px`; card.hidden = false;

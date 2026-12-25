@@ -12,3 +12,8 @@
 - Legacy skills (no contract fields) stay plain, so third-party skills with their own `status` or `version` keys do not get warnings.
 - Tests: fast gate PASS (type-check, lint, architecture, tests). The UI rendering was not run in the app: NOT RUN.
 - Changed from the roadmap: the `npm run check` lint is not added. `scripts/check.mjs` is plain JavaScript and cannot import the TypeScript module without a build step; revisit if a skill CLI is needed.
+
+## Units 3 and 5 (merged): agent stats and timeline, derived from outcomes
+- Files: `src/agentstats.ts` (new: `agentStats`, `timeline`), `tests/agentstats.test.ts` (new, 3 tests), feature map entry.
+- Per role: runs, last run, models, tokens, verdict counts, health (new, ok, watch, failing). Failure words come from `isFail` in `agile.ts` (plus a discarded approval); a review found the first copy of that list missed `changes` and `stopped`. One newest-first timeline of readable lines.
+- Tests: fast gate PASS. NOT DONE: not shown in any page yet. Next step is to show health on the hive cells and the timeline on the Activity page.

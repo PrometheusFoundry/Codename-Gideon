@@ -10,6 +10,10 @@ import { nvidiaReady, ollamaHas } from "./router";
 import { CODE_EXT, buildGraph, vaultNoteFor, type NFile, type NGraph } from "./neural";
 import { mountNeural, type NeuralView } from "./neuralview";
 import { crewRecord } from "./agentstats";
+import { workflowStore } from "./workflowio";
+import { describeRun, type RunFile } from "./workflowstore";
+import { approve as wfApprove } from "./workflow";
+import { appendOutcome } from "./outlog";
 import { NODE_W, NODE_H, crewView, deriveFlow, deriveHives, toLangflow, type Hive } from "./hive";
 import { mountMatrix, type MatrixView } from "./matrix";
 import { PERSONA, PERSONAS, personaModel } from "./personas";
@@ -168,6 +172,8 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   const agileCols = () => deriveBoard(snapshot());
   const passes = (c: Card) => (!fProj || c.project === fProj) && (!fAgent || c.agent === fAgent) && (!fModel || (c.exec?.models ?? [c.model]).some((m) => shortModel(m) === fModel)) && (!fState || c.exec?.state === fState);
+  let wfRuns: { cwd: string; f: RunFile }[] = [], wfBad = 0;
+  const wfBusy = new Set<string>(); // approvals in flight, so a double click is one approval and one audit row
   async function loadOutcomes() {
     const rows: OutcomeIn[] = [], seen = new Set<string>();
     for (const b of ctx.state().boards) {
@@ -177,6 +183,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       rows.push(...parseOutcomes(txt ?? "", projLabel(b.cwd)));
     }
     outcomes = rows;
+    const runs: { cwd: string; f: RunFile }[] = []; let bad = 0; // built locally and assigned once, so overlapping loads cannot duplicate rows
+    for (const cwd of seen) { const l = await workflowStore.list(cwd).catch(() => ({ runs: [], bad: [] })); runs.push(...l.runs.map((f) => ({ cwd, f }))); bad += l.bad.length; }
+    wfRuns = runs; wfBad = bad;
     // Work running outside Gideon (Claude project threads) that the agents list in ~/.paddock/gideon-work.json.
     const home = await invoke<string>("home_dir").catch(() => "");
     work = home ? parseWork(await invoke<string>("read_text", { path: `${home}/.paddock/gideon-work.json` }).catch(() => "")) : [];
@@ -628,6 +637,17 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     });
     return card("Models", `${rows.length} providers`, `<div class="gdTable"><div class="gdTr gdTh gdModels"><span>Provider</span><span>Available</span><span>Current use</span><span>Cost</span></div>${rows.join("")}</div>`);
   }
+  // Workflow runs saved under <repo>/.paddock/workflows/runs. Approve is a click on this page only: the handler passes "user" itself, never anything an agent wrote.
+  function wfRunsPanel(onlyProject = "") {
+    const rows = wfRuns.filter((x) => !onlyProject || x.cwd === onlyProject).slice(0, 20);
+    const pill: Record<string, string> = { running: "run", waiting: "wait", failed: "bad", done: "ok" }, sp: Record<string, string> = { pending: "dim", running: "run", "waiting-approval": "wait", ok: "ok", failed: "bad", skipped: "dim" };
+    const body = rows.length ? rows.map(({ cwd, f }) => {
+      const v = describeRun(f);
+      return `<div class="gdTr gdWfRun"><span class="gdCell"><b>${esc(v.name)}</b><small>${esc(projLabel(cwd))} · ${v.done}/${v.steps.length} steps</small></span><span class="gdPill ${pill[v.status] ?? "dim"}">${esc(v.status)}</span>
+        <span class="gdWfSteps">${v.steps.map((s) => `<span class="gdPill ${sp[s.state]}" title="${esc(s.do)}${s.attempts > 1 ? ` · attempt ${s.attempts}` : ""}">${esc(s.id)}: ${esc(s.state)}</span>${s.state === "waiting-approval" ? `<button class="gdBtn primary" data-wfapprove="${esc(v.id)}|${esc(s.id)}" data-wfcwd="${esc(cwd)}">Approve ${esc(s.id)}</button>` : ""}`).join(" ")}</span></div>`;
+    }).join("") : empty("No workflow runs yet. A run appears here once a workflow is started.");
+    return card("Workflow runs", rows.length ? `${rows.length} shown` : "", `<div class="gdTable">${body}</div>${wfBad ? `<p class="mut gdPHint">${wfBad} run file${wfBad === 1 ? "" : "s"} could not be read and ${wfBad === 1 ? "was" : "were"} left alone.</p>` : ""}`);
+  }
   function workflows() {
     const l = links();
     if (!l.length) return card("Workflows", "", empty("No Langflow workflows configured. Add them in Settings, one per line as Name: url."));
@@ -853,7 +873,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return head ? `<i class="gdColDot"></i><h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdColEmpty">${svg(id === "done" ? "check" : id === "needs" ? "hand" : "agile", 18)}<span>${EMPTY[id]}</span></div>`;
   };
   const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "tasksBar" ? tasksBar() : name === "tasksList" ? tasksList() : name === "procBar" ? procBar() : name === "procList" ? procList() : name === "budget" ? budgetCard() : name === "providers" ? providerCards() : name === "knowHead" ? knowHead() : name === "memBar" ? memBar() : name === "memList" ? memList() : name === "activityBar" ? activityBar() : name === "activityList" ? activityList() : name === "insp" ? inspector() : panel2(name);
-  const panel2 = (name: string) => (({ projNav, shellNav, shellFoot, projHead, projArch, crumb, status: statusCells, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: () => chatLog(), dockLog: () => chatLog(""), dockApr, queue: () => queue(false), queueFull: () => queue(true), models, assurance: assurancePanel, usageClaude, usagePeriods, usageModels, usageDaily, workflows, roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+  const panel2 = (name: string) => (({ projNav, shellNav, shellFoot, projHead, projArch, crumb, status: statusCells, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: () => chatLog(), dockLog: () => chatLog(""), dockApr, queue: () => queue(false), queueFull: () => queue(true), models, assurance: assurancePanel, usageClaude, usagePeriods, usageModels, usageDaily, workflows, wfRuns: () => wfRunsPanel(page === "project" ? projCwd : ""), roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
   function projHead() {
     return `<div class="gdPHead"><small>Projects</small><span class="grow"></span><button data-act="pnew" title="New project">+</button><button data-act="popen" title="Open an existing folder">${svg("doc", 13)}</button></div>`;
@@ -966,7 +986,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       memory: () => `<section class="gdCard gdFull gdPEdit"><header class="gdHead"><h3>Project memory</h3><span class="grow"></span><small class="mut">Saved as you type</small></header><small class="mut">The same notes as this project's Memory panel on the board.</small><textarea id="gdPMem" spellcheck="false"></textarea></section>`,
       vault: () => String(ctx.settings().vaultPath ?? "").trim() ? '<section class="gdCard gdFull gdVaultHost" data-vault></section>'
         : `<section class="gdCard gdFull">${empty("No Obsidian vault set. Add its folder in Settings to browse its notes here.", '<button class="gdBtn primary" data-act="opensettings">Open settings</button>')}</section>`,
-      workflows: () => `<div class="gdFull"><section class="gdCard" data-panel="pLangflow"></section>${P("flow")}${P("workflows")}</div>`,
+      workflows: () => `<div class="gdFull"><section class="gdCard" data-panel="pLangflow"></section>${P("flow")}${P("wfRuns")}${P("workflows")}</div>`,
       settings: () => `<div class="gdFull" data-panel="pSettings"></div>`,
     };
     const DESC: Partial<Record<PTab, string>> = { threads: "Every agent console in this project.", tasks: "This project's cards by stage. Drag to move; moving never starts an agent.", instructions: "Rules Claude follows in every session here.", memory: "Notes GIDEON carries between sessions.", vault: "Your Obsidian vault's Gideon folder: run logs, patterns and project notes. Edits save to the vault as you type.", workflows: "Agents, the flow built from live state, and Langflow.", settings: "Name, folder, archive and removal." };
@@ -991,7 +1011,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (page === "assurance") return `${pageHead("Assurance", "Verification evidence from each project's .gea records: the latest verdict, what failed or did not run, and whether the evidence chain is intact. Read-only.")}<div class="gdFull"><section class="gdCard" data-panel="assurance"></section></div>`;
     if (page === "activity") return `${pageHead("Activity & Logs", "A timeline of events, alerts and handoffs, newest first.")}<div class="gdFull"><section class="gdCard"><div class="gdSegs gdSegsBar" data-panel="activityBar"></div><div data-panel="activityList"></div></section></div>`;
     if (page === "workflows") return `<h1 class="gdH1">Workflows</h1><div class="gdFull"><section class="gdCard gdMxSec"><header class="gdHead gdMxBar" data-panel="hiveBar"></header><div data-matrix></div>
-      <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("flow")}${P("workflows")}</div>`;
+      <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("flow")}${P("wfRuns")}${P("workflows")}</div>`;
     if (page === "knowledge") return `${pageHead("Knowledge", "Your vault and the project's code and docs, wired into one map. Click a neuron to read it.")}<div class="gdFull"><section class="gdCard gdVaultCard" data-panel="knowHead"></section><section class="gdCard gdNeuralCard"><header class="gdHead gdNeuralBar" data-panel="neuralBar"></header><div class="gdNeural" data-neural></div></section>${P("knowledge")}<section class="gdCard gdMemCard"><header class="gdHead"><h3>Memory</h3><span class="grow"></span><label class="gdSearch">${svg("search", 14)}<input id="gdMemQ" type="search" placeholder="Search memory" value="${esc(memQ)}" autocomplete="off" aria-label="Search memory" /></label><button class="gdBtn" data-mem="refresh">Refresh</button></header><div class="gdTBar" data-panel="memBar"></div><div data-panel="memList"></div></section></div>`;
     const one = ({ agents: P("roster"), workflows: P("workflows") } as Record<string, string>)[page];
     return `<h1 class="gdH1">${NAV.find((n) => n[0] === page)![1]}</h1><div class="gdFull">${one}</div>`;
@@ -1264,6 +1284,22 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (go) return ctx.goTo(go);
     const url = q("[data-url]")?.dataset.url;
     if (url && /^https:\/\//.test(url)) return void openInBrowser(url).catch(() => ctx.showText("Thread link", url));
+    const wfa = q("[data-wfapprove]");
+    if (wfa) { // the only place a step is approved: a click here, with "user" supplied by this handler
+      const [rid, sid] = wfa.dataset.wfapprove!.split("|"), cwd = wfa.dataset.wfcwd!;
+      const key = `${cwd}|${rid}`;
+      if (wfBusy.has(key)) return;
+      wfBusy.add(key);
+      try {
+      const lf = await workflowStore.load(cwd, rid);
+      if (!lf.file) return void ctx.showText("Workflow", `Cannot read this run: ${lf.error}`);
+      try {
+        await workflowStore.save(cwd, { id: rid, spec: lf.file.spec, run: wfApprove(lf.file.spec, lf.file.run, sid, "user") });
+        await appendOutcome(cwd, { kind: "approval", role: "user", model: "none", who: "user", verdict: "approve", mission: lf.file.spec.name, note: `workflow run ${rid}: approved step ${sid}` });
+      } catch (e) { ctx.showText("Workflow", String(e)); }
+      } finally { wfBusy.delete(key); }
+      await loadOutcomes(); return refresh();
+    }
     const flow = q("[data-flow]")?.dataset.flow;
     if (flow !== undefined) { const w = links()[+flow]; if (w) openInBrowser(w.url).catch(() => ctx.showText(w.name, w.url)); return; }
     const note = q("[data-note]")?.dataset.note;

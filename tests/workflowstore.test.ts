@@ -85,3 +85,10 @@ test("list: two runs sort, a run file under the wrong name is reported, a failed
   const out = await flaky.resumeAll("/r");
   assert.equal(out.failed.length + out.resumed.length, 2); assert.equal(out.failed.length, 1);
 });
+
+test("describeRun counts finished steps", async () => {
+  const { describeRun } = await import("../src/workflowstore.ts");
+  const spec = parseSpec(SPEC).spec!, run = begin(spec, startRun(spec), "a");
+  const v = describeRun({ id: "x", spec, run, saved: "t" });
+  assert.deepEqual([v.name, v.status, v.done, v.steps.map((s) => s.state)], ["check", "running", 0, ["running", "pending"]]);
+});

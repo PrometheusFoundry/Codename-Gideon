@@ -11,7 +11,7 @@ const KINDS: [&str; 4] = ["command", "event", "effect_start", "effect_done"];
 const MAX_PAYLOAD: usize = 4096;
 
 #[derive(Debug)]
-pub enum Appended { Written { seq: u64 }, Duplicate { seq: u64 } }
+pub enum Appended { Written { seq: u64 }, Duplicate { seq: u64, done: bool } }
 pub struct NewRow<'a> { pub kind: &'a str, pub task: &'a str, pub id: &'a str, pub typ: &'a str, pub payload: Value, pub destructive: bool }
 #[derive(Debug, PartialEq)]
 pub struct Interrupted { pub task: String, pub id: String, pub typ: String, pub destructive: bool, pub action: &'static str }
@@ -62,11 +62,12 @@ pub fn parse(text: &str) -> Result<Vec<Value>, String> {
         .map(|(i, l)| serde_json::from_str::<Value>(l).ok().filter(Value::is_object).ok_or_else(|| format!("line {} is not a JSON object", i + 1))).collect()
 }
 
-/// Checks sequence numbers, links and hashes. A hand-edited, removed or reordered row fails here.
+/// Checks sequence numbers, links, hashes and kinds. The chain has no secret: it detects accidental damage and naive edits, not a forger who recomputes every hash.
 pub fn verify(rows: &[Value]) -> Result<(), String> {
     let mut prev = String::new();
     for (i, r) in rows.iter().enumerate() {
         if r.get("seq").and_then(Value::as_u64) != Some(i as u64) { return Err(format!("row {i}: seq out of order")); }
+        if !KINDS.contains(&s(r, "kind")) { return Err(format!("row {i}: bad kind")); }
         if s(r, "prev") != prev { return Err(format!("row {i}: prev does not match the row before")); }
         let mut body = r.as_object().cloned().unwrap_or_default();
         let hash = body.remove("hash");
@@ -78,18 +79,31 @@ pub fn verify(rows: &[Value]) -> Result<(), String> {
 
 fn find<'a>(rows: &'a [Value], kind: &str, task: &str, id: &str) -> Option<&'a Value> { rows.iter().find(|r| s(r, "kind") == kind && s(r, "task") == task && s(r, "id") == id) }
 
+/// A last line with no newline is either a torn write (dropped) or a complete row missing its newline (kept and terminated).
+fn repair_tail(text: &str) -> String {
+    if text.is_empty() || text.ends_with('\n') { return text.to_string(); }
+    let (head, tail) = text.rsplit_once('\n').map_or(("", text), |(h, t)| (h, t));
+    let whole = serde_json::from_str::<Value>(tail).ok().filter(Value::is_object).is_some();
+    if whole { format!("{text}\n") } else if head.is_empty() { String::new() } else { format!("{head}\n") }
+}
+
 /// One append to the log at `path`. `Err` means nothing was written. The caller runs one append at a time.
 pub fn append(io: &mut dyn FileIo, path: &str, n: &NewRow, now: &dyn Fn() -> String) -> Result<Appended, String> {
     let text = match io.read(path) { Ok(t) => t, Err(e) if os_error_2(&e) => String::new(), Err(e) => return Err(format!("could not read the run log: {e}")) };
+    let text = repair_tail(&text);
     let rows = parse(&text)?;
     verify(&rows).map_err(|e| format!("run log chain broken: {e}"))?;
     let (task, id) = (clean(n.task, 120), clean(n.id, 120));
-    if let Some(r) = (n.kind != "event").then(|| find(&rows, n.kind, &task, &id)).flatten() { return Ok(Appended::Duplicate { seq: r["seq"].as_u64().unwrap_or(0) }); }
+    if task != n.task || id != n.id { return Err("task and id must be plain printable text, at most 120 characters, with no secrets".into()); }
+    if let Some(r) = (n.kind != "event").then(|| find(&rows, n.kind, &task, &id)).flatten() {
+        let done = n.kind == "effect_start" && find(&rows, "effect_done", &task, &id).is_some();
+        return Ok(Appended::Duplicate { seq: r["seq"].as_u64().unwrap_or(0), done });
+    }
     if n.kind == "effect_done" && find(&rows, "effect_start", &task, &id).is_none() { return Err("effect_done without effect_start".into()); }
     let seq = rows.len() as u64;
     let line = build(n, seq, &now(), rows.last().map_or("", |r| s(r, "hash")))?;
     if text.len() + line.len() + 1 > MAX_LOG_BYTES { return Err("run log is full".into()); }
-    io.write(path, &format!("{text}{line}\n"))?;
+    io.write(path, &format!("{text}{line}\n"))?; // the FileIo must write atomically (temp file and rename)
     Ok(Appended::Written { seq })
 }
 
@@ -133,11 +147,35 @@ mod tests {
     fn rows(m: &Mem) -> Vec<Value> { parse(&m.0[P]).unwrap() }
 
     #[test]
+    fn a_missing_final_newline_or_torn_last_line_does_not_break_appends() {
+        let mut m = Mem::default();
+        put(&mut m, &row("command", "c1", "start")).unwrap();
+        let t = m.0[P].trim_end().to_string();
+        m.0.insert(P.into(), t.clone());
+        assert!(matches!(put(&mut m, &row("command", "c2", "go")), Ok(Appended::Written { seq: 1 })));
+        let torn = format!("{}{{\"v\":1,\"se", m.0[P]);
+        m.0.insert(P.into(), torn);
+        assert!(matches!(put(&mut m, &row("command", "c3", "go")), Ok(Appended::Written { seq: 2 })));
+        verify(&rows(&m)).unwrap();
+    }
+
+    #[test]
+    fn duplicate_effect_start_says_whether_it_finished_and_ids_that_change_are_refused() {
+        let mut m = Mem::default();
+        put(&mut m, &row("effect_start", "e1", "x")).unwrap();
+        assert!(matches!(put(&mut m, &row("effect_start", "e1", "x")), Ok(Appended::Duplicate { done: false, .. })));
+        put(&mut m, &row("effect_done", "e1", "x")).unwrap();
+        assert!(matches!(put(&mut m, &row("effect_start", "e1", "x")), Ok(Appended::Duplicate { done: true, .. })));
+        assert!(put(&mut m, &row("command", "id\u{e9}", "x")).is_err());
+        assert!(put(&mut m, &row("command", &"a".repeat(121), "x")).is_err());
+    }
+
+    #[test]
     fn a_retried_command_returns_the_first_result_and_writes_nothing() {
         let mut m = Mem::default();
         assert!(matches!(put(&mut m, &row("command", "c1", "start")), Ok(Appended::Written { seq: 0 })));
         let before = m.0[P].clone();
-        assert!(matches!(put(&mut m, &row("command", "c1", "start")), Ok(Appended::Duplicate { seq: 0 })));
+        assert!(matches!(put(&mut m, &row("command", "c1", "start")), Ok(Appended::Duplicate { seq: 0, .. })));
         assert_eq!(m.0[P], before);
         // the same id on another task is a different command
         assert!(matches!(append(&mut m, P, &NewRow { task: "t2", ..row("command", "c1", "start") }, &now), Ok(Appended::Written { seq: 1 })));

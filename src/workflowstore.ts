@@ -89,3 +89,10 @@ export function makeStore(io: WorkflowIo, now: () => Date = () => new Date()) {
   };
   return { save, load, list, resumeAll };
 }
+
+export type RunView = { id: string; name: string; status: Run["status"]; saved: string; steps: { id: string; do: string; state: StepState; attempts: number }[]; done: number };
+/** What the Workflows tab shows for one run: no logic beyond counting. */
+export const describeRun = (f: RunFile): RunView => ({
+  id: f.id, name: f.spec.name, status: f.run.status, saved: f.saved, done: f.spec.steps.filter((s) => ["ok", "skipped"].includes(f.run.steps[s.id].state)).length,
+  steps: f.spec.steps.map((s) => ({ id: s.id, do: s.do, state: f.run.steps[s.id].state, attempts: f.run.steps[s.id].attempts })),
+});

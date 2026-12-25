@@ -28,3 +28,12 @@ test("timeline: newest first, limited, bad verdicts flagged", () => {
   assert.equal(t[0].bad, true);
   assert.equal(t[0].line, "dispatch · b on sonnet → rejected (m1) · 9 tokens");
 });
+
+test("the app's fail words count: changes and stopped are bad; verdict-less rows do not lift a role out of new; empty roles and empty input are safe", () => {
+  assert.equal(agentStats([row("rv", 1, "changes"), row("rv", 2, "changes"), row("rv", 3, "changes")])[0].health, "failing");
+  assert.equal(agentStats([row("p", 1, "stopped"), row("p", 2, "pass"), row("p", 3, "pass")])[0].failed, 1);
+  assert.equal(agentStats([row("n", 1), row("n", 2, ""), row("n", 3, "")])[0].health, "new");
+  assert.deepEqual(agentStats([row("", 1)]), []);
+  assert.deepEqual(agentStats([]), []);
+  assert.equal(timeline([row("a", 1, "changes")])[0].bad, true);
+});

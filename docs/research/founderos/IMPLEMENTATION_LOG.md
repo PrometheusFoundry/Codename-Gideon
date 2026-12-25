@@ -15,5 +15,5 @@
 
 ## Units 3 and 5 (merged): agent stats and timeline, derived from outcomes
 - Files: `src/agentstats.ts` (new: `agentStats`, `timeline`), `tests/agentstats.test.ts` (new, 3 tests), feature map entry.
-- Per role: runs, last run, models, tokens, verdict counts, health (new, ok, watch, failing). One newest-first timeline of readable lines.
+- Per role: runs, last run, models, tokens, verdict counts, health (new, ok, watch, failing). Failure words come from `isFail` in `agile.ts` (plus a discarded approval); a review found the first copy of that list missed `changes` and `stopped`. One newest-first timeline of readable lines.
 - Tests: fast gate PASS. NOT DONE: not shown in any page yet. Next step is to show health on the hive cells and the timeline on the Activity page.

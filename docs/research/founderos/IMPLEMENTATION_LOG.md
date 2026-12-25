@@ -17,3 +17,8 @@
 - Files: `src/agentstats.ts` (new: `agentStats`, `timeline`), `tests/agentstats.test.ts` (new, 3 tests), feature map entry.
 - Per role: runs, last run, models, tokens, verdict counts, health (new, ok, watch, failing). Failure words come from `isFail` in `agile.ts` (plus a discarded approval); a review found the first copy of that list missed `changes` and `stopped`. One newest-first timeline of readable lines.
 - Tests: fast gate PASS. NOT DONE: not shown in any page yet. Next step is to show health on the hive cells and the timeline on the Activity page.
+
+## Agent record in the Command Matrix (units 3 and 5, UI)
+- Files: `src/agentstats.ts` (`crewRecord`), `src/hive.ts` (`CrewMember.record`, `crewView` third argument), `src/command.ts` (two call sites), `src/matrix.ts` (a "Record" row in the hover card: runs, failed, health).
+- The Activity page already lists events from the same sources, so `timeline()` is not wired in; it stays available. Dropped from the roadmap to avoid a second list of the same events.
+- Tests: fast gate PASS. The hover card in the running app: NOT RUN.

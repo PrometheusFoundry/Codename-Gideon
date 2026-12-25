@@ -119,3 +119,22 @@ export function checkInputs(s: Skill, args: Record<string, unknown>): string[] {
   for (const k of Object.keys(args)) if (!s.inputs.some((p) => p.name === k)) errs.push(`unexpected input "${k}"`);
   return errs;
 }
+
+/** For the Agents page: one badge record per input (same order). Pass project skills before user skills: one registry is built over all of them so `depends` resolves across scopes.
+ *  A user skill with the same name as a project skill is shadowed (no error); the same name twice in one scope is an error on the second. Legacy skills stay plain. */
+export function badges(entries: { skill: Skill; problems: Problem[]; scope: string }[]): { status: Status; errors: string[] }[] {
+  const firstScope = new Map<string, string>(), kept: typeof entries = [], extra = new Map<number, string>();
+  entries.forEach((e, i) => {
+    const seen = firstScope.get(e.skill.name);
+    if (seen === undefined) { firstScope.set(e.skill.name, e.scope); kept.push(e); }
+    else if (seen === e.scope) extra.set(i, "duplicate skill name in this scope; the first one is used");
+  });
+  const reg = buildRegistry(kept), own = new Set(entries.flatMap((e) => e.problems));
+  return entries.map((e, i) => {
+    if (e.skill.legacy) return { status: "enabled" as Status, errors: [] };
+    const errors = e.problems.filter((p) => p.level === "error").map((p) => p.msg);
+    if (extra.has(i)) errors.push(extra.get(i)!);
+    else if (kept.includes(e)) errors.push(...reg.problems.filter((p) => !own.has(p) && p.level === "error" && p.skill === e.skill.name).map((p) => p.msg));
+    return { status: e.skill.status, errors };
+  });
+}

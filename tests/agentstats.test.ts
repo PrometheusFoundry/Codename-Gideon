@@ -1,7 +1,7 @@
 // Tests for src/agentstats.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentStats, timeline } from "../src/agentstats.ts";
+import { agentStats, timeline, crewRecord } from "../src/agentstats.ts";
 
 const row = (role: string, at: number, verdict = "pass", o: object = {}) => ({ at, kind: "dispatch", role, model: "sonnet", verdict, project: "g", ...o });
 
@@ -36,4 +36,15 @@ test("the app's fail words count: changes and stopped are bad; verdict-less rows
   assert.deepEqual(agentStats([row("", 1)]), []);
   assert.deepEqual(agentStats([]), []);
   assert.equal(timeline([row("a", 1, "changes")])[0].bad, true);
+});
+
+test("crewRecord folds roles into their persona; crewView attaches the record", async () => {
+  const { crewView } = await import("../src/hive.ts");
+  const rec = crewRecord([row("coder", 1, "pass"), row("quick-edit", 2, "changes"), row("coder", 3, "pass"), row("tester", 4, "pass")]);
+  assert.equal(rec.forge.runs, 3); assert.equal(rec.forge.failed, 1); assert.equal(rec.forge.health, "watch");
+  assert.equal(rec.sentinel.runs, 1);
+  assert.equal(crewRecord([row("", 1)]).standby, undefined);
+  const cv = crewView([{ project: "g", active: 0, waiting: 0, cells: [{ key: "forge", name: "FORGE", title: "", role: "seat", model: "", state: "idle", task: "", jobs: 0, at: 0, q: 0, r: 0 }] }], "", rec);
+  assert.equal(cv.forge.record?.runs, 3);
+  assert.equal(crewView([], "", rec).forge, undefined);
 });

@@ -1,18 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import { type Node, el } from "./types";
+import { parseSkill, badges } from "./skillcontract";
 
 // ---------- reading a project's Claude Code setup ----------
 export type Scope = "project" | "user";
 export interface SubAgent { name: string; description: string; model?: string; tools?: string[]; prompt: string; scope: Scope; path: string }
 export interface Item { name: string; description: string; scope: Scope; path: string }
+export interface SkillItem extends Item { status: string; errors: string[] }
 export interface Inventory {
   home: string;
   settings: { path: string; scope: Scope; hooks: string[] }[];
   memory: { path: string; scope: Scope; lines: number }[];
   subagents: SubAgent[];
   commands: Item[];
-  skills: Item[];
+  skills: SkillItem[];
   mcp: { name: string; scope: Scope; def: unknown; cli: "project" | "user" | "local" /* claude mcp's -s */ }[];
   plugins: { name: string; enabled: boolean }[];
 }
@@ -49,6 +51,7 @@ async function mdFiles(dir: string, depth = 1): Promise<string[]> {
 export async function inventory(cwd: string): Promise<Inventory> {
   const home = await invoke<string>("home_dir");
   const roots: [Scope, string][] = [["project", join(cwd, ".claude")], ["user", join(home, ".claude")]];
+  const parsed: (ReturnType<typeof parseSkill> & { item: SkillItem })[] = [];
   const inv: Inventory = { home, settings: [], memory: [], subagents: [], commands: [], skills: [], mcp: [], plugins: [] };
 
   for (const [scope, root] of roots) {
@@ -70,9 +73,13 @@ export async function inventory(cwd: string): Promise<Inventory> {
       const path = join(e.path, "SKILL.md"), text = await readText(path);
       if (!text) continue;
       const { meta } = frontmatter(text);
-      inv.skills.push({ name: meta.name || e.name, description: meta.description ?? "", scope, path });
+      inv.skills.push({ name: meta.name || e.name, description: meta.description ?? "", scope, path, status: "enabled", errors: [] });
+      parsed.push({ ...parseSkill(meta, e.name), item: inv.skills[inv.skills.length - 1] });
     }
   }
+  // Contract check over all skills, project first so it shadows user skills of the same name: draft status and errors show as a badge.
+  const ordered = [...parsed.filter((p) => p.item.scope === "project"), ...parsed.filter((p) => p.item.scope === "user")];
+  badges(ordered.map((p) => ({ ...p, scope: p.item.scope }))).forEach((b, i) => Object.assign(ordered[i].item, b));
   for (const [scope, path] of [["project", join(cwd, "CLAUDE.md")], ["project", join(cwd, ".claude", "CLAUDE.md")], ["user", join(home, ".claude", "CLAUDE.md")]] as [Scope, string][]) {
     const t = await readText(path);
     if (t) inv.memory.push({ path, scope, lines: t.split("\n").length });
@@ -166,7 +173,11 @@ export function mountAgents(body: HTMLElement, _n: Node, host: StudioHost) {
         return c;
       }), newAgent], ""),
       box("Commands", "commands", i.commands.map((c) => chip(c.name, c.scope, c.description || c.path, () => host.openFile(c.path, c.name))), "No slash commands."),
-      box("Skills", "skills", i.skills.map((s) => chip(s.name, s.scope, s.description || s.path, () => host.openFile(s.path, s.name))), "No skills."),
+      box("Skills", "skills", i.skills.map((s) => {
+        const c = chip(s.name + (s.status !== "enabled" ? " · " + s.status : "") + (s.errors.length ? " ⚠" : ""), s.scope, (s.description || s.path) + s.errors.map((m) => "\n⚠ " + m).join(""), () => host.openFile(s.path, s.name));
+        if (s.status !== "enabled") c.classList.add("off");
+        return c;
+      }), "No skills."),
     );
     const hooks = i.settings.flatMap((s) => s.hooks.map((h) => ({ h, s })));
     const bot = el("div", "atier");

@@ -6,3 +6,9 @@
 - Tests: `node --test --experimental-strip-types tests/skillcontract.test.ts` -> 9 pass. Fast gate (type-check, all tests) PASS. VERIFIED. A review found 4 defects (runOrder ignored errors and cycles, version-only skills became draft, inherited-key input check); fixed with tests.
 - Full gate and Rust tests: NOT RUN.
 - Open: not wired into the Agents page or `npm run check` (unit 2).
+
+## Unit 2: skill badges on the Agents page
+- Files: `src/skillcontract.ts` (`badges`), `src/agents.ts` (inventory runs one contract check over all skills, project first; Skills chips show `· draft` or `⚠` with the errors in the tooltip, dimmed when not enabled), `tests/skillcontract.test.ts`.
+- Legacy skills (no contract fields) stay plain, so third-party skills with their own `status` or `version` keys do not get warnings.
+- Tests: fast gate PASS (type-check, lint, architecture, tests). The UI rendering was not run in the app: NOT RUN.
+- Changed from the roadmap: the `npm run check` lint is not added. `scripts/check.mjs` is plain JavaScript and cannot import the TypeScript module without a build step; revisit if a skill CLI is needed.

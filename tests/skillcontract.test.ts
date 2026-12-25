@@ -1,7 +1,7 @@
 // Tests for src/skillcontract.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSkill, buildRegistry, runOrder, checkInputs } from "../src/skillcontract.ts";
+import { parseSkill, buildRegistry, runOrder, checkInputs, badges } from "../src/skillcontract.ts";
 
 const P = (name: string, meta: Record<string, string> = {}) => parseSkill({ name, description: "does a thing", ...meta }, name);
 const errs = (r: ReturnType<typeof buildRegistry>) => r.problems.filter((p) => p.level === "error").map((p) => p.msg);
@@ -70,4 +70,25 @@ test("a skill with only version and status stays legacy; inherited keys do not s
   const s = P("k", { inputs: "constructor:json" }).skill;
   assert.deepEqual(checkInputs(s, {}), ['missing input "constructor"']);
   assert.ok(P("d", { inputs: "a:string, a:path" }).problems.some((p) => /duplicate/.test(p.msg)));
+});
+
+const E = (name: string, scope: string, meta: Record<string, string> = {}) => ({ ...P(name, meta), scope });
+
+test("badges: legacy stays plain; contract skills show draft and their own errors", () => {
+  const b = badges([E("old", "user", { status: "weird" }), E("new", "user", { approval: "none", version: "1.0.0" }), E("sh", "user", { approval: "none", permissions: "shell" })]);
+  assert.deepEqual(b[0], { status: "enabled", errors: [] });
+  assert.deepEqual(b[1], { status: "draft", errors: [] });
+  assert.equal(b[2].errors.length, 1);
+});
+
+test("badges: depends resolves across scopes; shadowing is fine; a same-scope duplicate errors on the second only", () => {
+  const c = { approval: "none", version: "1.0.0" };
+  const b = badges([E("p", "project", { ...c, depends: "u" }), E("u", "user", c), E("p", "user", c), E("u", "user", c)]);
+  assert.deepEqual(b[0].errors, []);
+  assert.deepEqual(b[1].errors, []);
+  assert.deepEqual(b[2].errors, []);
+  assert.equal(b[3].errors.length, 1);
+  assert.match(b[3].errors[0], /duplicate/);
+  assert.equal(badges([E("x", "project", { ...c, depends: "ghost" })])[0].errors.length, 1);
+  assert.ok(badges([E("a", "project", { ...c, depends: "b" }), E("b", "project", { ...c, depends: "a" })])[0].errors.some((m) => /cycle/.test(m)));
 });

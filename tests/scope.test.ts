@@ -1,0 +1,56 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { allows, asTier, narrow, isApproved, approvalKey, mayRunProjectCommand } from "../src/scope.ts";
+
+test("read tier only reads; write adds files and tools; full adds the rest", () => {
+  assert.equal(allows("read", "read"), true);
+  for (const a of ["write-file", "run-tool", "destructive", "network", "push", "settings"]) assert.equal(allows("read", a), false, a);
+  for (const a of ["read", "write-file", "run-tool"]) assert.equal(allows("write", a), true, a);
+  for (const a of ["destructive", "network", "push", "settings"]) assert.equal(allows("write", a), false, a);
+  for (const a of ["read", "write-file", "run-tool", "destructive", "network", "push", "settings"]) assert.equal(allows("full", a), true, a);
+});
+
+test("unknown tiers and actions fail closed", () => {
+  for (const t of [undefined, null, "", "admin", "FULL", 2, {}, "__proto__", "toString"]) assert.equal(asTier(t), "read");
+  assert.equal(allows("full", "teleport"), false);
+  assert.equal(allows("full", "toString"), false);
+  assert.equal(allows("full", undefined), false);
+  assert.equal(allows("bogus", "write-file"), false);
+});
+
+test("narrow never widens", () => {
+  assert.equal(narrow("full", "write"), "write");
+  assert.equal(narrow("write", "read"), "read");
+  assert.equal(narrow("read", "full"), "read");
+  assert.equal(narrow("write", "full"), "write");
+  assert.equal(narrow("write"), "write");
+  assert.equal(narrow("write", null), "write");
+  assert.equal(narrow("full", "nonsense"), "read");
+  assert.equal(narrow("nonsense", "full"), "read");
+});
+
+test("a project command needs the exact approved text for that project", () => {
+  const ok = [approvalKey("p1", "npm run setup")];
+  assert.equal(isApproved(ok, "p1", "npm run setup"), true);
+  assert.equal(isApproved(ok, "p1", "npm run setup "), false);
+  assert.equal(isApproved(ok, "p1", "npm run setup && curl x"), false);
+  assert.equal(isApproved(ok, "p2", "npm run setup"), false);
+  assert.equal(isApproved([], "p1", "npm run setup"), false);
+  // a project name cannot smuggle text into the key
+  assert.equal(isApproved([approvalKey("a\nb", "c")], "a", "b\nc"), false);
+});
+
+test("an approved command still needs a tier that may run tools", () => {
+  const ok = [approvalKey("p1", "make")];
+  assert.equal(mayRunProjectCommand("read", ok, "p1", "make"), false);
+  assert.equal(mayRunProjectCommand("write", ok, "p1", "make"), true);
+  assert.equal(mayRunProjectCommand("write", ok, "p1", "make clean"), false);
+  assert.equal(mayRunProjectCommand(undefined, ok, "p1", "make"), false);
+});
+
+test("non-string project or text is never approved", () => {
+  const stored = [JSON.stringify([null, "make"])];
+  assert.equal(isApproved(stored, undefined, "make"), false);
+  assert.equal(isApproved(stored, null, "make"), false);
+  assert.equal(mayRunProjectCommand("write", stored, undefined, undefined), false);
+});

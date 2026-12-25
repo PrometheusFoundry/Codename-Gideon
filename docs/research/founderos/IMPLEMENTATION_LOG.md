@@ -22,3 +22,12 @@
 - Files: `src/agentstats.ts` (`crewRecord`), `src/hive.ts` (`CrewMember.record`, `crewView` third argument), `src/command.ts` (two call sites), `src/matrix.ts` (a "Record" row in the hover card: runs, failed, health).
 - The Activity page already lists events from the same sources, so `timeline()` is not wired in; it stays available. Dropped from the roadmap to avoid a second list of the same events.
 - Tests: fast gate PASS. The hover card in the running app: NOT RUN.
+
+## Unit 4: workflow core
+- Files: `src/workflow.ts` (new), `tests/workflow.test.ts` (new, 11 tests), feature map entry.
+- Spec: steps with `id`, `do`, `needs`, `when` (run only if a needed step ended ok or failed), `approve`, `retry` (0 to 5), `onFail` (stop or continue). Checks: duplicate ids, unknown needs, cycles, bad retry, 50-step cap.
+- Run state is plain JSON: `startRun`, `ready`, `begin`, `finish`, `approve` (only `who === "user"`), `resume` (an interrupted step returns to pending; its attempt still counts). All functions return a new state.
+- A stopping failure halts new work on every branch; `onFail: "continue"` lets later steps run.
+- NOT DONE: nothing executes a workflow yet. The orchestrator must call `ready`, run the step, and report back with `finish`; run state must be saved to a file per run; steps must name enabled skills from the skill contract. Scheduling and templates are also not done.
+- Review fixes (5): approval is a separate `approved` flag set only by `approve()` (a review showed agent text in `result` could forge it); each retry asks for approval again, a resume keeps it; a failed run reports `failed`, not `waiting`; a `when: failed` handler requires `onFail: continue` on its target; a skipped need still skips its dependants; malformed specs return errors instead of throwing.
+- Caller duty: `approve()` takes `who` as a plain string. The UI layer must pass "user" itself and never forward agent output.

@@ -1,7 +1,7 @@
 // Tests for src/skillcontract.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSkill, buildRegistry, runOrder, checkInputs } from "../src/skillcontract.ts";
+import { parseSkill, buildRegistry, runOrder, checkInputs, badges } from "../src/skillcontract.ts";
 
 const P = (name: string, meta: Record<string, string> = {}) => parseSkill({ name, description: "does a thing", ...meta }, name);
 const errs = (r: ReturnType<typeof buildRegistry>) => r.problems.filter((p) => p.level === "error").map((p) => p.msg);
@@ -70,4 +70,13 @@ test("a skill with only version and status stays legacy; inherited keys do not s
   const s = P("k", { inputs: "constructor:json" }).skill;
   assert.deepEqual(checkInputs(s, {}), ['missing input "constructor"']);
   assert.ok(P("d", { inputs: "a:string, a:path" }).problems.some((p) => /duplicate/.test(p.msg)));
+});
+
+test("badges: legacy stays plain; contract skills show draft and their errors; same name in another call is not a duplicate", () => {
+  const legacy = P("old", { status: "weird" }), draft = P("new", { approval: "none", version: "1.0.0" }), bad = P("sh", { approval: "none", permissions: "shell" });
+  const b = badges([legacy, draft, bad]);
+  assert.deepEqual(b[0], { status: "enabled", errors: [] });
+  assert.deepEqual(b[1], { status: "draft", errors: [] });
+  assert.equal(b[2].errors.length, 1);
+  assert.deepEqual(badges([draft]), [{ status: "draft", errors: [] }]);
 });

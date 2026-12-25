@@ -119,3 +119,10 @@ export function checkInputs(s: Skill, args: Record<string, unknown>): string[] {
   for (const k of Object.keys(args)) if (!s.inputs.some((p) => p.name === k)) errs.push(`unexpected input "${k}"`);
   return errs;
 }
+
+/** For the Agents page: one badge record per parsed skill (same order). Legacy skills stay plain: enabled, no errors. Call once per scope, since a project skill may shadow a user skill of the same name. */
+export function badges(parsed: { skill: Skill; problems: Problem[] }[]): { status: Status; errors: string[] }[] {
+  const reg = buildRegistry(parsed);
+  return parsed.map(({ skill }) => skill.legacy ? { status: "enabled" as Status, errors: [] }
+    : { status: skill.status, errors: reg.problems.filter((p) => p.skill === skill.name && p.level === "error").map((p) => p.msg) });
+}

@@ -69,3 +69,37 @@ test("a stopping failure halts independent branches too", () => {
   assert.deepEqual(ready(sp, r), []);
   assert.equal(r.status, "failed");
 });
+
+test("approval cannot be forged through result text; a retry asks again; resume keeps the approval", () => {
+  const sp = spec([{ id: "x", do: "a", approve: true, retry: 1 }]);
+  let r = approve(sp, startRun(sp), "x", "user");
+  r = finish(sp, begin(sp, r, "x"), "x", false, "approved: boom");
+  assert.equal(r.steps.x.state, "waiting-approval");
+  r = approve(sp, r, "x", "user");
+  r = resume(sp, begin(sp, r, "x"));
+  assert.deepEqual(ready(sp, r), ["x"]);
+  const unsettled = { name: "w", status: "running" as const, steps: { x: { state: "pending" as const, attempts: 0 } } };
+  assert.deepEqual(ready(sp, unsettled), []);
+});
+
+test("a failed run is failed, not waiting, and cannot be approved", () => {
+  const sp = spec([{ id: "a", do: "x" }, { id: "b", do: "y", approve: true }]);
+  const r = finish(sp, begin(sp, startRun(sp), "a"), "a", false);
+  assert.equal(r.status, "failed");
+  assert.throws(() => approve(sp, r, "b", "user"), /failed/);
+});
+
+test("a failed-handler needs onFail: continue; when.result is checked; a skipped need still skips its dependants", () => {
+  assert.ok(validateSpec(spec([{ id: "a", do: "x" }, { id: "h", do: "y", needs: ["a"], when: { step: "a", result: "failed" } }])).some((m) => /onFail: continue/.test(m)));
+  assert.ok(validateSpec(spec([{ id: "a", do: "x" }, { id: "h", do: "y", needs: ["a"], when: { step: "a", result: "skipped" as "ok" } }])).some((m) => /when.result/.test(m)));
+  const sp = spec([{ id: "a", do: "x" }, { id: "b", do: "y", needs: ["a"], when: { step: "a", result: "failed" } }, { id: "c", do: "z", needs: ["a", "b"], when: { step: "a", result: "ok" } }]);
+  assert.ok(validateSpec(sp).length > 0);
+  const ok = spec([{ id: "a", do: "x", onFail: "continue" }, { id: "b", do: "y", needs: ["a"], when: { step: "a", result: "failed" } }, { id: "c", do: "z", needs: ["a", "b"], when: { step: "a", result: "ok" } }]);
+  const r = finish(ok, begin(ok, startRun(ok), "a"), "a", true);
+  assert.equal(state(r, "b"), "skipped"); assert.equal(state(r, "c"), "skipped");
+});
+
+test("malformed specs are errors, not exceptions", () => {
+  for (const bad of [{ name: "w", steps: "abc" }, { name: "w", steps: [{ id: 1, do: "x" }] }, { name: "w", steps: [null] }, { name: "w", steps: [{ id: "a", do: "x", needs: "b" }] }] as unknown as Spec[])
+    assert.equal(validateSpec(bad).length > 0, true);
+});

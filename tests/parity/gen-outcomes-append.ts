@@ -37,6 +37,10 @@ const rowsIn: [string, unknown][] = [
   ["who gideon", { ...ok, who: "gideon" }], ["who user", { ...ok, who: "user" }], ["who other", { ...ok, who: "admin" }], ["who null", { ...ok, who: null }],
   ["warnings empty", { ...ok, warnings: [] }], ["warnings number item", { ...ok, warnings: ["a", 1] }], ["warnings string", { ...ok, warnings: "a" }], ["warnings null", { ...ok, warnings: null }], ["reasons empty", { ...ok, reasons: [] }], ["reasons object", { ...ok, reasons: {} }],
   ["reasons first then warnings bad", { ...ok, reasons: ["a"], warnings: [1] }],
+  ["run row with every new field", { kind: "run", mission: "m-1", role: "coder", persona: "FORGE", model: "sonnet", verdict: "pass", task: "task-7", gea: "gea-20261226T181000-ab12", escalation: "haiku>sonnet", secs: 42, cost: 0.0123, score: 6, tokens: 900 }],
+  ["new fields zero", { ...ok, secs: 0, cost: 0, score: 0 }], ["secs negative", { ...ok, secs: -1 }], ["secs fraction", { ...ok, secs: 1.5 }], ["secs string", { ...ok, secs: "3" }],
+  ["score negative", { ...ok, score: -1 }], ["score fraction", { ...ok, score: 2.5 }], ["cost negative", { ...ok, cost: -0.01 }], ["cost string", { ...ok, cost: "1" }], ["cost null", { ...ok, cost: null }],
+  ["task number", { ...ok, task: 5 }], ["gea array", { ...ok, gea: ["x"] }], ["escalation null", { ...ok, escalation: null }], ["task is redacted", { ...ok, task: nv, gea: sk, escalation: gh }],
   ["key order does not matter", { note: "n", model: "m", role: "r", kind: "mission", warnings: ["z", "a"] }],
 ];
 const prevs: (string | null)[] = [null, "a".repeat(64), "", "deadbeef"];

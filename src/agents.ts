@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import { type Node, el } from "./types";
-import { parseSkill, badges } from "./skillcontract";
+import { parseSkill, badges, buildRegistry, type Registry } from "./skillcontract";
 
 // ---------- reading a project's Claude Code setup ----------
 export type Scope = "project" | "user";
@@ -17,6 +17,8 @@ export interface Inventory {
   skills: SkillItem[];
   mcp: { name: string; scope: Scope; def: unknown; cli: "project" | "user" | "local" /* claude mcp's -s */ }[];
   plugins: { name: string; enabled: boolean }[];
+  /** Skill contracts, project skills first, for the workflow runner. */
+  registry: Registry;
 }
 
 const join = (...p: string[]) => p.map((x, i) => (i ? x.replace(/^[\\/]+/, "") : x.replace(/[\\/]+$/, ""))).join("/");
@@ -52,7 +54,7 @@ export async function inventory(cwd: string): Promise<Inventory> {
   const home = await invoke<string>("home_dir");
   const roots: [Scope, string][] = [["project", join(cwd, ".claude")], ["user", join(home, ".claude")]];
   const parsed: (ReturnType<typeof parseSkill> & { item: SkillItem })[] = [];
-  const inv: Inventory = { home, settings: [], memory: [], subagents: [], commands: [], skills: [], mcp: [], plugins: [] };
+  const inv: Inventory = { home, settings: [], memory: [], subagents: [], commands: [], skills: [], mcp: [], plugins: [], registry: { skills: new Map(), problems: [] } };
 
   for (const [scope, root] of roots) {
     for (const f of ["settings.json", "settings.local.json"]) {
@@ -80,6 +82,7 @@ export async function inventory(cwd: string): Promise<Inventory> {
   // Contract check over all skills, project first so it shadows user skills of the same name: draft status and errors show as a badge.
   const ordered = [...parsed.filter((p) => p.item.scope === "project"), ...parsed.filter((p) => p.item.scope === "user")];
   badges(ordered.map((p) => ({ ...p, scope: p.item.scope }))).forEach((b, i) => Object.assign(ordered[i].item, b));
+  inv.registry = buildRegistry(ordered);
   for (const [scope, path] of [["project", join(cwd, "CLAUDE.md")], ["project", join(cwd, ".claude", "CLAUDE.md")], ["user", join(home, ".claude", "CLAUDE.md")]] as [Scope, string][]) {
     const t = await readText(path);
     if (t) inv.memory.push({ path, scope, lines: t.split("\n").length });

@@ -2,7 +2,7 @@
 
 # GIDEON team — agents for Gideon
 
-Honest note: these names are documentation. Gideon does not enforce them technically; they map onto the real roster in `src/mission.ts` (ROSTER) and the `gideon` CLI (alias `paddock`). New missions start GIDEON on `claude-sonnet-5-5` (user decision 2026-12-12, after a benchmark); `claude-opus-5-5` stays selectable per mission (Opus verified working on Claude Code 2.1.310).
+Honest note: the prose below is documentation. The written contract of each agent (mission, scope, inputs, output, permission tier, GEA profile, escalation, handoff) is `src/agentcontracts.ts`, and `npm test` fails when it disagrees with `ROSTER`, `src/scope.ts`, `src/personas.ts` or the sections of this file (`tests/agentcontracts.test.ts`). The names still map onto the real roster in `src/mission.ts` (ROSTER) and the `gideon` CLI (alias `paddock`). New missions start GIDEON on `claude-sonnet-5-5` (user decision 2026-12-12, after a benchmark); `claude-opus-5-5` stays selectable per mission (Opus verified working on Claude Code 2.1.310).
 
 ## Invocation mechanisms (verified 2026-10-24)
 - Built-in sub-agents (`--agents`): Explore (haiku), quick-edit (haiku), coder (sonnet), tester (haiku), reviewer (sonnet, read-only), researcher (sonnet, read-only web; ORACLE, added 2026-10-31), architect (sonnet; moved from opus 2026-12-06, Opus is never a sub-agent model), debugger (sonnet, read+Bash, no edits; SHERLOCK), security (sonnet, read-only; AEGIS), docs (haiku; SCRIBE).
@@ -14,7 +14,7 @@ Honest note: these names are documentation. Gideon does not enforce them technic
 - Local Ollama 0.40.11 (checked 2026-10-24; RTX A1000 4 GB, all on GPU): qwen3.5:0.8b PASS (text, classify, JSON, tool call; 0.1-1 s warm), gemma3:1b LIMITED (no tool support), deepseek-r1:1.5b LIMITED (no tool call, 1.7-2.2 s). The earlier list (qwen3.8:27b, gemma4, qwen3.5:2b) is no longer installed. Router sends `think:false`, num_ctx 16384. Claude Code over Ollama (`ollama launch claude`) is not used: its ~60k-token prompt does not fit these models.
 
 ## Report format (every agent)
-First word is one status: VERIFIED (checked, with evidence) / PARTIALLY VERIFIED (say what is not) / UNVERIFIED / BLOCKED / FAILED / NOT RUN / PROPOSED / AWAITING USER APPROVAL. Then at most 10 lines: what, evidence (command and result), open items.
+First word is one status: VERIFIED (checked, with evidence; the report must cite a GEA evidence record id, `gea-YYYYMMDDT...`, and Gideon records a warning when it does not: `src/handoffcheck.ts`) / PARTIALLY VERIFIED (say what is not) / UNVERIFIED / BLOCKED / FAILED / NOT RUN / PROPOSED / AWAITING USER APPROVAL. Then at most 10 lines: what, evidence (command and result), open items.
 
 ## Rules for every agent (v2.0 Parts 1, 4, 5)
 - Reports go to GIDEON, never straight to the user. GIDEON is the only orchestrator and user-facing authority. No agent marks its own work verified.
@@ -101,6 +101,7 @@ First word is one status: VERIFIED (checked, with evidence) / PARTIALLY VERIFIED
 - Bias: over-routing to strong models. Countermeasure: deterministic rules first (`src/router.ts` tiers, `checkDispatch` in `src/mission.ts` warns on opus/fable/inherit).
 - Responsibilities: weigh complexity, context, cost, latency, reliability, risk; record actual assignments and substitutions; never invent a model id or assume a provider is up without checking.
 - Model: rules; when rules miss, `nv.mjs light` (bolt-e4b, 0.2-0.5 s), fallback `local:qwen3.5:0.8b`. No paid fallback. Agent file: `~/.claude/agents/dispatch.md` (haiku).
+- Advice logged with each dispatch (2026-12-26, `src/complexity.ts`): a 0 to 10 complexity score and, when GIDEON picked a model above the role's roster model, the step-up (`haiku>opus`). Nothing acts on them yet.
 - Boundaries: proposes a route; GIDEON decides. Status: PARTIALLY VERIFIED (router and warn-only check exist; no LLM classifier wired yet).
 
 ### TRANSCRIBER — requirements and task decomposer

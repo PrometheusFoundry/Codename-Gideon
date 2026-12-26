@@ -9,8 +9,13 @@ import { openInBrowser } from "./nodes";
 import { nvidiaReady, ollamaHas } from "./router";
 import { CODE_EXT, buildGraph, vaultNoteFor, type NFile, type NGraph } from "./neural";
 import { mountNeural, type NeuralView } from "./neuralview";
-import { crewRecord } from "./agentstats";
-import { workflowStore } from "./workflowio";
+import { crewRecord, qualityStats, qualityTrend, type Quality, type Trend } from "./agentstats";
+import { scoreboardHtml } from "./scoreboard";
+import { workflowStore, workflowIo } from "./workflowio";
+import { startWorkflow, drive, stepPrompt, stepVerdict, verifyStep } from "./workflowexec";
+import { ready as wfReady } from "./workflow";
+import { inventory } from "./agents";
+import { runCli, runShell } from "./studios";
 import { describeRun, type RunFile } from "./workflowstore";
 import { approve as wfApprove } from "./workflow";
 import { appendOutcome } from "./outlog";
@@ -172,7 +177,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   const agileCols = () => deriveBoard(snapshot());
   const passes = (c: Card) => (!fProj || c.project === fProj) && (!fAgent || c.agent === fAgent) && (!fModel || (c.exec?.models ?? [c.model]).some((m) => shortModel(m) === fModel)) && (!fState || c.exec?.state === fState);
-  let wfRuns: { cwd: string; f: RunFile }[] = [], wfBad = 0;
+  let wfRuns: { cwd: string; f: RunFile }[] = [], wfBad = 0, wfSpecs: { cwd: string; name: string }[] = [], wfDriving = new Set<string>(), wfResumed = new Set<string>(), wfConsent = new Set<string>(); // one drive per project at a time; resumeAll once per project, before anything drives
   const wfBusy = new Set<string>(); // approvals in flight, so a double click is one approval and one audit row
   async function loadOutcomes() {
     const rows: OutcomeIn[] = [], seen = new Set<string>();
@@ -183,9 +188,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       rows.push(...parseOutcomes(txt ?? "", projLabel(b.cwd)));
     }
     outcomes = rows;
-    const runs: { cwd: string; f: RunFile }[] = []; let bad = 0; // built locally and assigned once, so overlapping loads cannot duplicate rows
-    for (const cwd of seen) { const l = await workflowStore.list(cwd).catch(() => ({ runs: [], bad: [] })); runs.push(...l.runs.map((f) => ({ cwd, f }))); bad += l.bad.length; }
-    wfRuns = runs; wfBad = bad;
+    const runs: { cwd: string; f: RunFile }[] = [], specs: { cwd: string; name: string }[] = []; let bad = 0; // built locally and assigned once, so overlapping loads cannot duplicate rows
+    for (const cwd of seen) { if (!wfResumed.has(cwd) && !wfDriving.has(cwd)) { wfResumed.add(cwd); await workflowStore.resumeAll(cwd).catch(() => {}); } const l = await workflowStore.list(cwd).catch(() => ({ runs: [], bad: [] })); runs.push(...l.runs.map((f) => ({ cwd, f }))); bad += l.bad.length; specs.push(...(await workflowStore.specs(cwd)).map((name) => ({ cwd, name }))); }
+    wfRuns = runs; wfBad = bad; wfSpecs = specs;
     // Work running outside Gideon (Claude project threads) that the agents list in ~/.paddock/gideon-work.json.
     const home = await invoke<string>("home_dir").catch(() => "");
     work = home ? parseWork(await invoke<string>("read_text", { path: `${home}/.paddock/gideon-work.json` }).catch(() => "")) : [];
@@ -637,15 +642,51 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     });
     return card("Models", `${rows.length} providers`, `<div class="gdTable"><div class="gdTr gdTh gdModels"><span>Provider</span><span>Available</span><span>Current use</span><span>Cost</span></div>${rows.join("")}</div>`);
   }
+  /** Drive a run one step at a time. Each step is one read-only `claude -p` call that gets the skill text and the earlier results; each is logged as a dispatch row, so the Matrix record counts it. */
+  async function runWorkflow(cwd: string, id: string) {
+    if (wfDriving.has(cwd)) return; // the active drive re-reads the run after every step, so an Approve is picked up by it
+    wfDriving.add(cwd);
+    try {
+      const run0 = (await workflowStore.load(cwd, id)).file;
+      const cmds = run0?.spec.steps.filter((x) => x.verify).map((x) => `${x.id}: ${x.verify}`) ?? [], ck = `${cwd}|${id}|${cmds.join("\n")}`;
+      if (cmds.length && !wfConsent.has(ck)) { // the commands to run come from this run's own saved copy, so what you see is what runs
+        const shown = cmds.slice(0, 6).map((c) => c.slice(0, 120)).join("\n") + (cmds.length > 6 ? `\n… and ${cmds.length - 6} more` : "");
+        if (!(await ask(`Workflow "${run0!.spec.name}" will run ${cmds.length} check command${cmds.length === 1 ? "" : "s"} in ${projLabel(cwd)}:\n\n${shown}\n\nRun them?`, { title: "Workflow", kind: "warning" }))) return; // stays idle; Resume asks again
+        wfConsent.add(ck);
+      }
+      const inv = await inventory(cwd);
+      for (let round = 0; round < 3; round++) {
+        const end = await drive(workflowStore, cwd, id, async (step, info) => {
+          const f = (await workflowStore.load(cwd, id)).file, k = inv.registry.skills.get(step.do), sk = inv.skills.find((x) => x.name === step.do);
+          if (!f || !sk || !k || k.status !== "enabled") return { ok: false, result: `skill "${step.do}" is missing or not enabled` };
+          const text = await invoke<string>("read_text", { path: sk.path }).catch(() => "");
+          let v: { ok: boolean; result: string };
+          try { v = stepVerdict(await runCli(cwd, "claude -p --model sonnet --allowedTools Read Grep Glob --strict-mcp-config", stepPrompt(step, { name: sk.name, text }, f.run))); }
+          catch (e) { v = { ok: false, result: String(e instanceof Error ? e.message : e).slice(0, 600) }; }
+          v = await verifyStep(step, v, (cmd) => runShell(cwd, cmd)); // Gideon's own check: the exit code decides, not the agent's claim
+          await appendOutcome(cwd, { kind: "dispatch", role: "workflow", model: "sonnet", mission: f.spec.name, verdict: v.ok ? "ok" : "failed", note: `run ${id} step ${step.id} (${step.do}) attempt ${info.attempt}` });
+          await loadOutcomes(); refresh();
+          return v;
+        });
+        if (end === "interrupted") { ctx.showText("Workflow", "A step was stuck as running. Press Resume to run it again."); break; }
+        const f = (await workflowStore.load(cwd, id)).file; // an Approve may have landed just as drive was finishing
+        if (!f || !wfReady(f.spec, f.run).length) break;
+      }
+    } catch (e) { ctx.showText("Workflow", String(e)); } finally { wfDriving.delete(cwd); }
+    await loadOutcomes(); refresh();
+  }
   // Workflow runs saved under <repo>/.paddock/workflows/runs. Approve is a click on this page only: the handler passes "user" itself, never anything an agent wrote.
   function wfRunsPanel(onlyProject = "") {
     const rows = wfRuns.filter((x) => !onlyProject || x.cwd === onlyProject).slice(0, 20);
     const pill: Record<string, string> = { running: "run", waiting: "wait", failed: "bad", done: "ok" }, sp: Record<string, string> = { pending: "dim", running: "run", "waiting-approval": "wait", ok: "ok", failed: "bad", skipped: "dim" };
-    const body = rows.length ? rows.map(({ cwd, f }) => {
+    const specs = wfSpecs.filter((x) => !onlyProject || x.cwd === onlyProject);
+    const live = (c: string, n: string) => wfRuns.some((r) => r.cwd === c && r.f.spec.name === n && (r.f.run.status === "running" || r.f.run.status === "waiting"));
+    const startRows = specs.filter((x) => !live(x.cwd, x.name)).map((x) => `<div class="gdTr gdWfRun"><span class="gdCell"><b>${esc(x.name)}</b><small>${esc(projLabel(x.cwd))} · saved workflow</small></span><span class="gdPill dim">Not started</span><span><button class="gdBtn primary" data-wfstart="${esc(x.name)}" data-wfcwd="${esc(x.cwd)}">Start</button></span></div>`).join("");
+    const body = startRows + (rows.length ? rows.map(({ cwd, f }) => {
       const v = describeRun(f);
-      return `<div class="gdTr gdWfRun"><span class="gdCell"><b>${esc(v.name)}</b><small>${esc(projLabel(cwd))} · ${v.done}/${v.steps.length} steps</small></span><span class="gdPill ${pill[v.status] ?? "dim"}">${esc(v.status)}</span>
-        <span class="gdWfSteps">${v.steps.map((s) => `<span class="gdPill ${sp[s.state]}" title="${esc(s.do)}${s.attempts > 1 ? ` · attempt ${s.attempts}` : ""}">${esc(s.id)}: ${esc(s.state)}</span>${s.state === "waiting-approval" ? `<button class="gdBtn primary" data-wfapprove="${esc(v.id)}|${esc(s.id)}" data-wfcwd="${esc(cwd)}">Approve ${esc(s.id)}</button>` : ""}`).join(" ")}</span></div>`;
-    }).join("") : empty("No workflow runs yet. A run appears here once a workflow is started.");
+      return `<div class="gdTr gdWfRun"><span class="gdCell"><b>${esc(v.name)}</b><small>${esc(projLabel(cwd))} · ${v.done}/${v.steps.length} steps</small></span><span class="gdPill ${pill[v.status] ?? "dim"}">${esc(v.status)}</span>${v.status === "running" && !wfDriving.has(cwd) ? `<button class="gdBtn" data-wfresume="${esc(v.id)}" data-wfcwd="${esc(cwd)}">Resume</button>` : ""}
+        <span class="gdWfSteps">${v.steps.map((s) => `<span class="gdPill ${sp[s.state]}" title="${esc(s.do)}${s.verify ? ` · verify: ${esc(s.verify)}` : " · no verify"}${s.attempts > 1 ? ` · attempt ${s.attempts}` : ""}">${esc(s.id)}: ${esc(s.state)}</span>${s.state === "waiting-approval" ? `<button class="gdBtn primary" data-wfapprove="${esc(v.id)}|${esc(s.id)}" data-wfcwd="${esc(cwd)}">Approve ${esc(s.id)}</button>` : ""}`).join(" ")}</span></div>`;
+    }).join("") : startRows ? "" : empty("No workflows yet. Save one as .paddock/workflows/<name>.workflow.json in the project, then press Start here."));
     return card("Workflow runs", rows.length ? `${rows.length} shown` : "", `<div class="gdTable">${body}</div>${wfBad ? `<p class="mut gdPHint">${wfBad} run file${wfBad === 1 ? "" : "s"} could not be read and ${wfBad === 1 ? "was" : "were"} left alone.</p>` : ""}`);
   }
   function workflows() {
@@ -666,6 +707,11 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   let recFor: typeof outcomes | null = null, rec: ReturnType<typeof crewRecord> = {};
   const record = () => (recFor === outcomes ? rec : (rec = crewRecord((recFor = outcomes))));  // outcomes is only ever reassigned, so the array identity is a safe cache key
+  let qFor: typeof outcomes | null = null, quality: Quality[] = [], trend: Record<string, Trend> = {};
+  function scoreboardPanel() { // same cache rule as record(): recompute only when the outcomes array was replaced
+    if (qFor !== outcomes) { quality = qualityStats(outcomes); trend = qualityTrend(outcomes, Date.now()); qFor = outcomes; }
+    return card("Agent scoreboard", `${quality.length} agent${quality.length === 1 ? "" : "s"}`, scoreboardHtml(quality, trend, esc));
+  }
   const pushCrew = () => matrix?.set(crewView(hives(), hiveProj, record()), ago);
   function flowPanel() {
     const sel = pickHive(hives());
@@ -873,7 +919,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return head ? `<i class="gdColDot"></i><h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdColEmpty">${svg(id === "done" ? "check" : id === "needs" ? "hand" : "agile", 18)}<span>${EMPTY[id]}</span></div>`;
   };
   const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "tasksBar" ? tasksBar() : name === "tasksList" ? tasksList() : name === "procBar" ? procBar() : name === "procList" ? procList() : name === "budget" ? budgetCard() : name === "providers" ? providerCards() : name === "knowHead" ? knowHead() : name === "memBar" ? memBar() : name === "memList" ? memList() : name === "activityBar" ? activityBar() : name === "activityList" ? activityList() : name === "insp" ? inspector() : panel2(name);
-  const panel2 = (name: string) => (({ projNav, shellNav, shellFoot, projHead, projArch, crumb, status: statusCells, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: () => chatLog(), dockLog: () => chatLog(""), dockApr, queue: () => queue(false), queueFull: () => queue(true), models, assurance: assurancePanel, usageClaude, usagePeriods, usageModels, usageDaily, workflows, wfRuns: () => wfRunsPanel(page === "project" ? projCwd : ""), roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+  const panel2 = (name: string) => (({ projNav, shellNav, shellFoot, projHead, projArch, crumb, status: statusCells, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: () => chatLog(), dockLog: () => chatLog(""), dockApr, queue: () => queue(false), queueFull: () => queue(true), models, assurance: assurancePanel, scoreboard: scoreboardPanel, usageClaude, usagePeriods, usageModels, usageDaily, workflows, wfRuns: () => wfRunsPanel(page === "project" ? projCwd : ""), roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
   function projHead() {
     return `<div class="gdPHead"><small>Projects</small><span class="grow"></span><button data-act="pnew" title="New project">+</button><button data-act="popen" title="Open an existing folder">${svg("doc", 13)}</button></div>`;
@@ -1011,7 +1057,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (page === "assurance") return `${pageHead("Assurance", "Verification evidence from each project's .gea records: the latest verdict, what failed or did not run, and whether the evidence chain is intact. Read-only.")}<div class="gdFull"><section class="gdCard" data-panel="assurance"></section></div>`;
     if (page === "activity") return `${pageHead("Activity & Logs", "A timeline of events, alerts and handoffs, newest first.")}<div class="gdFull"><section class="gdCard"><div class="gdSegs gdSegsBar" data-panel="activityBar"></div><div data-panel="activityList"></div></section></div>`;
     if (page === "workflows") return `<h1 class="gdH1">Workflows</h1><div class="gdFull"><section class="gdCard gdMxSec"><header class="gdHead gdMxBar" data-panel="hiveBar"></header><div data-matrix></div>
-      <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("flow")}${P("wfRuns")}${P("workflows")}</div>`;
+      <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("scoreboard")}${P("flow")}${P("wfRuns")}${P("workflows")}</div>`;
     if (page === "knowledge") return `${pageHead("Knowledge", "Your vault and the project's code and docs, wired into one map. Click a neuron to read it.")}<div class="gdFull"><section class="gdCard gdVaultCard" data-panel="knowHead"></section><section class="gdCard gdNeuralCard"><header class="gdHead gdNeuralBar" data-panel="neuralBar"></header><div class="gdNeural" data-neural></div></section>${P("knowledge")}<section class="gdCard gdMemCard"><header class="gdHead"><h3>Memory</h3><span class="grow"></span><label class="gdSearch">${svg("search", 14)}<input id="gdMemQ" type="search" placeholder="Search memory" value="${esc(memQ)}" autocomplete="off" aria-label="Search memory" /></label><button class="gdBtn" data-mem="refresh">Refresh</button></header><div class="gdTBar" data-panel="memBar"></div><div data-panel="memList"></div></section></div>`;
     const one = ({ agents: P("roster"), workflows: P("workflows") } as Record<string, string>)[page];
     return `<h1 class="gdH1">${NAV.find((n) => n[0] === page)![1]}</h1><div class="gdFull">${one}</div>`;
@@ -1294,7 +1340,32 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
         const done = await workflowStore.update(cwd, rid, (f) => wfApprove(f.spec, f.run, sid, "user")); // load, approve and save in one queued job
         await appendOutcome(cwd, { kind: "approval", role: "user", model: "none", who: "user", verdict: "approve", mission: done.spec.name, note: `workflow run ${rid}: approved step ${sid}` });
       } catch (e) { ctx.showText("Workflow", String(e)); } finally { wfBusy.delete(key); }
-      await loadOutcomes(); return refresh();
+      await loadOutcomes(); refresh();
+      void runWorkflow(cwd, rid); // carry on after the approval; a run that is already driving just returns
+      return;
+    }
+    const wfr = q("[data-wfresume]");
+    if (wfr) { // Resume: a run left as running (for example after a restart) is picked up again
+      const cwd = wfr.dataset.wfcwd!, rid = wfr.dataset.wfresume!;
+      if (wfDriving.has(cwd)) return;
+      await workflowStore.resumeAll(cwd).catch(() => {});
+      await loadOutcomes(); refresh();
+      void runWorkflow(cwd, rid);
+      return;
+    }
+    const wfs = q("[data-wfstart]");
+    if (wfs) { // Start: check the saved spec against the enabled skills, write the run file, then drive it
+      const name = wfs.dataset.wfstart!, cwd = wfs.dataset.wfcwd!, key = `${cwd}|start:${name}`;
+      if (wfBusy.has(key) || wfDriving.has(cwd)) return;
+      wfBusy.add(key);
+      try {
+        const inv = await inventory(cwd);
+        const r = await startWorkflow(workflowIo, workflowStore, cwd, name, inv.registry);
+        if (!r.id) return void ctx.showText("Workflow", `Cannot start "${name}":\n${r.errors.join("\n")}`);
+        await loadOutcomes(); refresh();
+        void runWorkflow(cwd, r.id);
+      } catch (e) { ctx.showText("Workflow", String(e)); } finally { wfBusy.delete(key); }
+      return;
     }
     const flow = q("[data-flow]")?.dataset.flow;
     if (flow !== undefined) { const w = links()[+flow]; if (w) openInBrowser(w.url).catch(() => ctx.showText(w.name, w.url)); return; }

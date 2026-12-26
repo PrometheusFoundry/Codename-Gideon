@@ -14,7 +14,8 @@ export interface NodeIn { id: string; kind: "mission" | "console" | "worker"; ti
   queued?: boolean; startedAt?: number; endedAt?: number; tokens?: number; subs?: SubIn[]; tools?: Record<string, number>; result?: string; stoppable?: boolean; description?: string; url?: string }
 export interface PipeIn { url?: string; id: string; title: string; project: string; stage: string; at: number; model?: string; models?: Record<string, string>; log?: { at: number; text: string }[];
   verdicts?: Record<string, string>; approver?: string; startedAt?: number }
-export interface OutcomeIn { at: number; kind: string; role: string; model: string; verdict: string; tokens?: number; mission?: string; note?: string; project: string }
+export interface OutcomeIn { at: number; kind: string; role: string; model: string; verdict: string; tokens?: number; mission?: string; note?: string; project: string;
+  task?: string; gea?: string; escalation?: string; secs?: number; cost?: number /* USD estimate */; score?: number; review_rounds?: number }
 export interface WorkIn { id: string; title: string; project: string; status: string; agent: string; model: string; url?: string; note?: string; startedAt?: number; at: number }
 /** A card the user dragged: it sits in `col` for as long as its live state stays in `from`. */
 export interface Move { col: string; from: string; at: number }
@@ -42,8 +43,10 @@ export function parseOutcomes(text: string, project: string): OutcomeIn[] {
       const at = typeof r.ts === "string" ? Date.parse(r.ts) : NaN;
       if (!Number.isFinite(at)) continue;
       const s = (v: unknown) => (typeof v === "string" ? v : "");
+      const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
       out.push({ at, kind: s(r.kind), role: s(r.role), model: s(r.model), verdict: s(r.verdict), mission: s(r.mission) || undefined, note: s(r.note) || undefined, project,
-        tokens: typeof r.tokens === "number" && Number.isFinite(r.tokens) && r.tokens >= 0 ? r.tokens : undefined });
+        tokens: typeof r.tokens === "number" && Number.isFinite(r.tokens) && r.tokens >= 0 ? r.tokens : undefined,
+        task: s(r.task) || undefined, gea: s(r.gea) || undefined, escalation: s(r.escalation) || undefined, secs: n(r.secs), cost: n(r.cost), score: n(r.score), review_rounds: n(r.review_rounds) });
     } catch { /* tolerate a bad line */ }
   }
   return out;

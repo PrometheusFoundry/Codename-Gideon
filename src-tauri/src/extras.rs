@@ -690,22 +690,24 @@ pub async fn run_cmd(cwd: String, program: String, args: Vec<String>, stdin: Opt
     let feeder = std::thread::spawn(move || {
         let _ = pipe.write_all(input.as_bytes());
     });
-    let done = Arc::new(AtomicBool::new(false));
+    // The timer waits on a channel, so it ends as soon as the command does (dropping `tx`) instead of sleeping out the whole limit.
+    let (tx, rx) = mpsc::channel::<()>();
     if let Some(secs) = timeout_secs {
-        let (pid, done) = (child.id(), done.clone());
+        let pid = child.id();
         std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_secs(secs));
-            if !done.load(Ordering::SeqCst) { let _ = kill_tree(pid); }
+            if matches!(rx.recv_timeout(std::time::Duration::from_secs(secs)), Err(mpsc::RecvTimeoutError::Timeout)) { let _ = kill_tree(pid); }
         });
     }
-    let o = child.wait_with_output();
-    done.store(true, Ordering::SeqCst);
-    let o = o.map_err(|e| e.to_string())?;
+    let (out, err) = (child.stdout.take().map(|p| std::thread::spawn(move || read_capped(p))), child.stderr.take().map(|p| std::thread::spawn(move || read_capped(p))));
+    let status = child.wait();
+    drop(tx);
+    let status = status.map_err(|e| e.to_string())?;
     let _ = feeder.join();
+    let get = |h: Option<std::thread::JoinHandle<Vec<u8>>>| h.and_then(|h| h.join().ok()).unwrap_or_default();
     Ok(CmdOut {
-        code: o.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&o.stdout).into(),
-        stderr: String::from_utf8_lossy(&o.stderr).into(),
+        code: status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&get(out)).into(),
+        stderr: String::from_utf8_lossy(&get(err)).into(),
     })
 }
 
@@ -1061,7 +1063,33 @@ pub(crate) fn write_file_in(roots: &[PathBuf], path: &str, data: Vec<u8>) -> Res
     if let Some(dir) = Path::new(path).parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
+    write_atomic(Path::new(path), &data)
+}
+
+/// Write to a temp file in the same folder, then rename over the target, so a crash mid-write never leaves a cut-off file.
+/// A symlink target is written through as before (a rename would replace the link itself).
+fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
+    static N: AtomicU64 = AtomicU64::new(0);
+    if std::fs::symlink_metadata(path).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        return std::fs::write(path, data).map_err(|e| e.to_string());
+    }
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.{}-{}.tmp", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    // Windows refuses a rename over a file another program holds open (an editor, an indexer): retry briefly, then write in place as before.
+    // A crash between the write and the rename can leave `.name.PID-N.tmp` behind; it is harmless and the next save of the file does not need it.
+    let renamed = std::fs::write(&tmp, data).is_ok() && (0..4).any(|i| { if i > 0 { std::thread::sleep(std::time::Duration::from_millis(30)); } std::fs::rename(&tmp, path).is_ok() });
+    if renamed { return Ok(()); }
+    let _ = std::fs::remove_file(&tmp);
     std::fs::write(path, data).map_err(|e| e.to_string())
+}
+
+/// Longest stdout or stderr `run_cmd` keeps. Output past it is read and dropped, so the child never blocks on a full pipe.
+const MAX_CMD_OUT: u64 = 4 * 1024 * 1024;
+fn read_capped(mut r: impl Read) -> Vec<u8> {
+    let mut v = Vec::new();
+    let _ = (&mut r).take(MAX_CMD_OUT).read_to_end(&mut v);
+    let _ = std::io::copy(&mut r, &mut std::io::sink());
+    v
 }
 
 /// Codex writes its plan's rate limits into its session logs; return the newest `rate_limits` object.
@@ -1724,5 +1752,42 @@ mod hardening_tests {
         // wrong token + a promised 30 MiB body: nothing is read or allocated, the caller gets an empty body (and 404s)
         let bad = through(b"POST /nope/api HTTP/1.1\r\nContent-Length: 31457280\r\n\r\n".to_vec(), "t").unwrap();
         assert!(bad.4.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod atomic_write_tests {
+    use super::*;
+
+    #[test]
+    fn write_atomic_replaces_a_file_and_leaves_no_temp() {
+        let d = std::env::temp_dir().join(format!("gideon-atomic-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("run.json");
+        write_atomic(&f, b"one").unwrap();
+        write_atomic(&f, b"two").unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "two");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no .tmp left behind");
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn read_capped_keeps_the_head_and_drains_the_rest() {
+        let big = vec![b'x'; (MAX_CMD_OUT as usize) + 1000];
+        assert_eq!(read_capped(&big[..]).len() as u64, MAX_CMD_OUT);
+    }
+
+    #[test]
+    fn run_cmd_returns_output_and_stops_a_slow_command_at_the_limit() {
+        let sh = |c: &str| if cfg!(windows) { ("cmd.exe".to_string(), vec!["/d".into(), "/s".into(), "/c".into(), c.to_string()]) } else { ("sh".to_string(), vec!["-c".into(), c.to_string()]) };
+        let cwd = std::env::temp_dir().to_string_lossy().into_owned();
+        let (p, a) = sh("echo hi");
+        let r = tauri::async_runtime::block_on(run_cmd(cwd.clone(), p, a, None, Some(30))).unwrap();
+        assert_eq!((r.code, r.stdout.trim()), (0, "hi"));
+        let (p, a) = sh(if cfg!(windows) { "ping -n 20 127.0.0.1 >nul" } else { "sleep 20" });
+        let t = std::time::Instant::now();
+        let r = tauri::async_runtime::block_on(run_cmd(cwd, p, a, None, Some(1))).unwrap();
+        assert!(t.elapsed().as_secs() < 10, "killed at the limit, took {:?}", t.elapsed());
+        assert_ne!(r.code, 0);
     }
 }

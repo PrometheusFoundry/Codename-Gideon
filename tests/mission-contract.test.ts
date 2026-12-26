@@ -74,3 +74,10 @@ test("contract carries the ChiefGyk3D-suite rules (done means verified, shared t
 test("contract carries stop/redact brief fields and live PR check", () => {
   for (const s of ["Stop when (", "Redact (", "gh pr view", "npm run board:audit"]) assert.ok(mission.includes(s), s);
 });
+
+test("contract carries the 5.6 habits, free of booster words; Opus 5.6 is selectable, not the default", () => {
+  for (const s of ["Habits for 5.6 models", "how it will be scored", "Testing depth:", "Think for yourself:", "two rounds at most", "what is still weak", '"claude-opus-5-6": "Opus 5.6']) assert.ok(mission.includes(s), s);
+  const i = mission.indexOf("Habits for 5.6 models");
+  assert.ok(!/\b(IMPORTANT|MUST|NEVER|CRITICAL)\b/.test(mission.slice(i, i + 2500)));
+  assert.ok(mission.includes('DEFAULT_ORCHESTRATOR = "claude-sonnet-5-5"'));
+});

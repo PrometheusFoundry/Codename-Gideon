@@ -1291,13 +1291,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       if (wfBusy.has(key)) return;
       wfBusy.add(key);
       try {
-      const lf = await workflowStore.load(cwd, rid);
-      if (!lf.file) return void ctx.showText("Workflow", `Cannot read this run: ${lf.error}`);
-      try {
-        await workflowStore.save(cwd, { id: rid, spec: lf.file.spec, run: wfApprove(lf.file.spec, lf.file.run, sid, "user") });
-        await appendOutcome(cwd, { kind: "approval", role: "user", model: "none", who: "user", verdict: "approve", mission: lf.file.spec.name, note: `workflow run ${rid}: approved step ${sid}` });
-      } catch (e) { ctx.showText("Workflow", String(e)); }
-      } finally { wfBusy.delete(key); }
+        const done = await workflowStore.update(cwd, rid, (f) => wfApprove(f.spec, f.run, sid, "user")); // load, approve and save in one queued job
+        await appendOutcome(cwd, { kind: "approval", role: "user", model: "none", who: "user", verdict: "approve", mission: done.spec.name, note: `workflow run ${rid}: approved step ${sid}` });
+      } catch (e) { ctx.showText("Workflow", String(e)); } finally { wfBusy.delete(key); }
       await loadOutcomes(); return refresh();
     }
     const flow = q("[data-flow]")?.dataset.flow;

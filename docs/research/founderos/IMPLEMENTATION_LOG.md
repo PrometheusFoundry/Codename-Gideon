@@ -45,3 +45,10 @@
 - `src/command.ts`: "Workflow runs" panel on the Workflows page and the project Workflows tab. Runs load with the outcomes. A step waiting for approval shows an Approve button; the click handler loads the run, calls `approve(..., "user")`, saves, and appends an `approval` row (`who: user`) to the outcomes log.
 - Review fixes: loads build the run list locally and assign once; a double click on Approve is one approval and one audit row (in-flight guard); `list` reads at most 100 run files per project.
 - NOT RUN in the app: the panel and button were checked by type-check and tests only. Nothing starts a run yet (piece 3), so the panel is empty until a run file exists. `resumeAll` is not called at startup yet.
+
+## Workflow executor (wiring piece 3)
+- Files: `src/workflowexec.ts` (new: `startWorkflow`, `drive`), `tests/workflowexec.test.ts` (new, 6 tests), feature map entry.
+- `startWorkflow` reads the saved spec, checks it and its skills against the registry, and writes the first run file. `drive` runs ready steps one at a time through an injected `StepRunner`, saving before and after each step. A throwing runner counts as a failed attempt. It stops at done, failed or waiting; after the user approves, call `drive` again. A second `drive` on the same run returns `busy`.
+- Crash: a step saved as `running` goes back to pending through `resumeAll`; done steps do not run again (tested).
+- NOT DONE: no real runner is connected (the orchestrator's skill call), no Start button, and `resumeAll` is not called at startup. Nothing in the app starts a run yet. Scheduling and templates are also open.
+- Review fixes (5): `store.update(repo, id, fn)` loads, changes and saves in one queued job; `drive` and the Approve click use it, so a click made while a step runs is no longer overwritten by a stale copy. `drive` starts any ready step even when the run reads `waiting` (another branch needs approval). A step stuck as `running` returns `interrupted`. A failed save after a step returns `unreadable` (steps are at-least-once). `startWorkflow` refuses an existing run id.

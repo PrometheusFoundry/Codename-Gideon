@@ -1,8 +1,8 @@
 ---
 id: orchestrator
 name: Orchestrator and Mission
-files: src/agents.ts, src/skillcontract.ts, src/agentstats.ts, src/workflow.ts, src/workflowstore.ts, src/workflowio.ts, src/orchestrator.ts, src/mission.ts, src/router.ts, src/classify.ts, src/sessionclock.ts, src/stall.ts, src/liveness.ts, src/hive.ts, src/nodes.ts
-tests: tests/orchestrator-graph.test.ts, tests/mission-contract.test.ts, tests/router.test.ts, tests/classify.test.ts, tests/sessionclock.test.ts, tests/stall.test.ts, tests/liveness.test.ts, tests/hive.test.ts, tests/pipeline.test.ts
+files: src/agents.ts, src/skillcontract.ts, src/agentstats.ts, src/workflow.ts, src/workflowstore.ts, src/workflowio.ts, src/orchestrator.ts, src/mission.ts, src/router.ts, src/classify.ts, src/sessionclock.ts, src/stall.ts, src/liveness.ts, src/hive.ts, src/nodes.ts, src/provider.ts
+tests: tests/orchestrator-graph.test.ts, tests/mission-contract.test.ts, tests/router.test.ts, tests/classify.test.ts, tests/sessionclock.test.ts, tests/stall.test.ts, tests/liveness.test.ts, tests/hive.test.ts, tests/pipeline.test.ts, tests/provider.test.ts
 verify: node scripts/gea.mjs verify --profile quick --task orchestrator
 nav: overview, workflows, agents
 ---
@@ -24,6 +24,7 @@ GIDEON's planning, delegation and routing: Mission cards, the worker graph, the 
 - `src/orchestrator.ts`
 - `src/mission.ts`
 - `src/router.ts`
+- `src/provider.ts`
 - `src/classify.ts`
 - `src/sessionclock.ts`
 - `src/stall.ts`
@@ -49,7 +50,7 @@ Run `node --test --experimental-strip-types tests/orchestrator-graph.test.ts tes
 
 ## How to verify
 
-`node scripts/gea.mjs verify --profile quick --task orchestrator` runs type-check, lint and the tests this change impacts. Add `--profile standard` before a push. Covered by: `tests/orchestrator-graph.test.ts`, `tests/mission-contract.test.ts`, `tests/router.test.ts`, `tests/classify.test.ts`, `tests/sessionclock.test.ts`, `tests/stall.test.ts`, `tests/liveness.test.ts`, `tests/hive.test.ts`, `tests/pipeline.test.ts`.
+`node scripts/gea.mjs verify --profile quick --task orchestrator` runs type-check, lint and the tests this change impacts. Add `--profile standard` before a push. Covered by: `tests/provider.test.ts`, `tests/orchestrator-graph.test.ts`, `tests/mission-contract.test.ts`, `tests/router.test.ts`, `tests/classify.test.ts`, `tests/sessionclock.test.ts`, `tests/stall.test.ts`, `tests/liveness.test.ts`, `tests/hive.test.ts`, `tests/pipeline.test.ts`.
 
 ## Gotchas
 

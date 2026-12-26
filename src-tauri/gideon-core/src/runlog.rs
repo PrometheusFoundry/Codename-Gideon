@@ -136,10 +136,12 @@ pub fn replay(rows: &[Value]) -> BTreeMap<String, TaskView> {
 pub fn append_value(io: &mut dyn FileIo, repo: &str, row: &Value, now: &dyn Fn() -> String) -> Result<Appended, String> {
     let get = |k: &str| row.get(k).and_then(Value::as_str).ok_or_else(|| format!("run log row needs a text field \"{k}\""));
     let (kind, task, typ) = (get("kind")?, get("task")?, get("type")?);
-    let id = row.get("id").and_then(Value::as_str).unwrap_or("");
-    let n = NewRow { kind, task, id, typ, payload: row.get("payload").cloned().unwrap_or(Value::Null), destructive: row.get("destructive").and_then(Value::as_bool).unwrap_or(false) };
+    let id = match row.get("id") { None | Some(Value::Null) => "", Some(Value::String(s)) => s.as_str(), _ => return Err("run log row field \"id\" must be text".into()) };
+    let destructive = match row.get("destructive") { None | Some(Value::Null) => false, Some(Value::Bool(b)) => *b, _ => return Err("run log row field \"destructive\" must be true or false".into()) };
+    let n = NewRow { kind, task, id, typ, payload: row.get("payload").cloned().unwrap_or(Value::Null), destructive };
     let dir = format!("{repo}/.paddock");
-    let _ = io.write(&format!("{dir}/.gitignore"), "*\n");
+    let ignore = format!("{dir}/.gitignore");
+    if io.read(&ignore).is_err() { let _ = io.write(&ignore, "*\n"); } // first row only; a failed write leaves a loose file, never a lost row
     append(io, &format!("{dir}/gideon-runlog.jsonl"), &n, now)
 
 }
@@ -276,5 +278,7 @@ mod tests {
         assert!(m.0.contains_key("R/.paddock/.gitignore"));
         assert!(append_value(&mut m, "R", &json!({ "kind": "event", "task": "t" }), &now).is_err());
         assert!(append_value(&mut m, "R", &json!({ "kind": "bogus", "task": "t", "type": "x" }), &now).is_err());
+        assert!(append_value(&mut m, "R", &json!({ "kind": "effect_start", "task": "t", "type": "x", "id": "e", "destructive": "true" }), &now).is_err());
+        assert!(append_value(&mut m, "R", &json!({ "kind": "effect_start", "task": "t", "type": "x", "id": 5 }), &now).is_err());
     }
 }

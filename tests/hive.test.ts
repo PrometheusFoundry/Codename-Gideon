@@ -78,7 +78,7 @@ test("personas: every crew member shows a model, from its sub-agent type or its 
   const all = { ...roster, architect: { model: "opus" } };
   for (const p of PERSONAS) assert.equal(!!personaModel(p, all), p.id !== "standby", p.id);
   assert.equal(personaModel(PERSONA.gideon, all), "claude-sonnet-5-5");
-  assert.equal(personaModel(PERSONA.forge, all), "sonnet"); assert.equal(personaModel(PERSONA.safo, all), "haiku"); assert.equal(personaModel(PERSONA.critic, all), "opus");
+  assert.equal(personaModel(PERSONA.forge, all), "sonnet"); assert.equal(personaModel(PERSONA.safo, all), "claude-haiku-5-5"); assert.equal(personaModel(PERSONA.critic, all), "claude-sonnet-5-6");
   assert.equal(PERSONAS.filter((p) => !p.ghost).length, 17);
 });
 

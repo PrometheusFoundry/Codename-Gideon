@@ -184,13 +184,19 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const passes = (c: Card) => (!fProj || c.project === fProj) && (!fAgent || c.agent === fAgent) && (!fModel || (c.exec?.models ?? [c.model]).some((m) => shortModel(m) === fModel)) && (!fState || c.exec?.state === fState);
   let wfRuns: { cwd: string; f: RunFile }[] = [], wfBad = 0, wfSpecs: { cwd: string; name: string }[] = [], wfGuard = makeGuard(), wfResumed = new Set<string>(); // one drive per project at a time; resumeAll once per project, before anything drives
   const wfBusy = new Set<string>(); // approvals in flight, so a double click is one approval and one audit row
+  const ARCHIVE_BELOW = 50; // rows; a live log shorter than this was probably just rotated
   async function loadOutcomes() {
     const rows: OutcomeIn[] = [], seen = new Set<string>();
     for (const b of ctx.state().boards) {
       if (seen.has(b.cwd)) continue;
       seen.add(b.cwd);
-      const txt = await invoke<string>("read_text", { path: `${b.cwd}/.paddock/gideon-outcomes.jsonl` }).catch(() => "");
-      rows.push(...parseOutcomes(txt ?? "", projLabel(b.cwd)));
+      const dir = `${b.cwd}/.paddock`, txt = (await invoke<string>("read_text", { path: `${dir}/gideon-outcomes.jsonl` }).catch(() => "")) ?? "";
+      const live = parseOutcomes(txt, projLabel(b.cwd));
+      if (live.length < ARCHIVE_BELOW) { // the log just rotated: the scoreboard would lose its history, so add the newest archive (names sort by timestamp)
+        const arch = (await invoke<{ name: string; path: string }[]>("list_dir", { path: dir }).catch(() => [])).filter((f) => /^gideon-outcomes-.+\.jsonl$/.test(f.name)).sort((a, b) => a.name.localeCompare(b.name)).pop();
+        if (arch) rows.push(...parseOutcomes((await invoke<string>("read_text", { path: arch.path }).catch(() => "")) ?? "", projLabel(b.cwd)));
+      }
+      rows.push(...live);
     }
     outcomes = rows;
     const runs: { cwd: string; f: RunFile }[] = [], specs: { cwd: string; name: string }[] = []; let bad = 0; // built locally and assigned once, so overlapping loads cannot duplicate rows

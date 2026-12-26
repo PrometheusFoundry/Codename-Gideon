@@ -19,6 +19,9 @@ Proposals are files in `.gea/proposals/` (git-ignored, like evidence). Each says
 - Ids carry a hash suffix and files are never overwritten by `propose`; writes are atomic. Invalid files are reported on stderr, not silently dropped.
 - The hooks module imports no process or network API.
 
+## Wired: failed gate
+`npm run gate` runs `gea.mjs propose ci-failure --ref <branch> --check <failed step>` when it fails. Same guarantees as above; a problem in the hook never changes the gate result.
+
 ## Wiring it up (your choice, nothing is installed for you)
 - Failed CI or PR events: add one line to whatever already receives the event (a local git hook, a webhook relay on your machine, a scheduled task): `node scripts/gea.mjs propose ci-failure --ref "$REF"`.
 - Gardening: a weekly scheduled task running `node scripts/gea.mjs propose garden-due`.

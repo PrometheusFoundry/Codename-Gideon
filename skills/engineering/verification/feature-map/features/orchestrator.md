@@ -46,11 +46,11 @@ Pure TypeScript modules under src/ (no DOM, no Tauri) unless noted; the app entr
 
 ## How to reproduce
 
-Run `node --test --experimental-strip-types tests/orchestrator-graph.test.ts tests/router.test.ts`. A live mission needs the installed app and is not driven by gideon-verify.
+Run `node --test --experimental-strip-types tests/orchestrator-graph.test.ts tests/router.test.ts tests/provider.test.ts`. A live mission needs the installed app and is not driven by gideon-verify.
 
 ## How to verify
 
-`node scripts/gea.mjs verify --profile quick --task orchestrator` runs type-check, lint and the tests this change impacts. Add `--profile standard` before a push. Covered by: `tests/provider.test.ts`, `tests/orchestrator-graph.test.ts`, `tests/mission-contract.test.ts`, `tests/router.test.ts`, `tests/classify.test.ts`, `tests/sessionclock.test.ts`, `tests/stall.test.ts`, `tests/liveness.test.ts`, `tests/hive.test.ts`, `tests/pipeline.test.ts`.
+`node scripts/gea.mjs verify --profile quick --task orchestrator` runs type-check, lint and the tests this change impacts. Add `--profile standard` before a push. Covered by: `tests/orchestrator-graph.test.ts`, `tests/mission-contract.test.ts`, `tests/router.test.ts`, `tests/classify.test.ts`, `tests/sessionclock.test.ts`, `tests/stall.test.ts`, `tests/liveness.test.ts`, `tests/hive.test.ts`, `tests/pipeline.test.ts`, `tests/provider.test.ts`.
 
 ## Gotchas
 

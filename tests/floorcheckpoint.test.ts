@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { safeTask, indexFile, runnerFor } from "../src/floorcheckpoint.ts";
+import { safeTask, indexFile, runnerFor, floorCheckpoint } from "../src/floorcheckpoint.ts";
 
 test("safeTask turns any floor name into a task id the checkpoint code accepts", () => {
   const SAFE = /^(?!.*\.\.)(?!.*\.$)(?!.*\.lock$)(?!(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$))[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/i;
@@ -16,4 +16,13 @@ test("the index file is passed to git only for calls that set GIT_INDEX_FILE, an
   assert.equal(await run(["rev-parse", "-q", "--verify", "HEAD"]), "ok");
   assert.deepEqual(seen.map((s) => (s as { index: unknown }).index), ["C:/r/.paddock/gideon-index-x", null]);
   await assert.rejects(run(["boom"]), /git boom failed: bad/);
+});
+
+test("a failed capture is logged as checkpoint.failed and never throws", async () => {
+  const rows: unknown[] = [];
+  const inv = async () => ({ code: 1, stdout: "", stderr: "no git" });
+  await floorCheckpoint(inv, async (_r, row) => { rows.push(row); }, "C:/r", "C:/r/.paddock/floors/x", "x", "baseline");
+  assert.equal(rows.length, 1);
+  assert.equal((rows[0] as { type: string }).type, "checkpoint.failed");
+  assert.match(JSON.stringify(rows[0]), /no git/);
 });

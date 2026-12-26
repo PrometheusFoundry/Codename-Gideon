@@ -23,7 +23,7 @@ import { Ink } from "./ink";
 import { mountGraphify } from "./graphify";
 import { mountFloorplan } from "./floorplan";
 import { appendRun, effectId } from "./runlogio";
-import { floorCheckpoint } from "./floorcheckpoint";
+import { floorCheckpoint } from "./floorcheckpointui";
 import { mountAgents } from "./agents";
 import { mountOrchestrator, type OrchHost } from "./orchestrator";
 import { mountMission, mountSubagent, missionControl, type MissionHost } from "./mission";

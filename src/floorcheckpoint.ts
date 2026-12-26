@@ -1,11 +1,10 @@
-// Floor checkpoints from the UI side: runs the pure wscheckpoint.ts over the app's git-only command (`git_run`, src-tauri/src/gitcmd.rs) and logs each capture in the run log.
+// Floor checkpoints (pure: the Tauri calls are passed in; src/floorcheckpointui.ts holds them): runs the pure wscheckpoint.ts over the app's git-only command (`git_run`, src-tauri/src/gitcmd.rs) and logs each capture in the run log.
 // Best effort: a failure never stops the floor action, but it is written to the run log as `checkpoint.failed` so the trail shows the gap.
 // Nothing here restores a checkpoint; restore needs its own approval step, and git_run does not allow the restore commands.
-import { invoke } from "@tauri-apps/api/core";
 import { capture, type Git, type Kind } from "./wscheckpoint.ts";
-import { appendRun } from "./runlogio.ts";
+import type { RunRow } from "./runlogio.ts";
 
-type Invoke = (cmd: string, args: Record<string, unknown>) => Promise<{ code: number; stdout: string; stderr: string }>;
+export type Invoke = (cmd: string, args: Record<string, unknown>) => Promise<{ code: number; stdout: string; stderr: string }>;
 
 /** The repo's .paddock folder holds the throwaway index; one small file per floor, reused by every capture of that floor. */
 export const indexFile = (repo: string, task: string) => `${repo}/.paddock/gideon-index-${task}`;
@@ -26,14 +25,15 @@ export const runnerFor = (inv: Invoke, cwd: string, index: string): Git => async
   return r.stdout;
 };
 
-/** Snapshot the floor's files (root = the floor's worktree) and log it under the floor's task id in the repo's run log. Never throws. */
-export async function floorCheckpoint(repo: string, root: string, name: string, kind: Kind): Promise<void> {
+/** Snapshot the floor's files (root = the floor's worktree) and log it under the floor's task id in the repo's run log. Never throws.
+ *  `inv` calls the git_run command; `append` writes a run-log row. */
+export async function floorCheckpoint(inv: Invoke, append: (repo: string, row: RunRow) => Promise<void>, repo: string, root: string, name: string, kind: Kind): Promise<void> {
   const logTask = `floor-${name}`, task = safeTask(name), tmpIndex = indexFile(repo, task);
   try {
-    const { checkpoint, event } = await capture(runnerFor(invoke as unknown as Invoke, root, tmpIndex), { root, task, kind, tmpIndex });
-    await appendRun(repo, { kind: "event", task: logTask, type: event.type, payload: { checkpointTask: task, n: checkpoint.n, kind, ref: checkpoint.ref, tree: checkpoint.tree } });
+    const { checkpoint, event } = await capture(runnerFor(inv, root, tmpIndex), { root, task, kind, tmpIndex });
+    await append(repo, { kind: "event", task: logTask, type: event.type, payload: { checkpointTask: task, n: checkpoint.n, kind, ref: checkpoint.ref, tree: checkpoint.tree } });
   } catch (e) {
     console.warn("floor checkpoint failed:", e);
-    await appendRun(repo, { kind: "event", task: logTask, type: "checkpoint.failed", payload: { kind, error: String(e instanceof Error ? e.message : e).slice(0, 300) } });
+    await append(repo, { kind: "event", task: logTask, type: "checkpoint.failed", payload: { kind, error: String(e instanceof Error ? e.message : e).slice(0, 300) } });
   }
 }

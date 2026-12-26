@@ -70,3 +70,18 @@ test("a model change between the periods is flagged so a move is not blamed on t
   const rows = [...period(3, ["verified", "verified", "verified"], "opus"), ...period(20, ["verified", "failed", "verified"], "sonnet")];
   assert.equal(qualityTrend(rows, NOW).forge.modelChange, true);
 });
+
+import { agentStats, timeline } from "../src/agentstats.ts";
+test("run rows do not double the crew matrix counts or the timeline", () => {
+  const rows = [row({ kind: "dispatch", role: "coder", task: "x" }), row({ kind: "run", role: "coder", task: "x" })];
+  assert.equal(agentStats(rows)[0].runs, 1);
+  assert.equal(timeline(rows).length, 1);
+});
+test("a task whose runs end just before the window edge stays whole: its verdict row sets the period", () => {
+  const DAY = 86_400_000, now = 100 * DAY;
+  const mk = (id: string, runAt: number, doneAt: number) => [row({ at: runAt, mission: id, task: id }), row({ at: doneAt, kind: "mission", role: "orchestrator", mission: id, task: id, verdict: "verified" })];
+  const recent = [1, 2, 3].flatMap((i) => mk("r" + i, now - 15 * DAY + i, now - 13 * DAY)); // runs 15 days ago, verdict 13 days ago
+  const prior = [1, 2, 3].flatMap((i) => mk("p" + i, now - 20 * DAY + i, now - 20 * DAY + 2 * i));
+  const tr = qualityTrend([...recent, ...prior], now);
+  assert.equal(Object.values(tr)[0].delta, 0); // both periods judged 3 tasks, all verified
+});

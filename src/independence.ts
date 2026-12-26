@@ -3,13 +3,15 @@
 import { isFreeModelId } from "./budget.ts";
 import { complexity } from "./complexity.ts";
 
+const RISK = /\b(migrat\w*|schema|auth(?!or)\w*|secret|permission|credential|delete|install|deploy|concurren\w*|rewrite|refactor|rollback|data.?loss)\b/i; // whole words: "author" is not auth
+
 export type SubModel = { type: string; model: string; status: string };
 export const family = (model: string) => (isFreeModelId(model) ? "free" : /opus/i.test(model) ? "opus" : /sonnet/i.test(model) ? "sonnet" : /haiku/i.test(model) ? "haiku" : /fable/i.test(model) ? "fable" : "other");
 
 const CODERS = new Set(["coder", "quick-edit"]);
 
 /** A task counts as risky when its brief names a sensitive path or risky words (the same signals as complexity()). */
-export const isRisky = (task: string) => complexity(task).reasons.some((r) => r.startsWith("sensitive path") || r === "risky wording");
+export const isRisky = (task: string) => RISK.test(task) || complexity(task).reasons.some((r) => r.startsWith("sensitive path"));
 
 /** Why the review is not independent, or undefined when it is (or the rule does not apply: no risk, no code, no reviewer yet). */
 export function independenceGap(task: string, subs: SubModel[]): string | undefined {

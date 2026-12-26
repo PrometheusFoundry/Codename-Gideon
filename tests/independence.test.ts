@@ -28,3 +28,8 @@ test("no gap without risk, code or a finished reviewer", () => {
   assert.equal(independenceGap(RISKY, [sub("reviewer", "sonnet")]), undefined);
   assert.equal(independenceGap(RISKY, [sub("coder", "sonnet"), sub("reviewer", "sonnet", "running")]), undefined);
 });
+
+test("whole words only: author is not auth", () => {
+  assert.equal(isRisky("update the author field in the README"), false);
+  assert.equal(isRisky("change the auth flow"), true);
+});

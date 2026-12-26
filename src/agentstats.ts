@@ -13,7 +13,7 @@ const BAD = { test: (v: string) => isFail(v) || /discard/i.test(v) }; // the app
 /** One row per role, busiest first. Health: "new" under 3 runs with a verdict; "failing" when at least half of the last 5 verdicts are bad; "watch" when one of the last five is bad. */
 export function agentStats(rows: OutcomeIn[]): AgentStat[] {
   const by = new Map<string, OutcomeIn[]>();
-  for (const r of rows) if (r.role) { const l = by.get(r.role); if (l) l.push(r); else by.set(r.role, [r]); }
+  for (const r of rows) if (r.role && r.kind !== "run") { const l = by.get(r.role); if (l) l.push(r); else by.set(r.role, [r]); }
   return [...by.entries()].map(([role, rs]) => {
     rs = [...rs].sort((a, b) => a.at - b.at);
     const verdicts: Record<string, number> = {};
@@ -29,7 +29,7 @@ export function agentStats(rows: OutcomeIn[]): AgentStat[] {
 export type TimelineEntry = { at: number; line: string; bad: boolean };
 /** Newest first. One readable line per outcome. */
 export function timeline(rows: OutcomeIn[], limit = 50): TimelineEntry[] {
-  return [...rows].sort((a, b) => b.at - a.at).slice(0, limit).map((r) => ({
+  return rows.filter((r) => r.kind !== "run").sort((a, b) => b.at - a.at).slice(0, limit).map((r) => ({
     at: r.at, bad: BAD.test(r.verdict),
     line: `${r.kind} · ${r.role} on ${r.model}${r.verdict ? " → " + r.verdict : ""}${r.mission ? " (" + r.mission + ")" : ""}${r.tokens ? ` · ${r.tokens} tokens` : ""}`,
   }));
@@ -83,7 +83,11 @@ export const MIN_TREND = 3; // judged tasks needed in EACH period before a trend
 export type Trend = { now?: number; before?: number; delta?: number; modelChange: boolean };
 /** Verified rate in the last `days` against the `days` before. A trend needs MIN_TREND judged tasks in both; `modelChange` says the agent ran on different models in the two periods, so a move may be the model and not the agent. */
 export function qualityTrend(rows: OutcomeIn[], now: number, days = 14): Record<string, Trend> {
-  const span = days * 86_400_000, recent = rows.filter((r) => r.at > now - span && r.at <= now), prior = rows.filter((r) => r.at > now - 2 * span && r.at <= now - span);
+  const span = days * 86_400_000;
+  const doneAt = new Map<string, number>(); // a task belongs to the period its verdict row is in, so its runs and verdict are never split
+  for (const r of rows) if (r.kind === "mission" && (r.task ?? r.mission)) doneAt.set(key(r), r.at);
+  const when = (r: OutcomeIn) => doneAt.get(key(r)) ?? r.at;
+  const recent = rows.filter((r) => when(r) > now - span && when(r) <= now), prior = rows.filter((r) => when(r) > now - 2 * span && when(r) <= now - span);
   const a = new Map(qualityStats(recent).map((q) => [q.id, q])), b = new Map(qualityStats(prior).map((q) => [q.id, q]));
   const out: Record<string, Trend> = {};
   for (const id of new Set([...a.keys(), ...b.keys()])) {

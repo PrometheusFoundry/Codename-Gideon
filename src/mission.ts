@@ -627,9 +627,9 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
   /** A task key that stays unique when a console reuses its id for the next task. */
   const taskKey = (c: Mission) => `${c.id}-${c.startedAt.toString(36)}`;
   /** One run row per sub-agent, once each. A run that never finished is written as stopped, so failed attempts and their cost stay in the scoreboard. */
-  function logRuns(c: Mission) {
+  function logRuns(c: Mission, subs = c.subs, key = taskKey(c)) { // task end passes what it captured before the token scan: a new task may have reset c by then
     if (!host.cwd) return;
-    for (const card of c.subs) if (!card.logged) { card.logged = true; appendOutcome(host.cwd, runRow(card, c.id, taskKey(c), (c.tokens ?? []).find((r) => card.file && r.file === card.file)?.by_model)); }
+    for (const card of subs) if (!card.logged) { card.logged = true; appendOutcome(host.cwd, runRow(card, c.id, key, (c.tokens ?? []).find((r) => card.file && r.file === card.file)?.by_model)); }
   }
   async function writeRunLog(c: Mission, outcome: string, byModel: Record<string, number> = {}, verdict?: string) {
     void writeTaskRecord(c, verdict ?? outcome, c.status === "ready" ? "done" : undefined); // a standing session is back to "ready" once a task ends
@@ -784,6 +784,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     c.status = c.chat ? "ready" : "done";
     c.endedAt = Date.now();
     if (c.task) host.report(`**GIDEON finished${verdict === "verified" ? "" : ` (${verdictLabel(verdict)})`}:** ${c.task}\n\n${c.summary || answerBefore(lines, at)}`);
+    const subs0 = c.subs, key0 = taskKey(c), start0 = c.startedAt, end0 = c.endedAt!, gea0 = c.gea;
     const base0 = c.base, task0 = c.task; // a new task may start during the await and reset base/capLevel
     updateTokens().then(() => {
       if (c.task === task0 && c.base === base0) checkTaskCap(c);
@@ -800,8 +801,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       writeRunLog(c, verdictLabel(verdict), byModel, verdict);
       // Phase 5: every 5th finished mission, EVOLVE's learning pass drafts proposals from the outcomes log (never approves; fails silently).
       void missionFinished(host.vault(), `${host.cwd}/.paddock/gideon-outcomes.jsonl`).catch(() => {});
-      logRuns(c);
-      appendOutcome(host.cwd, { kind: "mission", mission: c.id, task: taskKey(c), ...(c.gea ? { gea: c.gea.id } : {}), secs: Math.max(0, Math.round((c.endedAt! - c.startedAt) / 1000)), role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500), ...(geaNote || indepNote ? { warnings: [...(geaNote ? ["no-gea-backing: " + geaNote] : []), ...(indepNote ? ["not-independent: " + indepNote] : [])] } : {}) });
+      logRuns(c, subs0, key0);
+      appendOutcome(host.cwd, { kind: "mission", mission: c.id, task: key0, ...(gea0 ? { gea: gea0.id } : {}), secs: Math.max(0, Math.round((end0 - start0) / 1000)), role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500), ...(geaNote || indepNote ? { warnings: [...(geaNote ? ["no-gea-backing: " + geaNote] : []), ...(indepNote ? ["not-independent: " + indepNote] : [])] } : {}) });
     });
     host.notify(c.masterId, "Mission done", c.summary || "Finished", true); // it rings, so you know…
     host.settle(c.masterId); // …but finishing isn't "needs you": settle after notify, which marks the card

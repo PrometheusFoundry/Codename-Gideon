@@ -17,8 +17,10 @@ import { fromMission, withGit } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
 import { saveCheckpoint } from "./checkpointio";
 import { recordCorrection, missionFinished } from "./memoryio";
+import { reportProblems } from "./handoffcheck";
+import { personaFor } from "./personas";
 import { summarizeGea, type GeaRecord, type GeaSummary } from "./geaevidence";
-import { MAX_ACS, parseAcs, missingAcs, evidenceRows, missionVerdict, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, blockedAt, blockedKey, type GitSnap } from "./evidence";
+import { MAX_ACS, parseAcs, missingAcs, evidenceRows, missionVerdict, geaGap, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, blockedAt, blockedKey, type GitSnap } from "./evidence";
 
 // A mission: one Claude Code session is the orchestrator. It plans, delegates to sub-agents it spawns itself on the
 // cheapest model that can do each job, reviews, and reports. Gideon launches it with a lean team, rules that keep
@@ -231,6 +233,7 @@ export interface MissionHost {
   failover(why: string): Promise<boolean>; // Claude is unavailable: move to free models, unless the user turned that off
   setFree(on: boolean): Promise<void>;     // the user's switch: free models only, or back to Claude
   engineeringOff?(): string[]; // ids of the briefs that are off
+  requireGea?(): boolean;     // Settings → requireGea: a code change cannot be verified without a trusted GEA record (off = warning only)
   engineering?(): boolean;    // Settings → engineering layer: append capability briefs to dispatches
   routes(): string;           // which free model serves which tier, for the orchestrator
   taskTokens?(): number;      // Settings → per-task Claude token cap (0 or missing = none)
@@ -690,6 +693,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       card.endedAt = Date.now();
       card.result = String(b.last_assistant_message ?? "").trim().slice(0, 2400); // room for the EVIDENCE lines at the end of a verifier's report
       card.file = String(b.agent_transcript_path ?? "").split(/[\\/]/).pop()?.replace(/\.jsonl$/, "");
+      const claim = reportProblems(card.result); // a VERIFIED claim needs a GEA record id; recorded as a warning, nothing is blocked here
+      if (claim.length && host.cwd) appendOutcome(host.cwd, { kind: "review", mission: c.id, role: card.type || "unknown", persona: personaFor(card.type || "").name, model: card.model || "unknown", warnings: claim.map((p) => "report: " + p) });
       if (card.nodeId) host.refresh(card.nodeId);
       host.save(); render(); host.edges();
       updateTokens();
@@ -755,10 +760,12 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     c.summary = onFree ? `A free model's report, not checked by Claude: ${summary}` : summary; // qwen3.5:0.8b reported done with the test still failing (2026-10-31)
     // Done counts only with evidence: a tester pass and, when code changed, a reviewer SPEC pass (audit C3). No sub-agents = a chat answer.
     const acIds = Object.keys(c.acs ?? {}).sort((a, b) => +a.slice(3) - +b.slice(3));
-    const verdict = missionVerdict(c.subs, c.wrote, acIds, c.gea);
+    const enforceGea = !!host.requireGea?.();
+    const verdict = missionVerdict(c.subs, c.wrote, acIds, c.gea, enforceGea);
+    const geaNote = verdict !== "failed" && missionVerdict(c.subs, c.wrote, acIds, c.gea) === "verified" ? geaGap(c.subs, c.wrote, c.gea) : undefined; // would be verified on the text rule alone, but has no GEA backing
     c.gates = host.engineering?.() ? gateLine(missionGates({ task: c.task, subs: c.subs, wrote: c.wrote, covered: !!c.gitBefore, acIds })) : undefined; // information only: the verdict above is not changed
     const missing = verdict === "unverified" && acIds.length ? missingAcs(c.subs, acIds) : []; // no sub-agents: a plain answer unless the orchestrator itself wrote files
-    if (verdict !== "verified") c.summary = `${verdictLabel(verdict)}${missing.length ? ` (no verifier PASS for ${missing.join(", ")})` : ""}: ${c.summary || answerBefore(lines, at)}`;
+    if (verdict !== "verified" || geaNote) c.summary = `${verdictLabel(verdict)}${missing.length ? ` (no verifier PASS for ${missing.join(", ")})` : ""}${geaNote ? ` (${geaNote}${enforceGea ? "" : "; warning only"})` : ""}: ${c.summary || answerBefore(lines, at)}`;
     c.status = c.chat ? "ready" : "done";
     c.endedAt = Date.now();
     if (c.task) host.report(`**GIDEON finished${verdict === "verified" ? "" : ` (${verdictLabel(verdict)})`}:** ${c.task}\n\n${c.summary || answerBefore(lines, at)}`);
@@ -778,7 +785,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       writeRunLog(c, verdictLabel(verdict), byModel, verdict);
       // Phase 5: every 5th finished mission, EVOLVE's learning pass drafts proposals from the outcomes log (never approves; fails silently).
       void missionFinished(host.vault(), `${host.cwd}/.paddock/gideon-outcomes.jsonl`).catch(() => {});
-      appendOutcome(host.cwd, { kind: "mission", mission: c.id, role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500) });
+      appendOutcome(host.cwd, { kind: "mission", mission: c.id, role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500), ...(geaNote ? { warnings: ["no-gea-backing: " + geaNote] } : {}) });
     });
     host.notify(c.masterId, "Mission done", c.summary || "Finished", true); // it rings, so you know…
     host.settle(c.masterId); // …but finishing isn't "needs you": settle after notify, which marks the card

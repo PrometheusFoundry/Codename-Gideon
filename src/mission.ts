@@ -12,7 +12,7 @@ import { claudeDown } from "./router";
 import { classifyTask, routeFor } from "./classify";
 import { engineeringHint } from "./capabilities/select";
 import { missionGates, gateLine } from "./capabilities/facts";
-import { isAsking } from "./stall";
+import { isAsking, quietSub, QUIET_MS } from "./stall";
 import { budgetLevel, taskBudgetVerdict, budgetMessage, startOfLocalDay, claudeSpend } from "./budget";
 import { fromMission, withGit } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
@@ -177,7 +177,7 @@ const freeNote = (routes: string) => `${FREE_MARK} you are NOT running on Claude
 // ---------- types ----------
 export interface SubCard {
   id: string; nodeId?: string; type: string; model: string; description: string; status: "running" | "done";
-  startedAt: number; endedAt?: number; tools: Record<string, number>; result?: string; file?: string; tokens?: number; logged?: boolean /* its run row is written */;
+  startedAt: number; endedAt?: number; tools: Record<string, number>; result?: string; file?: string; tokens?: number; logged?: boolean /* its run row is written */; lastAt?: number /* last tool call */; stalled?: boolean /* flagged quiet: advice only, nothing was stopped */;
 }
 interface TokenRow { file: string; by_model: Record<string, { input: number; output: number; cache_read: number; cache_write: number }> }
 interface Mission {
@@ -469,6 +469,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       unhookedSince = undefined; host.save(); render(); host.edges(); return;
     }
     if (!id) return;
+    for (const s of c.subs) if (quietSub(s, Date.now())) { s.stalled = true; host.notify(id, "Sub-agent quiet", `${s.type} has made no tool call for ${Math.round(QUIET_MS / 60000)} minutes. Nothing was stopped; PHOENIX can check it, or press Stop.`, true); host.save(); }
     if (c.status !== "stopped" && !c.capped) {
       if (countsAsWork(host.busy(id), host.hooked(id))) c.sends ||= 1; // work typed straight into the console counts as work
       // Claude Code fires no hook until the folder is trusted. After the first hook the same words on screen are output (a grep of this very code), not a question.
@@ -682,7 +683,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (event === "working" && !b.agent_id && WRITE_TOOLS.has(b.tool_name)) c.wrote = true; // the hook body has agent_id only for a sub-agent's own tool calls, so this is the orchestrator's
     if (event === "working" && b.agent_id) {
       const card = c.subs.find((s) => s.id === b.agent_id);
-      if (card && b.tool_name) { card.tools[b.tool_name] = (card.tools[b.tool_name] ?? 0) + 1; if (card.nodeId) host.refresh(card.nodeId); }
+      if (card && b.tool_name) { card.lastAt = Date.now(); card.stalled = false; card.tools[b.tool_name] = (card.tools[b.tool_name] ?? 0) + 1; if (card.nodeId) host.refresh(card.nodeId); }
       return;
     }
     if (event === "sub-start" && b.agent_id) {

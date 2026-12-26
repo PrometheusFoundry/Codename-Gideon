@@ -49,3 +49,13 @@ test("isAsking sees edit and create prompts too; loop signatures keep file digit
   assert.notEqual(stepSignatures(["● Read(a1.ts)"])[0], stepSignatures(["● Read(a2.ts)"])[0]);
   assert.equal(stepSignatures(["● Bash(sleep 1)"])[0], stepSignatures(["● Bash(sleep 2)"])[0]);
 });
+
+import { quietSub, QUIET_MS } from "../src/stall.ts";
+test("quietSub flags a running sub-agent once, after QUIET_MS without a tool call", () => {
+  const s = { status: "running", startedAt: 0 };
+  assert.equal(quietSub(s, QUIET_MS - 1), false);
+  assert.equal(quietSub(s, QUIET_MS), true);
+  assert.equal(quietSub({ ...s, lastAt: QUIET_MS }, QUIET_MS * 1.5), false); // a recent tool call resets the clock
+  assert.equal(quietSub({ ...s, stalled: true }, QUIET_MS * 3), false); // flagged already
+  assert.equal(quietSub({ ...s, status: "done" }, QUIET_MS * 3), false);
+});

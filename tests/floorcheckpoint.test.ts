@@ -6,6 +6,9 @@ test("safeTask turns any floor name into a task id the checkpoint code accepts",
   const SAFE = /^(?!.*\.\.)(?!.*\.$)(?!.*\.lock$)(?!(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$))[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/i;
   for (const n of ["experiment", "_try", ".hidden", "con", "NUL.txt", "a..b", "x.lock", "ends.", "-dash", "x".repeat(100), "sp ace", "", "---", "ünï"]) assert.match(safeTask(n), SAFE, n);
   assert.equal(safeTask("experiment"), "experiment");
+  const names = ["_try", "try", "a.", "a", "x".repeat(70) + "1", "x".repeat(70) + "2"];
+  assert.equal(new Set(names.map(safeTask)).size, names.length, "names that clean up alike still get different ids");
+  assert.equal(safeTask("_try"), safeTask("_try"));
 });
 
 test("the index file is passed to git only for calls that set GIT_INDEX_FILE, and a failing git is an error", async () => {

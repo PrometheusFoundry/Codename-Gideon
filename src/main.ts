@@ -3798,8 +3798,8 @@ async function newFloor(b: Board) {
   mountBoard(f);
   switchTo(f.id);
   addTerminal(settings().shell, { x: 0, y: 0 });
-  void floorCheckpoint(repo, path, name, "baseline");
-  void appendRun(repo, { kind: "event", task: `floor-${name}`, type: "floor.created", payload: { branch, base: head.stdout.trim() } });
+  await appendRun(repo, { kind: "event", task: `floor-${name}`, type: "floor.created", payload: { branch, base: head.stdout.trim() } });
+  await floorCheckpoint(repo, path, name, "baseline"); // before the first console starts, so nothing an agent writes lands in the baseline
   logEvent(`New floor ${branch} at ${path}`);
   cmdOut.textContent = `Floor ${branch}: consoles here work in ${path}. Land it from the inspector when done.`;
 }

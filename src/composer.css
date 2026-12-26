@@ -45,3 +45,8 @@
 .mpSteps, .mpEst { margin: 8px 0 0; color: var(--ink-soft); } .mpList { margin: 0; padding-left: 16px; } .mpList.dim { color: var(--dim); }
 .mpRun { margin-top: 10px; padding: 5px 16px; border: 0; border-radius: var(--r-input); background: var(--accent); color: var(--on-accent); font-weight: 600; cursor: pointer; }
 .mpRun:disabled { background: var(--panel-3); color: var(--dim); cursor: not-allowed; }
+/* Where the composer sits in the Chat and the dock (command.ts) */
+.gdComposerHost { flex: 1 1 auto; min-width: 0; }
+.gdComposerHost .mcEd { min-height: 44px; }
+.gdMcPlan:empty { display: none; }
+.gdMcPlan { margin-bottom: 8px; max-height: 50vh; overflow: auto; }

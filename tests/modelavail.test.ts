@@ -72,3 +72,67 @@ test("gatherProbes records a failing or slow check and never throws", async () =
   assert.match(p.ollama?.error ?? "", /no answer/);
   assert.equal(p.antigravity?.ok, false);
 });
+
+import { parseClaudeAuth, parseAgyModels, parseOllamaTags, parseNvidiaCatalog, makeProbeDeps } from "../src/composerprobes.ts";
+import { gatherProbes as gather, listModels as list, check as chk } from "../src/modelavail.ts";
+
+test("claude auth: signed in is ok, anything else says why", () => {
+  assert.deepEqual(parseClaudeAuth({ code: 0, stdout: '{"loggedIn":true}', stderr: "" }), { ok: true });
+  assert.equal(parseClaudeAuth({ code: 0, stdout: '{"loggedIn":false}', stderr: "" }).ok, false);
+  assert.equal(parseClaudeAuth({ code: 0, stdout: "garbage", stderr: "" }).ok, false);
+  assert.match(parseClaudeAuth({ code: 1, stdout: "", stderr: "boom" }).error!, /boom/);
+});
+
+test("agy models parses ids; a failed run is not ok; no ids is ok but unconfirmed", () => {
+  const r = parseAgyModels({ code: 0, stdout: "Fetching available models...\ngemini-helium-high\tGemini Helium (High)\ngemini-helium-low\tX\n", stderr: "" });
+  assert.deepEqual(r.models, ["gemini-helium-high", "gemini-helium-low"]);
+  assert.equal(parseAgyModels({ code: 1, stdout: "", stderr: "not signed in" }).ok, false);
+  assert.equal(parseAgyModels({ code: 0, stdout: "Fetching available models...\n", stderr: "" }).models, null);
+});
+
+test("ollama tags and nvidia catalog parse; bad JSON gives null, not a guess", () => {
+  assert.deepEqual(parseOllamaTags('{"models":[{"name":"qwen3.5:0.8b"}]}'), ["qwen3.5:0.8b"]);
+  assert.equal(parseOllamaTags("nope"), null);
+  assert.deepEqual(parseNvidiaCatalog('{"data":[{"id":"a/b"}]}'), ["a/b"]);
+  assert.equal(parseNvidiaCatalog("{}"), null);
+});
+
+test("a working Claude CLI makes Claude models 'unconfirmed', never 'confirmed'; a recent success confirms that one", () => {
+  const l = list({ claude: { ok: true, confirmed: ["claude-haiku-5-5"] } });
+  const claude = l.filter((m) => m.provider === "claude");
+  assert.ok(claude.length > 1);
+  assert.equal(claude.find((m) => m.spec === "claude-haiku-5-5")!.status, "confirmed");
+  assert.ok(claude.filter((m) => m.spec !== "claude-haiku-5-5").every((m) => m.status === "unconfirmed" && m.available));
+});
+
+test("nvidia: key without catalog is unconfirmed; catalog decides; no key is unavailable", () => {
+  const nv = (p: object) => list({ nvidia: p as never }).filter((m) => m.provider === "nvidia");
+  assert.ok(nv({ keySet: true }).every((m) => m.status === "unconfirmed"));
+  assert.ok(nv({ keySet: true, catalog: null }).every((m) => m.status === "unconfirmed"));
+  assert.ok(nv({ keySet: true, catalog: [] }).every((m) => m.status === "unavailable"));
+  assert.ok(nv({ keySet: false }).every((m) => m.status === "unavailable"));
+});
+
+test("antigravity: agy models decides; failed agy is unavailable; unknown listed ids are added", () => {
+  const some = list({ antigravity: { ok: true, models: ["gemini-helium-high"] } }).filter((m) => m.provider === "antigravity");
+  assert.ok(some.find((m) => m.spec === "agy:gemini-helium-high")!.status === "confirmed");
+  assert.ok(some.filter((m) => m.spec !== "agy:gemini-helium-high").every((m) => m.status === "unavailable"));
+  assert.ok(list({ antigravity: { ok: false, error: "not signed in" } }).filter((m) => m.provider === "antigravity").every((m) => m.status === "unavailable"));
+  assert.equal(list({ antigravity: { ok: true, models: null } }).filter((m) => m.provider === "antigravity").every((m) => m.status === "unconfirmed"), true);
+});
+
+test("check() lets an unconfirmed model through with its status; unavailable still refuses", () => {
+  const l = list({ claude: { ok: true } });
+  const c = chk(l, "claude-sonnet-5-6");
+  assert.ok(c.ok && c.item.status === "unconfirmed");
+  assert.equal(chk(list({}), "claude-sonnet-5-6").ok, false);
+});
+
+test("makeProbeDeps with a fake invoke: failures never throw, they become reasons", async () => {
+  const bad = (async () => { throw new Error("no such program"); }) as never;
+  const p = await gather(makeProbeDeps(bad));
+  assert.equal(p.claude!.ok, false);
+  assert.equal(p.antigravity!.ok, false);
+  assert.equal(p.ollama!.tags, null);
+  assert.equal(p.nvidia!.keySet, false);
+});

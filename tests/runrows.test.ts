@@ -20,10 +20,13 @@ test("cost is an estimate from the agent's own tokens; an unpriced model leaves 
   assert.equal(runCost(undefined), undefined);
 });
 test("a run row has the agent, seconds, tokens and passes the log's own row check", () => {
-  const r = runRow(card(), "m-1");
-  assert.deepEqual([r.kind, r.mission, r.task, r.role, r.persona, r.verdict, r.secs, r.tokens], ["run", "m-1", "m-1", "tester", "SENTINEL", "pass", 42, 900]);
+  const r = runRow(card(), "m-1", "m-1-k1");
+  assert.deepEqual([r.kind, r.mission, r.task, r.role, r.persona, r.verdict, r.secs, r.tokens], ["run", "m-1", "m-1-k1", "tester", "SENTINEL", "pass", 42, 900]);
   assert.equal(buildRow(r).ok, true);
-  const open = runRow(card({ endedAt: undefined, tokens: undefined }), "m-2");
-  assert.ok(!("secs" in open) && !("tokens" in open));
-  assert.equal(buildRow(open).ok, true);
+  assert.ok(!("tokens" in runRow(card({ tokens: undefined }), "m-2", "m-2-k")));
+});
+test("a run that never finished is written as stopped, with time up to now, so failed attempts stay in the numbers", () => {
+  const r = runRow(card({ status: "running", endedAt: undefined, result: "pass" }), "m-3", "m-3-k", undefined, 11000);
+  assert.deepEqual([r.verdict, r.secs], ["stopped", 10]);
+  assert.equal(buildRow(r).ok, true);
 });

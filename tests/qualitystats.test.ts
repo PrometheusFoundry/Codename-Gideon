@@ -5,19 +5,19 @@ import { parseOutcomes, type OutcomeIn } from "../src/agile.ts";
 
 let t = 0;
 const row = (o: Partial<OutcomeIn>): OutcomeIn => ({ at: ++t, kind: "run", role: "coder", model: "sonnet", verdict: "done", project: "p", ...o });
-const task = (id: string, verdict: string, runs: Partial<OutcomeIn>[]) => [...runs.map((r) => row({ mission: id, ...r })), row({ kind: "mission", role: "orchestrator", mission: id, verdict })];
+const task = (id: string, verdict: string, runs: Partial<OutcomeIn>[]) => [...runs.map((r) => row({ mission: id, task: id, ...r })), row({ kind: "mission", role: "orchestrator", mission: id, task: id, verdict })];
 
 test("verified rate, cost per verified task, rework and time come from run and mission rows", () => {
   const rows = [
     ...task("a", "verified", [{ cost: 0.02, secs: 10 }]),
-    ...task("b", "verified", [{ cost: 0.02, secs: 30 }, { cost: 0.02, secs: 20 }]), // coder ran twice: rework
+    ...task("b", "verified", [{ cost: 0.02, secs: 30, verdict: "stopped" }, { cost: 0.02, secs: 20 }]), // a stopped run, then a rerun: rework
     ...task("c", "failed", [{ cost: 0.04, secs: 40 }]),
     ...task("d", "unverified", [{ cost: 0.02, secs: 20 }]),
   ];
   const q = qualityStats(rows).find((x) => x.id === "forge")!;
-  assert.equal(q.tasks, 4); assert.equal(q.verified, 2); assert.equal(q.verifiedRate, 0.5);
+  assert.equal(q.tasks, 4); assert.equal(q.judged, 4); assert.equal(q.verified, 2); assert.equal(q.verifiedRate, 0.5); assert.equal(q.failedRuns, 1);
   assert.ok(Math.abs(q.costUsd! - 0.12) < 1e-9); assert.ok(Math.abs(q.costPerVerified! - 0.06) < 1e-9); // failed work still costs: the total is divided by verified tasks only
-  assert.equal(q.rework, 0.25); assert.equal(q.avgSecs, 24); assert.equal(q.enough, false); // 4 tasks, under the minimum
+  assert.equal(q.rework, 0.25); assert.equal(q.avgSecs, 24); assert.equal(q.enough, false); // 4 judged tasks, under the minimum
 });
 test("volume does not win: an agent with many failures ranks below one with few verified tasks, and enough data sorts first", () => {
   const rows: OutcomeIn[] = [];
@@ -26,10 +26,25 @@ test("volume does not win: an agent with many failures ranks below one with few 
   const order = qualityStats(rows).map((x) => x.id);
   assert.deepEqual(order, ["sentinel", "forge"]);
 });
-test("cost is left out when any run has no price, and escalations count from dispatch rows", () => {
-  const rows = [...task("a", "verified", [{ cost: 0.01 }, {}]), row({ kind: "dispatch", role: "coder", mission: "a", escalation: "sonnet>opus" })];
+test("unpriced runs are counted, not allowed to hide the priced ones; escalations and difficulty come from dispatch rows", () => {
+  const rows = [...task("a", "verified", [{ cost: 0.01 }, {}]), row({ kind: "dispatch", role: "coder", mission: "a", escalation: "sonnet>opus", score: 6 }), row({ kind: "dispatch", role: "coder", mission: "b", score: 2 })];
   const q = qualityStats(rows).find((x) => x.id === "forge")!;
-  assert.equal(q.costUsd, undefined); assert.equal(q.costPerVerified, undefined); assert.equal(q.escalations, 1);
+  assert.equal(q.costUsd, 0.01); assert.equal(q.unpriced, 1); assert.equal(q.costPerVerified, 0.01); assert.equal(q.escalations, 1); assert.equal(q.avgScore, 4);
+  assert.equal(qualityStats(task("z", "verified", [{}])).find((x) => x.id === "forge")!.costUsd, undefined); // nothing priced at all: unknown, not zero
+});
+test("two consoles or projects that reuse a task id never merge, and a task still running is not counted as judged", () => {
+  const inProject = (p: string, l: OutcomeIn[]) => l.map((r) => ({ ...r, project: p }));
+  const rows = [...inProject("a", task("m1", "verified", [{}])), ...inProject("b", task("m1", "failed", [{}])), row({ mission: "open", task: "open" })];
+  const q = qualityStats(rows).find((x) => x.id === "forge")!;
+  assert.deepEqual([q.tasks, q.judged, q.verified], [3, 2, 1]);
+});
+test("parallel runs of one agent in one task are not rework", () => {
+  const q = qualityStats(task("p", "verified", [{}, {}])).find((x) => x.id === "forge")!;
+  assert.equal(q.rework, 0);
+});
+test("enough data means judged tasks, not tasks that merely started", () => {
+  const rows = Array.from({ length: MIN_TASKS }, (_, i) => row({ mission: `r${i}`, task: `r${i}` }));
+  assert.equal(qualityStats(rows)[0].enough, false);
 });
 test("parseOutcomes reads the new fields and ignores wrong types", () => {
   const line = JSON.stringify({ ts: "2026-12-26T10:00:00.000Z", kind: "run", role: "coder", model: "m", task: "t1", gea: "gea-1", escalation: "haiku>opus", secs: 5, cost: 0.5, score: 3, review_rounds: 2 });

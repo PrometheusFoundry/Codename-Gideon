@@ -176,7 +176,7 @@ const freeNote = (routes: string) => `${FREE_MARK} you are NOT running on Claude
 // ---------- types ----------
 export interface SubCard {
   id: string; nodeId?: string; type: string; model: string; description: string; status: "running" | "done";
-  startedAt: number; endedAt?: number; tools: Record<string, number>; result?: string; file?: string; tokens?: number;
+  startedAt: number; endedAt?: number; tools: Record<string, number>; result?: string; file?: string; tokens?: number; logged?: boolean /* its run row is written */;
 }
 interface TokenRow { file: string; by_model: Record<string, { input: number; output: number; cache_read: number; cache_write: number }> }
 interface Mission {
@@ -622,6 +622,13 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     } catch { /* the run log and the chat report still say what happened */ }
   }
 
+  /** A task key that stays unique when a console reuses its id for the next task. */
+  const taskKey = (c: Mission) => `${c.id}-${c.startedAt.toString(36)}`;
+  /** One run row per sub-agent, once each. A run that never finished is written as stopped, so failed attempts and their cost stay in the scoreboard. */
+  function logRuns(c: Mission) {
+    if (!host.cwd) return;
+    for (const card of c.subs) if (!card.logged) { card.logged = true; appendOutcome(host.cwd, runRow(card, c.id, taskKey(c), (c.tokens ?? []).find((r) => card.file && r.file === card.file)?.by_model)); }
+  }
   async function writeRunLog(c: Mission, outcome: string, byModel: Record<string, number> = {}, verdict?: string) {
     void writeTaskRecord(c, verdict ?? outcome, c.status === "ready" ? "done" : undefined); // a standing session is back to "ready" once a task ends
     const hm = (t: number) => new Date(t).toTimeString().slice(0, 5);
@@ -665,7 +672,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       const dc = checkDispatch(ti, ROSTER);
       if (dc.warnings.length) c.warnings = (c.warnings ?? 0) + dc.warnings.length;
       const esc = escalation(ROSTER[dc.role]?.model, ti.model); // advice only: the score and the step-up are logged, nothing is changed
-      appendOutcome(host.cwd, { kind: "dispatch", mission: c.id, task: c.id, role: dc.role, persona: dc.persona, model: dc.model, warnings: dc.warnings, score: complexity(ti.prompt || ti.description).score, ...(esc ? { escalation: esc } : {}) });
+      appendOutcome(host.cwd, { kind: "dispatch", mission: c.id, task: taskKey(c), role: dc.role, persona: dc.persona, model: dc.model, warnings: dc.warnings, score: complexity(ti.prompt || ti.description).score, ...(esc ? { escalation: esc } : {}) });
       calls.push({ type: ti.subagent_type || "general-purpose", model: ti.model, description: String(ti.description || ti.prompt || "").slice(0, 160) });
       const acs = parseAcs(String(ti.prompt ?? "")); // Phase 4: criteria GIDEON numbered in its briefs; the first wording of each AC wins
       if (Object.keys(acs).length) { c.acs = Object.fromEntries(Object.entries({ ...acs, ...(c.acs ?? {}) }).slice(0, MAX_ACS)); host.save(); }
@@ -788,8 +795,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       writeRunLog(c, verdictLabel(verdict), byModel, verdict);
       // Phase 5: every 5th finished mission, EVOLVE's learning pass drafts proposals from the outcomes log (never approves; fails silently).
       void missionFinished(host.vault(), `${host.cwd}/.paddock/gideon-outcomes.jsonl`).catch(() => {});
-      for (const card of c.subs) if (card.status === "done") appendOutcome(host.cwd, runRow(card, c.id, (c.tokens ?? []).find((r) => card.file && r.file === card.file)?.by_model)); // one row per sub-agent run
-      appendOutcome(host.cwd, { kind: "mission", mission: c.id, task: c.id, ...(c.gea ? { gea: c.gea.id } : {}), secs: Math.max(0, Math.round((c.endedAt! - c.startedAt) / 1000)), role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500), ...(geaNote ? { warnings: ["no-gea-backing: " + geaNote] } : {}) });
+      logRuns(c);
+      appendOutcome(host.cwd, { kind: "mission", mission: c.id, task: taskKey(c), ...(c.gea ? { gea: c.gea.id } : {}), secs: Math.max(0, Math.round((c.endedAt! - c.startedAt) / 1000)), role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500), ...(geaNote ? { warnings: ["no-gea-backing: " + geaNote] } : {}) });
     });
     host.notify(c.masterId, "Mission done", c.summary || "Finished", true); // it rings, so you know…
     host.settle(c.masterId); // …but finishing isn't "needs you": settle after notify, which marks the card
@@ -920,7 +927,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (c.masterId && host.exists(c.masterId)) b("Console", () => host.focus(c.masterId!));
     if (active()) b("Stop", async () => {
       if (!(await ask("Stop this mission? The orchestrator console stays open.", { kind: "warning" }))) return;
-      c.status = "stopped"; c.endedAt = Date.now(); host.save(); render(); host.edges();
+      c.status = "stopped"; c.endedAt = Date.now(); logRuns(c); host.save(); render(); host.edges();
     });
     else b(c.capped ? "New session (confirm)" : c.chat || c.status === "stopped" ? "Restart orchestrator" : "New mission", () => void newSession(), "primary");
     box.append(head);

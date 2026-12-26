@@ -7,7 +7,7 @@ import { costOf } from "./usage.ts";
 import { personaFor } from "./personas.ts";
 
 type Tok = { input: number; output: number; cache_read?: number; cache_write?: number };
-export type RunCard = { type: string; model: string; status: string; result?: string; startedAt: number; endedAt?: number; tokens?: number };
+export type RunCard = { type: string; model: string; status: string; /* "done" or anything else = stopped before it finished */ result?: string; startedAt: number; endedAt?: number; tokens?: number };
 
 export function runCost(byModel: Record<string, Tok> | undefined): number | undefined {
   if (!byModel || !Object.keys(byModel).length) return undefined;
@@ -26,8 +26,8 @@ export function ownVerdict(type: string, result?: string): string {
   return v === "none" ? "done" : v;
 }
 
-export function runRow(card: RunCard, task: string, byModel?: Record<string, Tok>): Record<string, unknown> {
-  const cost = runCost(byModel), secs = card.endedAt ? Math.max(0, Math.round((card.endedAt - card.startedAt) / 1000)) : undefined;
-  return { kind: "run", mission: task, task, role: card.type || "unknown", persona: personaFor(card.type || "").name, model: card.model || "unknown", verdict: ownVerdict(card.type, card.result),
-    ...(secs !== undefined ? { secs } : {}), ...(cost !== undefined ? { cost } : {}), ...(typeof card.tokens === "number" && card.tokens >= 0 ? { tokens: card.tokens } : {}) };
+export function runRow(card: RunCard, mission: string, task: string, byModel?: Record<string, Tok>, now = Date.now()): Record<string, unknown> {
+  const cost = runCost(byModel), end = card.endedAt ?? now, secs = Math.max(0, Math.round((end - card.startedAt) / 1000));
+  return { kind: "run", mission, task, role: card.type || "unknown", persona: personaFor(card.type || "").name, model: card.model || "unknown", verdict: card.status === "done" ? ownVerdict(card.type, card.result) : "stopped", // a run that never finished counts as a failed run
+    secs, ...(cost !== undefined ? { cost } : {}), ...(typeof card.tokens === "number" && card.tokens >= 0 ? { tokens: card.tokens } : {}) };
 }

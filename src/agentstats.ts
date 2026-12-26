@@ -44,33 +44,51 @@ export function crewRecord(rows: OutcomeIn[]): Record<string, Record5> {
 }
 
 // ----- Quality, not volume: how often an agent's work ends verified, what that costs, how often it is redone or moved up -----
-// Reads kind "run" rows (one per finished sub-agent), "mission" rows (the task verdict) and "dispatch" rows (escalation). An agent is never ranked by how many tasks it ran.
+// Reads kind "run" rows (one per sub-agent run), "mission" rows (the task verdict) and "dispatch" rows (escalation, difficulty score).
+// An agent is never ranked by how many tasks it ran or how fast it was. A task is keyed by project and task id, so two consoles or projects never merge.
 export type Quality = {
-  id: string; tasks: number; verified: number; verifiedRate?: number; runs: number; failedRuns: number;
-  costUsd?: number; costPerVerified?: number; rework: number /* share of tasks where this agent ran twice or more */;
-  escalations: number; avgSecs?: number; enough: boolean;
+  id: string; tasks: number; judged: number; verified: number; verifiedRate?: number; runs: number; failedRuns: number;
+  costUsd?: number; unpriced: number /* runs in judged tasks with no price */; costPerVerified?: number;
+  rework: number /* share of judged tasks where a failed or stopped run was followed by another run of this agent */;
+  escalations: number; avgSecs?: number; avgScore?: number /* mean difficulty of what it was given (0 to 10) */; models: string[]; enough: boolean;
 };
-export const MIN_TASKS = 5; // below this the numbers are shown as "not enough data" and sorted last
+export const MIN_TASKS = 5; // judged tasks below this: shown as "not enough data" and sorted last
+const key = (r: OutcomeIn) => `${r.project}|${r.task ?? r.mission ?? "?" + r.at}`;
 
 export function qualityStats(rows: OutcomeIn[]): Quality[] {
   const verdictOf = new Map<string, string>();
-  for (const r of [...rows].sort((a, b) => a.at - b.at)) if (r.kind === "mission" && r.mission) verdictOf.set(r.mission, r.verdict);
+  for (const r of [...rows].sort((a, b) => a.at - b.at)) if (r.kind === "mission" && (r.task ?? r.mission)) verdictOf.set(key(r), r.verdict);
   const id = (role: string) => personaFor(role).id;
-  const by = new Map<string, { runs: OutcomeIn[]; esc: number }>();
-  const slot = (k: string) => by.get(k) ?? by.set(k, { runs: [], esc: 0 }).get(k)!;
+  const by = new Map<string, { runs: OutcomeIn[]; esc: number; scores: number[] }>();
+  const slot = (k: string) => by.get(k) ?? by.set(k, { runs: [], esc: 0, scores: [] }).get(k)!;
   for (const r of rows) {
     if (r.kind === "run" && r.role) slot(id(r.role)).runs.push(r);
-    else if (r.kind === "dispatch" && r.role && r.escalation) slot(id(r.role)).esc++;
+    else if (r.kind === "dispatch" && r.role) { const s = slot(id(r.role)); if (r.escalation) s.esc++; if (r.score !== undefined) s.scores.push(r.score); }
   }
-  return [...by.entries()].map(([pid, { runs, esc }]) => {
+  return [...by.entries()].filter(([, v]) => v.runs.length).map(([pid, { runs, esc, scores }]) => {
     const perTask = new Map<string, OutcomeIn[]>();
-    for (const r of runs) { const k = r.mission ?? r.task ?? `?${r.at}`; (perTask.get(k) ?? perTask.set(k, []).get(k)!).push(r); }
+    for (const r of runs) (perTask.get(key(r)) ?? perTask.set(key(r), []).get(key(r))!).push(r);
     const judged = [...perTask.keys()].filter((k) => verdictOf.has(k)), verified = judged.filter((k) => verdictOf.get(k) === "verified").length;
-    const priced = runs.filter((r) => r.cost !== undefined), costUsd = priced.length === runs.length && runs.length ? priced.reduce((a, r) => a + (r.cost ?? 0), 0) : undefined;
+    const jr = judged.flatMap((k) => perTask.get(k)!), priced = jr.filter((r) => r.cost !== undefined), costUsd = priced.length ? priced.reduce((a, r) => a + (r.cost ?? 0), 0) : undefined;
+    const redone = judged.filter((k) => { const l = [...perTask.get(k)!].sort((a, b) => a.at - b.at); return l.some((r, i) => BAD.test(r.verdict) && i < l.length - 1); }).length;
     const timed = runs.filter((r) => r.secs !== undefined);
-    return { id: pid, tasks: perTask.size, verified, verifiedRate: judged.length ? verified / judged.length : undefined, runs: runs.length, failedRuns: runs.filter((r) => BAD.test(r.verdict)).length,
-      costUsd, costPerVerified: costUsd !== undefined && verified ? costUsd / verified : undefined,
-      rework: perTask.size ? [...perTask.values()].filter((l) => l.length > 1).length / perTask.size : 0, escalations: esc,
-      avgSecs: timed.length ? timed.reduce((a, r) => a + (r.secs ?? 0), 0) / timed.length : undefined, enough: perTask.size >= MIN_TASKS };
+    return { id: pid, tasks: perTask.size, judged: judged.length, verified, verifiedRate: judged.length ? verified / judged.length : undefined, runs: runs.length, failedRuns: runs.filter((r) => BAD.test(r.verdict)).length,
+      costUsd, unpriced: jr.length - priced.length, costPerVerified: costUsd !== undefined && verified ? costUsd / verified : undefined,
+      rework: judged.length ? redone / judged.length : 0, escalations: esc, avgSecs: timed.length ? timed.reduce((a, r) => a + (r.secs ?? 0), 0) / timed.length : undefined,
+      avgScore: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : undefined, models: [...new Set(runs.map((r) => r.model).filter(Boolean))].sort(), enough: judged.length >= MIN_TASKS };
   }).sort((a, b) => Number(b.enough) - Number(a.enough) || (b.verifiedRate ?? -1) - (a.verifiedRate ?? -1) || (a.costPerVerified ?? Infinity) - (b.costPerVerified ?? Infinity) || a.id.localeCompare(b.id));
+}
+
+export const MIN_TREND = 3; // judged tasks needed in EACH period before a trend is shown
+export type Trend = { now?: number; before?: number; delta?: number; modelChange: boolean };
+/** Verified rate in the last `days` against the `days` before. A trend needs MIN_TREND judged tasks in both; `modelChange` says the agent ran on different models in the two periods, so a move may be the model and not the agent. */
+export function qualityTrend(rows: OutcomeIn[], now: number, days = 14): Record<string, Trend> {
+  const span = days * 86_400_000, recent = rows.filter((r) => r.at > now - span && r.at <= now), prior = rows.filter((r) => r.at > now - 2 * span && r.at <= now - span);
+  const a = new Map(qualityStats(recent).map((q) => [q.id, q])), b = new Map(qualityStats(prior).map((q) => [q.id, q]));
+  const out: Record<string, Trend> = {};
+  for (const id of new Set([...a.keys(), ...b.keys()])) {
+    const x = a.get(id), y = b.get(id), ok = !!x && !!y && x.judged >= MIN_TREND && y.judged >= MIN_TREND && x.verifiedRate !== undefined && y.verifiedRate !== undefined;
+    out[id] = { ...(ok ? { now: x.verifiedRate, before: y.verifiedRate, delta: x.verifiedRate! - y.verifiedRate! } : {}), modelChange: !!x && !!y && x.models.join() !== y.models.join() };
+  }
+  return out;
 }

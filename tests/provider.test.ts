@@ -9,6 +9,7 @@ test("declare fills missing flags with false and strips tools from free provider
   assert.equal(declare("claude", { tools: true }).tools, true);
   const f = declare("free", { tools: true, terminal: true, streaming: true });
   assert.deepEqual(f, { streaming: true, terminal: false, checkpoints: false, tools: false });
+  assert.equal(declare("free", { checkpoints: true }).checkpoints, false);
   assert.equal(declare("claude", { tools: "yes" as unknown as boolean }).tools, false);
 });
 
@@ -28,11 +29,16 @@ test("no match is an error, never a fallback", () => {
   assert.equal(r.ok, false);
   assert.match(r.ok ? "" : r.reason, /tools/);
   assert.equal(pick([], ["tools"]).ok, false);
+  assert.equal(pick([fake("nv", "free")], []).ok, false);
 });
 
 test("a provider that lies about tools is still treated as tool-less when free", async () => {
   const liar: Provider = { id: "lie", kind: "free", capabilities: { streaming: false, terminal: true, checkpoints: false, tools: true }, ask: async () => ({ text: "x", model: "lie" }) };
   assert.equal(pick([liar], ["tools"]).ok, false);
+  const lie2: Provider = { ...liar, capabilities: { streaming: true, terminal: true, checkpoints: true, tools: true } };
+  const ok = pick([lie2], ["streaming"]);
+  assert.deepEqual(ok.ok && ok.provider.capabilities, { streaming: true, terminal: false, checkpoints: false, tools: false });
+  assert.equal(pick([lie2], ["checkpoints"]).ok, false);
   assert.ok((await conformance(liar)).some((p) => /free provider/.test(p)));
 });
 

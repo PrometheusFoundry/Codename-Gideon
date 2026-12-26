@@ -127,3 +127,25 @@ test("validateSpec rejects an empty, long or multi-line verify", () => {
   assert.equal(v("npm test").length, 0);
   for (const bad of ["", "a\nb", "x".repeat(201), 5]) assert.match(v(bad)[0], /verify/);
 });
+
+import { makeGuard } from "../src/workflowexec.ts";
+
+test("guard: one drive per project, consent asked once per exact command list", () => {
+  const g = makeGuard();
+  assert.equal(g.begin("p"), true); assert.equal(g.begin("p"), false); assert.equal(g.isDriving("p"), true);
+  assert.equal(g.begin("q"), true, "another project is independent");
+  g.end("p"); assert.equal(g.isDriving("p"), false); assert.equal(g.begin("p"), true);
+  const plain = { steps: [{ id: "a", do: "x" }] }, withV = { steps: [{ id: "a", do: "x", verify: "npm test" }] };
+  assert.deepEqual(g.needsConsent("p", "r1", plain), []);
+  assert.deepEqual(g.needsConsent("p", "r1", withV), ["a: npm test"]);
+  g.grant("p", "r1", withV);
+  assert.deepEqual(g.needsConsent("p", "r1", withV), [], "approved once");
+  assert.deepEqual(g.needsConsent("p", "r2", withV), ["a: npm test"], "another run asks again");
+  assert.deepEqual(g.needsConsent("p", "r1", { steps: [{ id: "a", do: "x", verify: "rm -rf x" }] }), ["a: rm -rf x"], "a changed command asks again");
+});
+
+test("guard: separators in cwd or id cannot make two runs share consent", () => {
+  const g = makeGuard(), spec = { steps: [{ id: "a", do: "x", verify: "npm test" }] };
+  g.grant("a|b", "c", spec);
+  assert.deepEqual(g.needsConsent("a", "b|c", spec), ["a: npm test"]);
+});

@@ -142,8 +142,8 @@ test("permissions: mentions never raise tiers; approvals say nothing starts unti
 test("read-only agents share a step; a writer always has its own", () => {
   const p = plan([A("oracle"), T(" "), A("atlas"), T(" "), A("forge"), T(" "), A("integrator"), T(" go")]);
   assert.deepEqual(p.steps, [["oracle"], ["atlas"], ["forge"], ["integrator"]]);
-  const q = plan([A("critic"), T(" "), A("aegis"), T(" review")]);
-  assert.deepEqual(q.steps, [["critic", "aegis"]]);
+  const q = plan([A("critic"), T(" "), A("bughunter"), T(" review")]);
+  assert.deepEqual(q.steps, [["critic", "bughunter"]]);
 });
 test("estimates are unknown without data, and a range with it; never one exact number", () => {
   assert.equal(plan([A("atlas"), T(" x")]).estimate.cost, null);
@@ -175,4 +175,45 @@ test("plan does not mutate the request", () => {
   const before = JSON.stringify(req);
   buildPlan(req, ctx());
   assert.equal(JSON.stringify(req), before);
+});
+
+import { CONTRACT } from "../src/agentcontracts.ts";
+
+test("every agent's tier is its contract tier, BUGHUNTER is read, and no mention changes either", () => {
+  const facts = agentFacts(PERSONAS, roster);
+  for (const a of facts) assert.equal(a.tier, a.id === "bughunter" ? "read" : CONTRACT[a.id].tier, a.id);
+  const p = plan([A("critic"), T(" "), A("bughunter"), T(" "), M("claude-opus-5-6", "Claude Opus 5.6"), T(" go")]);
+  for (const r of p.rows) assert.equal(r.tier, r.agent === "bughunter" ? "read" : CONTRACT[r.agent].tier);
+  assert.deepEqual(facts.map((a) => a.model), agentFacts(PERSONAS, roster).map((a) => a.model)); // building a plan left the defaults alone
+});
+
+test("a SCRIBE or SHERLOCK mission gets a reviewer and a checker recommended, switched off", () => {
+  for (const id of ["scribe", "sherlock"]) {
+    const p = plan([A(id), T(" do it")]);
+    const rec = p.rows.filter((r) => r.source === "recommended");
+    assert.deepEqual(rec.map((r) => r.agent).sort(), ["critic", "sentinel"], id);
+    assert.ok(rec.every((r) => !r.included));
+  }
+  assert.equal(plan([A("atlas"), T(" think")]).rows.filter((r) => r.source === "recommended").length, 0);
+});
+
+test("the preview says which model applies to which agent and why", () => {
+  const near = plan([A("atlas"), T(" "), M("claude-sonnet-5-6", "Claude Sonnet 5.6"), T(" first, then "), A("forge"), T(" go")]);
+  assert.match(near.rows.find((r) => r.agent === "atlas")!.modelWhy, /right after @ATLAS/);
+  assert.equal(near.rows.find((r) => r.agent === "forge")!.modelSource, "default");
+  const apart = plan([A("atlas"), T(" and "), A("forge"), T(" using "), M("claude-sonnet-5-6", "Claude Sonnet 5.6"), T(" go")]);
+  assert.ok(apart.rows.filter((r) => r.source === "explicit").every((r) => /every agent you named/.test(r.modelWhy)));
+  assert.ok(apart.issues.some((i) => i.level === "warn" && /applies to all 2 agents/.test(i.text)));
+});
+
+test("an unconfirmed model is allowed with a warning that says a failure pauses the task", () => {
+  const p = plan([A("atlas"), T(" "), M("claude-sonnet-5-6", "Claude Sonnet 5.6"), T(" go")], ctx({ models: listModels({ claude: { ok: true } }) }));
+  assert.equal(p.canRun, true);
+  assert.ok(p.issues.some((i) => i.level === "warn" && /not confirmed/.test(i.text) && /pauses/.test(i.text)));
+});
+
+test("audit rows carry the run id, so two runs of one text never collide", () => {
+  const segs = [A("atlas"), T(" "), M("claude-sonnet-5-6", "Claude Sonnet 5.6"), T(" go")];
+  const a = plan(segs, ctx({ task: "run-1" })), b = plan(segs, ctx({ task: "run-2" }));
+  assert.ok(a.events.every((e) => e.id.includes("run-1")) && b.events.every((e) => e.id.includes("run-2")));
 });

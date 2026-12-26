@@ -5,6 +5,9 @@ import { PORT as LF_PORT, startProgress, pollEveryMs, flowUrl, isUp as lfIsUp, p
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import { COLS, EXEC_LABEL, agentSummary, deriveBoard, elapsed as execElapsed, metrics, moveCard, parseOutcomes, parseWork, fmtAge, shortModel, toolSummary, type Card, type Col, type ExecState, type Input, type OutcomeIn, type WorkIn } from "./agile";
 import { ROSTER, DEFAULT_ORCHESTRATOR, type MissionControl } from "./mission";
+import { handleTyped, mountBox } from "./composerwire";
+import type { Composer } from "./composer";
+import type { Seg } from "./mentions";
 import { openInBrowser } from "./nodes";
 import { nvidiaReady, ollamaHas } from "./router";
 import { CODE_EXT, buildGraph, vaultNoteFor, type NFile, type NGraph } from "./neural";
@@ -73,6 +76,8 @@ export interface CommandCtx {
   goTo(nodeId: string): void;
   mission(cwd: string): MissionControl | undefined;
   missionBoard(cwd: string): string | undefined;
+  /** Titles of the open consoles: a line that starts "@Title" goes to that console, so the composer's menu stays out of its way. */
+  consoleTitles(): string[];
   moveToClaude(nodeId: string): Promise<void>;
   kill(nodeId: string): void;
   save(): void;
@@ -1007,9 +1012,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const chatBox = (title: string, full: boolean) => `<div class="gdChat"><h1 class="gdH1 gdChatHero">${esc(title)}</h1>
       <header class="gdChatHead"><b>Chat</b><span class="grow"></span><button class="gdMini" data-act="chatnew" title="Start over; this thread is cleared">New chat</button>${full ? "" : `<button class="gdMini" data-act="chatfull">${ui().chatFull ? "Show dashboard" : "Full page"}</button>`}</header>
       <div class="gdChatLog" data-panel="chatlog"></div>
-      <div class="gdCmd"><textarea id="gdText" rows="2" placeholder="Message Gideon, describe a task, or give a command…" spellcheck="false"></textarea>
+      <div class="gdCmd"><div id="gdText" class="gdComposerHost"></div><div data-slot="mcPlan" class="gdMcPlan"></div>
         <div class="gdCmdBar"><button data-act="mic" title="Speak (click again to stop)">${svg("mic", 18)}</button><button data-act="at" title="Direct work to an agent">${svg("at", 18)}</button>
-          <span class="gdHint">Enter sends, Shift+Enter for a new line. @ directs work to an agent</span><span class="grow"></span><span class="gdOut" data-out></span>
+          <span class="gdHint">Enter sends, Shift+Enter for a new line. @ adds an agent or a model</span><span class="grow"></span><span class="gdOut" data-out></span>
           <button data-act="plan" class="gdBtn">${svg("doc", 15)} Plan first</button>${page === "project" ? `<button data-act="ggive" class="gdBtn" title="Hands this to GIDEON, the orchestrator, as is: no chat model reads it first">Give to GIDEON</button>` : ""}<button data-act="run" class="gdBtn primary">${svg("play", 14)} Send</button></div></div></div>`;
   const kanban = () => `<div data-panel="agileBar"></div>${view === "table" ? '<section class="gdCard" data-panel="agileTable"></section>' : `<div class="gdKan">${COLS.map((k) => `<section class="gdCol" data-col="${k.id}"><header class="gdColH" data-panel="colh:${k.id}"></header>${k.id === "backlog" ? '<div data-slot="form"></div>' : ""}<div class="gdCards" data-panel="col:${k.id}"></div></section>`).join("")}</div>`}`;
   function projectLayout() {
@@ -1070,8 +1075,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (mh) matrix = mountMatrix(mh, { open: (id) => { inspId = id; refresh(); } });
     const nh = root.querySelector<HTMLElement>("[data-neural]");
     if (nh) { neural = mountNeural(nh, { open: openNeuron }); showGraph(); }
-    const t = root.querySelector<HTMLTextAreaElement>("#gdText");
-    if (t) { t.value = draft; t.oninput = () => { draft = t.value; t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight, 220)}px`; }; t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(false); } }; }
+    mainBox?.destroy(); mainBox = null;
+    const th = root.querySelector<HTMLElement>("#gdText");
+    if (th) mainBox = bindBox(th, false);
     const mq = root.querySelector<HTMLInputElement>("#gdMemQ");
     if (mq) mq.oninput = () => { memQ = mq.value; refresh(); };
     const tq = root.querySelector<HTMLInputElement>("#gdTQ");
@@ -1172,13 +1178,35 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   const patchBanner = () => { const e = root.querySelector<HTMLElement>('[data-panel="banner"]'); if (e) { const h = banner(); patch(e, h); e.hidden = !h; e.classList.toggle("hand", phase() === "handoff"); } };
 
+  /** The typed-token composer of the Chat and of the dock. Tokens are kept while the page stays up; a page change keeps the text only. */
+  let mainBox: Composer | null = null, dockBox: Composer | null = null, draftSegs: Seg[] | null = null; // draftSegs keeps the tokens across a page change
+  function bindBox(host: HTMLElement, viaDock: boolean): Composer {
+    host.replaceChildren();
+    const c = mountBox(host, { placeholder: viaDock ? "Message GIDEON, or describe a task. @ adds an agent or a model." : "Message Gideon, describe a task, or give a command. @ adds an agent or a model.", consoles: () => ctx.consoleTitles(), onText: (t, segs) => { if (!viaDock) { draft = t; draftSegs = segs; } }, onSend: (plan) => void run(plan, viaDock) });
+    if (!viaDock && draftSegs) c.setSegs(draftSegs); else if (!viaDock && draft) c.setText(draft);
+    return c;
+  }
   /** Send to GIDEON's chat. viaDock: the dock's box and the global chat (key ""), whatever page is up; `said`: text given instead of the box (palette). */
   async function run(planFirst: boolean, viaDock = false, said?: string) {
-    const t = viaDock ? dockText() : root.querySelector<HTMLTextAreaElement>("#gdText"), text = (said ?? t?.value ?? draft).trim(), logSel = `[data-panel="${viaDock ? "dockLog" : "chatlog"}"]`, host = viaDock ? dock : root;
+    const box = viaDock ? dockBox : mainBox, text = (said ?? box?.text() ?? draft).trim(), logSel = `[data-panel="${viaDock ? "dockLog" : "chatlog"}"]`, host = viaDock ? dock : root;
     if (!text) return;
+    // A message with typed @agent / @model tokens: preview, or Run through GIDEON's mission (handleTyped). Plain text, including "@console ...", takes the path below unchanged.
+    const preview = host?.querySelector<HTMLElement>('[data-slot="mcPlan"]');
+    if (said === undefined && box && preview) {
+      const cwd = board()?.cwd ?? "";
+      const handled = await handleTyped(box, { planFirst, preview, repo: cwd, give: async (task, brief) => {
+        const k = viaDock ? "" : chatKey(), m = chatMsgs(k), bid = ctx.missionBoard(cwd) ?? projBoards(cwd)[0]?.id;
+        if (bid && ctx.state().active !== bid) ctx.switchBoard(bid);
+        const answer = (await ctx.mission(cwd)?.give(task, true, brief)) ?? "GIDEON is not started. Press Start GIDEON first.";
+        if (brief.delivered) { m.push({ from: "you", text: task, at: Date.now() }); if (!viaDock) { draft = ""; draftSegs = null; } } // a refused task stays in the box, not in the chat
+        m.push({ from: "gideon", text: answer, at: Date.now() });
+        m.splice(0, Math.max(0, m.length - 200)); ctx.save(); refresh();
+      } });
+      if (handled) return;
+    }
     const key = viaDock ? "" : chatKey(), msgs = chatMsgs(key), history = msgs.filter((m) => !m.report).map((m) => ({ from: m.from, text: m.text })); // reports are console output: they stay off the chat model
     msgs.push({ from: "you", text, at: Date.now() });
-    if (said === undefined) { if (!viaDock) draft = ""; if (t) { t.value = ""; t.style.height = "auto"; } }
+    if (said === undefined) { if (!viaDock) draft = ""; draftSegs = null; box?.clear(); }
     thinking.add(key);
     const log = host?.querySelector<HTMLElement>(logSel);
     if (log) log.scrollTop = log.scrollHeight;
@@ -1204,9 +1232,10 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     else if (what === "gconsole") { const con = mc?.masterId(); if (con) ctx.goTo(con); }
     else if (what === "gcontinue") say("gideon", (await mc?.carryOn()) ?? "GIDEON is not started. Press Start GIDEON first.");
     else if (what === "ggive") {
-      const t = root.querySelector<HTMLTextAreaElement>("#gdText"), text = (t?.value ?? draft).trim();
+      if (mainBox?.request().mentions.length) return void run(false); // typed tokens go through the plan and audit gate, never as plain "@Name" text
+      const text = (mainBox?.text() ?? draft).trim();
       if (!text) return;
-      draft = ""; if (t) { t.value = ""; t.style.height = "auto"; }
+      draft = ""; draftSegs = null; mainBox?.clear();
       say("you", text);
       say("gideon", (await mc?.give(text, true)) ?? "GIDEON is not started. Press Start GIDEON first.");
     }
@@ -1381,9 +1410,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       case "run": return void run(false);
       case "plan": return void run(true);
       case "mic": return ctx.toggleVoice();
-      case "focus": return void (root.querySelector<HTMLTextAreaElement>("#gdText") ?? dockText())?.focus();
-      case "chip": { const ta = root.querySelector<HTMLTextAreaElement>("#gdText") ?? dockText(); if (ta) { ta.value = act.dataset.t ?? ""; draft = ta.value; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } return; }
-      case "at": { const ta = root.querySelector<HTMLTextAreaElement>("#gdText"); if (ta) { ta.value = ta.value.startsWith("@") ? ta.value : "@" + ta.value; draft = ta.value; ta.focus(); ta.setSelectionRange(1, 1); } return; }
+      case "focus": return void (mainBox ?? dockBox)?.focus();
+      case "chip": { const b = mainBox ?? dockBox; if (b) { b.setText(act.dataset.t ?? ""); draft = b.text(); b.focus(); } return; }
+      case "at": { if (mainBox) { mainBox.focus(); mainBox.insertText("@"); } return; }
       case "start": ui().sessionStart = Date.now(); ctx.save(); return refresh();
       case "reset": return void (async () => {
         if (!(await ask("Start a new 4-hour session? The clock restarts from zero.", { title: "Restart clock", kind: "warning", okLabel: "Restart clock" }))) return;
@@ -1441,7 +1470,6 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
 
   // ----- GIDEON dock (new layout): the global chat and what waits for you, beside every screen, Boards included -----
   const dock = document.getElementById("gdock"), dockBtn = document.getElementById("dockBtn");
-  const dockText = () => dock?.querySelector<HTMLTextAreaElement>("#gdDockText") ?? null;
   /** Open and in the new layout; the Overview drops its own chat then, so the thread shows once. */
   function dockOn() { return document.body.classList.contains("nl") && !!ui().dockOpen; }
   function dockApr() {
@@ -1459,7 +1487,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     ui().dockOpen = open; ctx.save(); applyDock();
     if (!root.hidden && page === "overview") shell(); else refreshShell();
     window.dispatchEvent(new Event("resize")); // the canvas and its terminals refit
-    if (open) dockText()?.focus();
+    if (open) dockBox?.focus();
   }
   function askGideon(text: string) { toggleDock(true); void run(false, true, text); }
   async function stopProc(id: string) {
@@ -1472,11 +1500,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       <header class="gdkHead"><h2>GIDEON</h2><span class="grow"></span><button class="gdMini" data-act="dockchatnew" title="Start over; this thread is cleared">New chat</button><button class="gdkX" data-act="dockclose" aria-label="Close the GIDEON panel" title="Close (Esc)">${svg("close", 14)}</button></header>
       <div class="gdkApr" data-panel="dockApr"></div>
       <div class="gdkLog" data-panel="dockLog" role="log" aria-label="GIDEON chat"></div>
-      <div class="gdCmd"><textarea id="gdDockText" rows="2" aria-label="Message GIDEON" placeholder="Message GIDEON, or describe a task…" spellcheck="false"></textarea>
+      <div class="gdCmd"><div data-slot="mcPlan" class="gdMcPlan"></div><div id="gdDockText" class="gdComposerHost"></div>
         <div class="gdCmdBar"><span class="gdHint">Enter sends, Shift+Enter for a new line</span><span class="grow"></span><button class="gdBtn primary" data-act="dockrun" aria-label="Send to GIDEON">${svg("play", 14)} Send</button></div></div>`;
-    const t = dockText()!;
-    t.oninput = () => { t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight, 160)}px`; };
-    t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void run(false, true); } };
+    dockBox = bindBox(dock.querySelector<HTMLElement>("#gdDockText")!, true);
     dock.addEventListener("keydown", (e) => { if (e.key === "Escape" && !(e.target as HTMLElement).closest("dialog")) { e.stopPropagation(); toggleDock(false); dockBtn?.focus(); } });
     // Drag the left edge to resize, like the sidebar; the arrow keys do the same from the keyboard.
     const grip = dock.querySelector<HTMLElement>(".gdkGrip")!, setW = (px: number) => { ui().dockW = dockWidth(px); applyDock(); };

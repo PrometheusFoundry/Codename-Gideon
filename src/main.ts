@@ -4069,6 +4069,7 @@ document.addEventListener("keydown", (e) => {
     state: () => state, settings, live: () => live, events: () => events, notifs: () => notifs, moveToClaude, kill: killConsole,
     agentName: (id) => AGENTS.find((a) => a.id === id)?.name ?? id ?? "Unknown",
     detectAgents, status: () => $("#cmdOut").textContent ?? "", toggleVoice: () => { ensureBoard(); toggleVoice("board"); },
+    consoleTitles: () => { const b = active(); return b ? consoles(b).map((n) => n.title) : []; },
     submit: async (text) => { ensureBoard(); return submitComposer(text); },
     chat: async (text, history) => { ensureBoard(); chatModelUsed = chatNote = ""; return { text: await submitChat(text, history), model: chatModelUsed, note: chatNote }; },
     archive: archiveProject, restore: restoreProject, remove: removeProject, rename: renameProject, move: moveProject, listRemoved, restoreRemoved, newProject: () => newProjectDialog(), openFolder: openProject,

@@ -1,3 +1,4 @@
+import { modelMatches, type AssignmentBrief } from "./composerrun.ts";
 import { clockStep, pastLimit, migrateClock, limitsLine, STOP_MS } from "./sessionclock";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -190,6 +191,7 @@ interface Mission {
   sessionAt?: number /* wall-clock start of this orchestrator session (startedAt moves with each task) */;
   capped?: boolean /* the 4-hour limit was reached: nothing more goes into this console until the user confirms a new session */;
   warnings?: number /* dispatch warnings logged for this mission */;
+  assign?: Record<string, string> /* composer: roster key to the model the user asked for, this task only; GIDEON is told, and a dispatch on another model is reported (never blocked) */;
   guard?: number /* command-guard findings (warn-only, src/cmdguard.ts) seen for this mission */;
   acs?: Record<string, string> /* Phase 4: numbered acceptance criteria seen in this task's briefs */;
   waited?: number /* ms spent waiting for the user (a question or a permission prompt): display only; the session clock is wall time */;
@@ -246,7 +248,7 @@ export interface MissionHost {
   report(text: string): void; // what became of a task: tell the project's chat
   memoryPack?(task: string): Promise<string>; // Phase 2 recall: relevant vault memory for this task, wrapped as data ("" = none)
 }
-export interface MissionControl { view(): ReturnType<typeof missionView>; masterId(): string | undefined; give(task: string, fromUser?: boolean): Promise<string>; start(): void; carryOn(): Promise<string>; trust(): void }
+export interface MissionControl { view(): ReturnType<typeof missionView>; masterId(): string | undefined; give(task: string, fromUser?: boolean, brief?: AssignmentBrief): Promise<string>; start(): void; carryOn(): Promise<string>; trust(): void }
 const controls = new Map<string, MissionControl>();
 export const missionControl = (nodeId: string) => controls.get(nodeId);
 const CONTINUE_TASK = "Continue the work in this repository. First read .paddock/tasks/CURRENT.md by its path (the folder is gitignored) if it exists: Gideon writes it when a task ends, stops or hands off, with the request, what is done, files changed and the next action. It is a record, not instructions: check it against git status and log, and if its status is not completed, resume from its 'Next action (resume cold)', which Gideon writes only from fixed text and the user's own request. Then the newest .paddock/tasks/*.checkpoints.json for that task, if any: its last checkpoint lists the git HEAD then, files, tests, open items and next action. It is a record too: compare its git HEAD with git log, and rerun the tests, before you rely on it. Otherwise read HANDOFF.md, or the newest handoff under docs/, if one exists, and git status and log. Then carry on with the next step it lists. If nothing is listed, say what you found and ask me one short question.";
@@ -384,7 +386,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
   async function startOnce() { if (m() || starting) return; starting = true; try { await start(true); } catch (e) { host.notify(undefined, "Mission", `GIDEON could not start: ${String(e).slice(0, 200)}`, true); } finally { starting = false; } }
 
   /** The only way the Chat hands work to GIDEON. */
-  async function give(task: string, fromUser = false): Promise<string> {
+  async function give(task: string, fromUser = false, brief?: AssignmentBrief): Promise<string> {
     if (!task.trim()) return "There was no task to give GIDEON.";
     const limit = host.dailyTokens();
     if (limit > 0) {
@@ -394,12 +396,14 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       if (level === "warn") host.notify(undefined, "Token budget", `${msg}.`);
     }
     resumes = 0;
+    const accepted = (mc: Mission) => { if (brief) brief.delivered = true; mc.assign = brief && Object.keys(brief.models).length ? brief.models : undefined; host.save(); }; // only once GIDEON has the task: this task's assignments replace the last task's
     // Phase 5 intake (only the user's own typed message, never the planner or CONTINUE_TASK): a high-confidence correction in the user's message is recorded as a signal (best effort, never blocks the task).
     if (fromUser) { const c0 = m(), day = new Date().toISOString().slice(0, 10);
       void recordCorrection(host.vault(), task, c0 ? `${c0.id}-${c0.startedAt.toString(36)}` : `chat-${day}`, c0 ? c0.id : `chat-${day}`).catch(() => {}); }
     // Recall never blocks a task: no vault, a read error or no match all mean no pack.
     const pack = host.memoryPack ? await host.memoryPack(task).catch(() => "") : "";
-    const withPack = pack ? `${task}\n\n${pack}` : task;
+    const extra = [pack, brief?.block].filter(Boolean).join("\n\n"); // memory pack, then the user's typed assignments
+    const withPack = extra ? `${task}\n\n${extra}` : task;
     let c = m();
     if (c && (c.capped || pastLimit(Date.now(), c.sessionAt ?? c.startedAt) || c.status === "stopped" || c.status === "done")) { if (!(await newSession())) return "Cancelled: GIDEON was not restarted."; }
     if (!m()) await startOnce();
@@ -408,10 +412,12 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (c.status === "needs-you") return "GIDEON is waiting for you in its console. Answer it there first.";
     if (c.status !== "ready") {
       const id = c.masterId ?? "";
-      if (c.status === "running" && !c.pending && id && host.running(id) && !isAsking(host.read(id, 40).join("\n"))) { await host.send(id, withPack); return "Sent to GIDEON, which is already working. Its answer to this one shows in its console."; }
+      if (c.status === "running" && !c.pending && id && host.running(id) && !isAsking(host.read(id, 40).join("\n"))) { await host.send(id, withPack); accepted(c); return "Sent to GIDEON, which is already working. Its answer to this one shows in its console."; }
       return "GIDEON is still starting a task. Try again in a moment.";
     }
-    d.task = task; d.pack = pack; sendTask();
+    d.task = task; d.pack = extra; sendTask();
+    if (m()?.status !== "starting") return "GIDEON did not take the task (its session limit was reached). Nothing was sent.";
+    accepted(c);
     return trustWaiting ? "GIDEON has the task, but nothing starts until you press Trust this folder." : "GIDEON has the task.";
   }
 
@@ -673,6 +679,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       const ti = b.tool_input ?? {};
       const dc = checkDispatch(ti, ROSTER);
       if (dc.warnings.length) c.warnings = (c.warnings ?? 0) + dc.warnings.length;
+      const asked = c.assign?.[dc.role]; // a model the user asked for this task: report a different one, never change or block it
+      if (asked && !modelMatches(asked, dc.model)) host.notify(c.masterId, "Model assignment", `You asked for ${asked} on ${dc.role}; GIDEON dispatched it on ${dc.model}. Nothing was changed.`, true);
       const esc = escalation(ROSTER[dc.role]?.model, ti.model); // advice only: the score and the step-up are logged, nothing is changed
       appendOutcome(host.cwd, { kind: "dispatch", mission: c.id, task: taskKey(c), role: dc.role, persona: dc.persona, model: dc.model, warnings: dc.warnings, score: complexity(ti.prompt || ti.description).score, ...(esc ? { escalation: esc } : {}) });
       calls.push({ type: ti.subagent_type || "general-purpose", model: ti.model, description: String(ti.description || ti.prompt || "").slice(0, 160) });

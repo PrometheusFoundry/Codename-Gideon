@@ -1,0 +1,75 @@
+// Tests for src/workflowexec.ts. Run: npm test
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { startWorkflow, drive } from "../src/workflowexec.ts";
+import { makeStore, specPath, type WorkflowIo } from "../src/workflowstore.ts";
+import { approve } from "../src/workflow.ts";
+import { parseSkill, buildRegistry } from "../src/skillcontract.ts";
+
+const fakeIo = () => { const files = new Map<string, string>(); const io: WorkflowIo = {
+  read: async (p) => { if (!files.has(p)) throw new Error("os error 2"); return files.get(p)!; },
+  write: async (p, t) => { files.set(p, t); },
+  list: async (d) => [...files.keys()].filter((k) => k.startsWith(d + "/")).map((k) => k.slice(d.length + 1)) }; return { files, io }; };
+const reg = buildRegistry([parseSkill({ name: "lint", description: "d", approval: "none", version: "1.0.0", status: "enabled" }, "lint")]);
+const setup = (spec: object) => { const f = fakeIo(); f.files.set(specPath("r", "wf"), JSON.stringify({ name: "wf", ...spec })); return { ...f, store: makeStore(f.io) }; };
+const A = { id: "a", do: "lint" }, B = { id: "b", do: "lint", needs: ["a"] };
+
+test("start rejects a missing workflow and a skill that is not enabled", async () => {
+  const { io, store } = setup({ steps: [{ id: "a", do: "ghost" }] });
+  assert.match((await startWorkflow(io, store, "r", "nope", reg)).errors[0], /no workflow named/);
+  assert.match((await startWorkflow(io, store, "r", "wf", reg)).errors[0], /ghost/);
+});
+
+test("drive runs steps in order to done and saves each one", async () => {
+  const { io, store } = setup({ steps: [A, B] });
+  const { id } = await startWorkflow(io, store, "r", "wf", reg);
+  const seen: string[] = [];
+  assert.equal(await drive(store, "r", id!, async (s) => { seen.push(s.id); return { ok: true, result: "fine" }; }), "done");
+  assert.deepEqual(seen, ["a", "b"]);
+  assert.equal((await store.load("r", id!)).file!.run.steps.b.result, "fine");
+});
+
+test("approval step stops the run; approving then driving finishes it", async () => {
+  const { io, store } = setup({ steps: [A, { ...B, approve: true }] });
+  const { id } = await startWorkflow(io, store, "r", "wf", reg);
+  const ok = async () => ({ ok: true });
+  assert.equal(await drive(store, "r", id!, ok), "waiting");
+  const f = (await store.load("r", id!)).file!;
+  await store.save("r", { id: id!, spec: f.spec, run: approve(f.spec, f.run, "b", "user") });
+  assert.equal(await drive(store, "r", id!, ok), "done");
+});
+
+test("retry: a failing step is tried again, then the run fails; a throw counts as a failure", async () => {
+  const { io, store } = setup({ steps: [{ ...A, retry: 1 }, B] });
+  const { id } = await startWorkflow(io, store, "r", "wf", reg);
+  let n = 0;
+  assert.equal(await drive(store, "r", id!, async () => { n++; throw new Error("boom"); }), "failed");
+  assert.equal(n, 2);
+  const run = (await store.load("r", id!)).file!.run;
+  assert.equal(run.steps.a.result, "boom");
+  assert.equal(run.steps.b.state, "skipped");
+});
+
+test("crash mid-step: resumeAll puts it back and drive finishes without repeating done steps", async () => {
+  const { io, store } = setup({ steps: [A, B] });
+  const { id } = await startWorkflow(io, store, "r", "wf", reg);
+  // simulate a crash: save b as running
+  const f = (await store.load("r", id!)).file!;
+  f.run.steps.a = { state: "ok", attempts: 1 }; f.run.steps.b = { state: "running", attempts: 1 }; f.run.status = "running";
+  await store.save("r", { id: id!, spec: f.spec, run: f.run });
+  assert.deepEqual((await store.resumeAll("r")).resumed, [id]);
+  const seen: string[] = [];
+  assert.equal(await drive(store, "r", id!, async (s) => { seen.push(s.id); return { ok: true }; }), "done");
+  assert.deepEqual(seen, ["b"]);
+});
+
+test("a second drive of the same run is refused while one is active", async () => {
+  const { io, store } = setup({ steps: [A] });
+  const { id } = await startWorkflow(io, store, "r", "wf", reg);
+  let release!: () => void;
+  const first = drive(store, "r", id!, () => new Promise((r) => { release = () => r({ ok: true }); }));
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(await drive(store, "r", id!, async () => ({ ok: true })), "busy");
+  release();
+  assert.equal(await first, "done");
+});

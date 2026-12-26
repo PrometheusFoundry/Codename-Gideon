@@ -1,7 +1,7 @@
 // Permission tiers for agent work (T3 Code plan, unit T3). Pure: no imports, erasable TS only.
 // A tier says what a task may do while it runs. It is not the merge gate (approval.ts) and does not replace it.
 // "write" is not a sandbox: run-tool at write must still pass cmdguard and argument filtering; destructive, network, push and settings need "full" and, for settings, a separate user approval.
-// Groundwork: nothing calls this yet; wiring into the task path is a later unit.
+// Used so far by mission.ts: scopeWarning() warns (never blocks) when a sub-agent uses a tool above its role's tier. Other wiring is a later unit.
 // Rules: unknown input fails closed (read); a child never gets more than its parent; a project-supplied command runs only if its exact text was approved.
 export type Tier = "read" | "write" | "full";
 export type Action = "read" | "write-file" | "run-tool" | "destructive" | "network" | "push" | "settings";
@@ -38,3 +38,27 @@ export const isApproved = (approved: readonly string[], project: unknown, text: 
  *  The caller must still run cmdguard's checkCommand: an approved command may not touch protected roots. */
 export const mayRunProjectCommand = (tier: unknown, approved: readonly string[], project: unknown, text: unknown): boolean =>
   allows(tier, "run-tool") && isApproved(approved, project, text);
+
+/** The action a Claude Code tool performs, or undefined for a tool this table does not know (never guessed). */
+const TOOL_ACTION: Record<string, Action> = {
+  Read: "read", Grep: "read", Glob: "read", Skill: "read",
+  Edit: "write-file", Write: "write-file", NotebookEdit: "write-file", Bash: "run-tool",
+  WebFetch: "network", WebSearch: "network",
+};
+export const toolAction = (tool: unknown): Action | undefined => (typeof tool === "string" && Object.hasOwn(TOOL_ACTION, tool) ? TOOL_ACTION[tool] : undefined);
+
+/** The tier a role needs for the tools its roster entry lists: the highest tier any of them requires. Unknown tools are ignored. */
+export const tierFromTools = (tools: readonly unknown[]): Tier => {
+  let t: Tier = "read";
+  for (const x of tools) { const a = toolAction(x); if (a && RANK[NEEDS[a]] > RANK[t]) t = NEEDS[a]; }
+  return t;
+};
+
+/** Warn-only check: a sub-agent used a tool above the tier its role's tool list implies. Returns the warning text, or undefined.
+ *  `roleTools` is undefined for a role that is not in the roster (the dispatch check already warns about those). Nothing is blocked. */
+export const scopeWarning = (role: string, roleTools: readonly unknown[] | undefined, tool: unknown): string | undefined => {
+  const a = toolAction(tool);
+  if (!roleTools || !a) return undefined;
+  const tier = tierFromTools(roleTools);
+  return allows(tier, a) ? undefined : `${role} (${tier} tier) used ${String(tool)}, which needs the ${NEEDS[a]} tier`;
+};

@@ -11,3 +11,4 @@ pub mod taskrecord;
 pub mod cmdguard;
 pub mod usage;
 pub mod runlog;
+pub mod gitrun;

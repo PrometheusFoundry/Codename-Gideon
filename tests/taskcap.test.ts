@@ -4,18 +4,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
+import { family } from "../src/independence.ts";
 import { taskBudgetVerdict, budgetMessage, claudeSpend, isFreeModelId } from "../src/budget.ts";
 
 const src = readFileSync(new URL("../src/mission.ts", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const cut = (start: string, end: string) => { const a = src.indexOf(start); assert.ok(a >= 0, start); const b = src.indexOf(end, a); assert.ok(b > a, end); return src.slice(a, b + end.length); };
-const code = [cut("const fresh = ", "\n"), cut("const family = ", "\n"), cut("  function checkTaskCap(", "\n  }\n"), cut("  function totals(", "\n  }\n")].join("\n");
+const code = [cut("const fresh = ", "\n"), cut("  function checkTaskCap(", "\n  }\n"), cut("  function totals(", "\n  }\n")].join("\n");
 
 type Call = { id: unknown; title: string; body: string; ring?: boolean };
 function rig(limit: number | undefined) {
   const calls: Call[] = []; let saves = 0;
   const host = { taskTokens: limit === undefined ? undefined : () => limit, notify: (id: unknown, title: string, body: string, ring?: boolean) => calls.push({ id, title, body, ring }), save: () => { saves++; } };
-  const make = new Function("host", "taskBudgetVerdict", "budgetMessage", "claudeSpend", "isFreeModelId", `${stripTypeScriptTypes(code)}\nreturn checkTaskCap;`);
-  return { calls, saves: () => saves, check: make(host, taskBudgetVerdict, budgetMessage, claudeSpend, isFreeModelId) as (c: any) => void };
+  const make = new Function("host", "taskBudgetVerdict", "budgetMessage", "claudeSpend", "isFreeModelId", "family", `${stripTypeScriptTypes(code)}\nreturn checkTaskCap;`);
+  return { calls, saves: () => saves, check: make(host, taskBudgetVerdict, budgetMessage, claudeSpend, isFreeModelId, family) as (c: any) => void };
 }
 const row = (by_model: Record<string, { input: number; output: number; cache_read: number; cache_write: number }>, file = "orchestrator") => ({ file, by_model });
 const t = (input: number, output = 0) => ({ input, output, cache_read: 0, cache_write: 0 });

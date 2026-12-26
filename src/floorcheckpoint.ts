@@ -15,7 +15,11 @@ export const safeTask = (name: string): string => {
   t = t.replace(/\.lock$/i, "-lock");
   if (!t) t = "floor";
   if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(t)) t = `f-${t}`;
-  return t;
+  if (t === name) return t;
+  // Changed by the clean-up: add a short hash of the original so two names never share an id (and so a checkpoint ref, and an index file).
+  let h = 5381;
+  for (const c of name) h = ((h * 33) ^ c.codePointAt(0)!) >>> 0;
+  return `${t.slice(0, 54)}-${h.toString(16).padStart(8, "0")}`;
 };
 
 /** Passes the index file to git only when the call sets GIT_INDEX_FILE; any other call runs on the real index. A non-zero exit becomes an error. */

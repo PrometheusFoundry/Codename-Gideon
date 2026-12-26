@@ -48,7 +48,7 @@ Run `node --test --experimental-strip-types tests/taskstate.test.ts tests/eviden
 
 ## How to verify
 
-`node scripts/gea.mjs verify --profile quick --task task-state` runs type-check, lint and the tests this change impacts. Add `--profile standard` before a push. Covered by: `tests/taskstate.test.ts`, `tests/evidence.test.ts`, `tests/taskrecord.test.ts`, `tests/taskcontinuity.test.ts`, `tests/outcomes.test.ts`, `tests/modelout.test.ts`, `tests/wscheckpoint.test.ts`, , `tests/floorcheckpoint.test.ts`.
+`node scripts/gea.mjs verify --profile quick --task task-state` runs type-check, lint and the tests this change impacts. Add `--profile standard` before a push. Covered by: `tests/taskstate.test.ts`, `tests/evidence.test.ts`, `tests/taskrecord.test.ts`, `tests/taskcontinuity.test.ts`, `tests/outcomes.test.ts`, `tests/modelout.test.ts`, `tests/wscheckpoint.test.ts`, `tests/floorcheckpoint.test.ts`.
 
 ## Gotchas
 

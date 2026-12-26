@@ -41,7 +41,7 @@ test("debugger, security and docs are on the roster, delegable and mapped to the
 
 test("Fable 5.2 and Opus 5.5 are selectable orchestrator labels; the default is Sonnet 5.5", () => {
   assert.ok(mission.includes('"claude-fable-5-2": "Fable 5.2"') && mission.includes('"claude-opus-5-5": "Opus 5.5'));
-  assert.ok(mission.includes('DEFAULT_ORCHESTRATOR = "claude-sonnet-5-5"') && mission.includes("model: DEFAULT_ORCHESTRATOR, opusSet: true"));
+  assert.ok(mission.includes('DEFAULT_ORCHESTRATOR = "claude-sonnet-5-6"') && mission.includes("model: DEFAULT_ORCHESTRATOR, opusSet: true"));
 });
 test("mission wiring: raw report kept apart, fail-closed verdict, guarded relaunch/failover, send result checked", () => {
   assert.ok(mission.includes("c.lastRaw"));
@@ -79,5 +79,5 @@ test("contract carries the 5.6 habits, free of booster words; Opus 5.6 is select
   for (const s of ["Habits for 5.6 models", "how it will be scored", "Testing depth:", "Think for yourself:", "two rounds at most", "what is still weak", '"claude-opus-5-6": "Opus 5.6']) assert.ok(mission.includes(s), s);
   const i = mission.indexOf("Habits for 5.6 models");
   assert.ok(!/\b(IMPORTANT|MUST|NEVER|CRITICAL)\b/.test(mission.slice(i, i + 2500)));
-  assert.ok(mission.includes('DEFAULT_ORCHESTRATOR = "claude-sonnet-5-5"'));
+  assert.ok(mission.includes('DEFAULT_ORCHESTRATOR = "claude-sonnet-5-6"'));
 });

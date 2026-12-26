@@ -167,3 +167,12 @@ test("review fixes: AC ids are normalised, capped, and never span lines", () => 
   assert.equal(Object.keys(parseAcs(Array.from({ length: 30 }, (_, i) => `AC-${i + 1}: c${i}`).join("\n"))).length, 10);
   assert.equal(evidenceRows([tester("EVIDENCE AC-01 | PASS | ok | t")])[0].ac, "AC-1");
 });
+
+test("a copied format line is not a verdict", () => {
+  for (const t of ["Status: pass, fail or not-run", "Pass or fail: could not run the suite, no node installed", "pass / fail"]) assert.equal(gatherEvidence({ subs: [sub("tester", t)] }).tests, "none", t);
+  for (const t of ["I could not finish. Format asked: SPEC: pass or fail, QUALITY: pass or fail.", "SPEC: fail or pass? unsure"]) assert.equal(gatherEvidence({ subs: [sub("reviewer", t)] }).review, "none", t);
+  // a real verdict still counts, with or without a trailing note
+  assert.equal(gatherEvidence({ subs: [sub("tester", "pass: all 12 tests")] }).tests, "pass");
+  assert.equal(gatherEvidence({ subs: [sub("reviewer", "SPEC: pass\nQUALITY: fail")] }).review, "fail");
+  assert.equal(gatherEvidence({ subs: [sub("reviewer", "SPEC: pass (AC-1, AC-2)\nQUALITY: pass")] }).review, "pass");
+});

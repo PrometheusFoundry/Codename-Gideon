@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allows, asTier, narrow, isApproved, approvalKey, mayRunProjectCommand } from "../src/scope.ts";
+import { readFileSync } from "node:fs";
+import { allows, asTier, narrow, isApproved, approvalKey, mayRunProjectCommand, toolAction, tierFromTools, ROLE_TIER } from "../src/scope.ts";
 
 test("read tier only reads; write adds files and tools; full adds the rest", () => {
   assert.equal(allows("read", "read"), true);
@@ -55,8 +56,6 @@ test("non-string project or text is never approved", () => {
   assert.equal(mayRunProjectCommand("write", stored, undefined, undefined), false);
 });
 
-import { toolAction, tierFromTools, scopeWarning } from "../src/scope.ts";
-
 test("a role's tier comes from its tool list; unknown tools are ignored, not guessed", () => {
   assert.equal(toolAction("Bash"), "run-tool");
   assert.equal(toolAction("Teleport"), undefined);
@@ -68,11 +67,22 @@ test("a role's tier comes from its tool list; unknown tools are ignored, not gue
   assert.equal(tierFromTools([]), "read");
 });
 
-test("scopeWarning is warn-only text: it names the role, tier and tool, and stays quiet inside the tier or for unknown roles and tools", () => {
-  const explore = ["Read", "Grep", "Glob"], coder = ["Read", "Edit", "Bash"];
-  assert.match(scopeWarning("Explore", explore, "Bash") ?? "", /Explore \(read tier\) used Bash, which needs the write tier/);
-  assert.equal(scopeWarning("coder", coder, "Edit"), undefined);
-  assert.match(scopeWarning("coder", coder, "WebFetch") ?? "", /needs the full tier/);
-  assert.equal(scopeWarning("general-purpose", undefined, "Bash"), undefined);
-  assert.equal(scopeWarning("Explore", explore, "Mystery"), undefined);
+// The roster lives in mission.ts, which imports the app; read its source the way mission-contract.test.ts does.
+const rosterTools = (): Record<string, string[]> => {
+  const src = readFileSync(new URL("../src/mission.ts", import.meta.url), "utf8");
+  const start = src.indexOf("export const ROSTER"), end = src.indexOf("\n};", start);
+  const out: Record<string, string[]> = {};
+  for (const m of src.slice(start, end).matchAll(/^  "?([A-Za-z-]+)"?: \{\r?\n(?:(?!^  \}).*\r?\n)*?\s+tools: \[([^\]]*)\]/gm)) out[m[1]] = [...m[2].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  return out;
+};
+
+test("every roster role has a declared tier and its tools stay within it", () => {
+  const roster = rosterTools();
+  assert.ok(Object.keys(roster).length >= 10, `parsed ${Object.keys(roster).join(", ")}`);
+  const rank = { read: 0, write: 1, full: 2 };
+  for (const [role, tools] of Object.entries(roster)) {
+    assert.ok(role in ROLE_TIER, `${role} has no declared tier in scope.ts ROLE_TIER`);
+    assert.ok(rank[tierFromTools(tools)] <= rank[ROLE_TIER[role]], `${role} tools need ${tierFromTools(tools)} but the declared tier is ${ROLE_TIER[role]}`);
+  }
+  for (const role of Object.keys(ROLE_TIER)) assert.ok(role in roster, `ROLE_TIER lists ${role}, which is not in the roster`);
 });

@@ -43,6 +43,9 @@ struct HookEvent {
     body: String,
 }
 
+/// Most connections the local server serves at once.
+const MAX_OPEN_CONNECTIONS: usize = 64;
+
 pub fn start_hook_server(app: AppHandle) -> HookServer {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind hook server");
     let port = listener.local_addr().unwrap().port();
@@ -54,10 +57,13 @@ pub fn start_hook_server(app: AppHandle) -> HookServer {
     let server = HookServer { port, token: token.clone(), pending: pending.clone() };
     write_cli(&app, &server.api_url());
     let t = token;
+    let open = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let (app, t, pending) = (app.clone(), t.clone(), pending.clone());
-            std::thread::spawn(move || serve(stream, &t, &app, &pending));
+            // At the cap the connection is dropped (closed) at once, so a flood cannot pile up threads.
+            if open.fetch_add(1, std::sync::atomic::Ordering::AcqRel) >= MAX_OPEN_CONNECTIONS { open.fetch_sub(1, std::sync::atomic::Ordering::AcqRel); continue; }
+            let (app, t, pending, open) = (app.clone(), t.clone(), pending.clone(), open.clone());
+            std::thread::spawn(move || { serve(stream, &t, &app, &pending); open.fetch_sub(1, std::sync::atomic::Ordering::AcqRel); });
         }
     });
     server

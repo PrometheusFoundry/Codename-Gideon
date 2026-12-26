@@ -66,6 +66,18 @@ export function makeStore(io: WorkflowIo, now: () => Date = () => new Date()) {
     queues.set(path, job);
     return job;
   };
+  /** Load, change and save one run inside the same queued job, so a concurrent save (such as an Approve click) is never overwritten by a stale copy. Throws if the file cannot be read or `fn` throws. */
+  const update = (repo: string, id: string, fn: (f: RunFile) => Run): Promise<RunFile> => {
+    const path = runPath(repo, id), job = (queues.get(path) ?? Promise.resolve()).catch(() => {}).then(async () => {
+      const r = parseRunFile(await io.read(path).catch(() => ""));
+      if (!r.file) throw new Error(r.error ?? "run file cannot be read");
+      const f = { id: r.file.id, spec: r.file.spec, run: fn(r.file), saved: now().toISOString() };
+      await io.write(path, JSON.stringify(f, null, 1) + "\n");
+      return f;
+    });
+    queues.set(path, job);
+    return job;
+  };
   const load = async (repo: string, id: string) => parseRunFile(await io.read(runPath(repo, id)).catch(() => ""));
   /** Every readable run, newest first, plus the files that could not be read (reported, never dropped silently). */
   const list = async (repo: string) => {
@@ -88,7 +100,7 @@ export function makeStore(io: WorkflowIo, now: () => Date = () => new Date()) {
     }
     return { resumed, failed };
   };
-  return { save, load, list, resumeAll };
+  return { save, update, load, list, resumeAll };
 }
 
 export type RunView = { id: string; name: string; status: Run["status"]; saved: string; steps: { id: string; do: string; state: StepState; attempts: number }[]; done: number };

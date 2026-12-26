@@ -73,3 +73,14 @@ test("a second drive of the same run is refused while one is active", async () =
   release();
   assert.equal(await first, "done");
 });
+
+test("an approval saved while a step runs is not lost, and stuck running is reported", async () => {
+  const { io, store } = setup({ steps: [A, { id: "c", do: "lint", approve: true }] });
+  const { id } = await startWorkflow(io, store, "r", "wf", reg);
+  const p = drive(store, "r", id!, async (st) => { if (st.id === "a") await store.update("r", id!, (f) => approve(f.spec, f.run, "c", "user")); return { ok: true }; });
+  assert.equal(await p, "done"); // c was approved mid-run and then ran
+  const g = setup({ steps: [A] }); const s2 = await startWorkflow(g.io, g.store, "r", "wf", reg);
+  const f = (await g.store.load("r", s2.id!)).file!; f.run.steps.a = { state: "running", attempts: 1 };
+  await g.store.save("r", { id: s2.id!, spec: f.spec, run: f.run });
+  assert.equal(await drive(g.store, "r", s2.id!, async () => ({ ok: true })), "interrupted");
+});

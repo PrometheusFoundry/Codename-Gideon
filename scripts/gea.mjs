@@ -3,19 +3,21 @@
 //   node scripts/gea.mjs verify [--profile quick|standard|deep|release] [--task <id>] [--json]
 //   node scripts/gea.mjs <typecheck|lint|test|build|security|runtime|regression|performance|audit|rust-test> [--task <id>] [--json]
 //   node scripts/gea.mjs report [<id>|--last|--list|--verify]     show a record, list records, or re-check the whole chain
+//   node scripts/gea.mjs anchor [--reset]                       show the chain anchor kept outside the repo (--reset needs a terminal)
 //   node scripts/gea.mjs propose <ci-failure|pr-event|garden-due> [--ref r] [--check c] [--number n] [--action a] [--url u]   PROPOSE only: writes .gea/proposals/, runs nothing
 //   node scripts/gea.mjs proposals [--json]                      list proposals; decide <id> approved|rejected --by <name> records a human decision (still runs nothing)
 //   node scripts/gea.mjs checks                                  what each check does and whether it is implemented
 // Exit: 0 VERIFIED, 1 FAILED, 2 usage, 3 INCOMPLETE (something did not run), 4 AWAITING_APPROVAL (release). Evidence: .gea/evidence/*.json.
 // Skipped or unrunnable checks are NOT_RUN or BLOCKED, never PASS. GIDEON decides acceptance; this tool only reports what ran.
 import { spawnSync, execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, renameSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, renameSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildProposal, validProposal, isDuplicate, decide as decideProposal, KINDS } from "./geahooks.mjs";
 import {
   SCHEMA, CHECKS, PROFILES, resolveProfile, rollUp, EXIT, counts, seal, sha256, verifyChain, verifyRecord, tail, looksOffline,
-  parseNodeTest, parseNodeTestFailures, parseFailedTests, parseTsc, parseCheckFindings, parseCargoTest,
+  parseNodeTest, parseNodeTestFailures, parseFailedTests, parseTsc, parseCheckFindings, parseCargoTest, checkAnchor, nextAnchor,
 } from "./gealib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -23,7 +25,7 @@ const root = join(here, "..");
 const evDir = join(root, ".gea", "evidence");
 const node = process.execPath;
 const bin = (p) => join(root, "node_modules", ...p.split("/"));
-const usage = (m) => { console.error(`gea: ${m}\nusage: gea.mjs verify [--profile ${Object.keys(PROFILES).join("|")}] [--task id] [--json] | <check> | report [id|--last|--list|--verify] | propose <ci-failure|pr-event|garden-due> [--ref|--number|--check|--action|--url v] | proposals [--json] | decide <id> approved|rejected --by <name> | checks`); process.exit(2); };
+const usage = (m) => { console.error(`gea: ${m}\nusage: gea.mjs verify [--profile ${Object.keys(PROFILES).join("|")}] [--task id] [--json] | <check> | report [id|--last|--list|--verify] | propose <ci-failure|pr-event|garden-due> [--ref|--number|--check|--action|--url v] | anchor [--reset] | proposals [--json] | decide <id> approved|rejected --by <name> | checks`); process.exit(2); };
 
 function run(cmd, argv, timeoutMs = 15 * 60_000) {
   const t = Date.now();
@@ -113,6 +115,14 @@ const RUN = {
     if (!j) return { status: "NOT_RUN", reason: "runtime harness printed no result", ...base(r) };
     return { status: j.status, ...(j.reason ? { reason: j.reason } : {}), findings: (j.findings ?? []).filter((f) => f.level !== "INFO").slice(0, 50), limitations: "web UI with stubbed native layer; Tauri window not covered", ...base(r) };
   },
+  native() {
+    const cli = join(root, "skills", "engineering", "verification", "gideon-verify.mjs");
+    if (!existsSync(cli)) return { status: "NOT_RUN", reason: "skills/engineering/verification is missing" };
+    const r = run(node, [cli, "native", "--json"], 3 * 60_000);
+    let j = null; try { j = JSON.parse(r.out.slice(r.out.indexOf("{"), r.out.lastIndexOf("}") + 1)); } catch {}
+    if (!j) return { status: "NOT_RUN", reason: "native harness printed no result", ...base(r) };
+    return { status: j.status, ...(j.reason ? { reason: j.reason } : {}), findings: (j.findings ?? []).filter((f) => f.level !== "INFO").slice(0, 50), limitations: "starts the built app with a throwaway data folder; Windows only", ...base(r) };
+  },
 };
 
 function runTests(ctx, impactedOnly) {
@@ -141,6 +151,22 @@ function listRecords() {
 }
 const toolHash = () => sha256(["gea.mjs", "gealib.mjs", "check.mjs", "impacted-tests.mjs", "gate.mjs"].map((f) => existsSync(join(here, f)) ? readFileSync(join(here, f), "utf8") : "").join("\u0000"));
 
+/** Where the chain anchor lives: outside the repository, per checkout. GEA_ANCHOR_DIR overrides it (tests, or a folder on another drive). */
+const anchorPath = () => join(process.env.GEA_ANCHOR_DIR || join(homedir(), ".gideon", "gea-anchors"), `${sha256(root).slice(0, 16)}.json`);
+const readAnchor = () => { try { return JSON.parse(readFileSync(anchorPath(), "utf8")); } catch { return null; } };
+function writeAnchor(recs) {
+  const next = nextAnchor(recs, readAnchor());
+  if (!next) { console.error("gea: the evidence folder has fewer records than the saved anchor; anchor NOT lowered (run `report --verify`)"); return; }
+  try { mkdirSync(dirname(anchorPath()), { recursive: true }); const tmp = `${anchorPath()}.tmp`; writeFileSync(tmp, JSON.stringify(next, null, 2) + "\n"); renameSync(tmp, anchorPath()); }
+  catch (e) { console.error(`gea: could not save the chain anchor (${e.code ?? e.message}); the chain is still checked, but deletions cannot be detected`); }
+}
+/** Fingerprint of the working tree: HEAD plus every uncommitted change and untracked file. Same tree, same fingerprint. */
+function treeFingerprint() {
+  const diff = git("diff", "HEAD", "--binary");
+  const untracked = git("ls-files", "-o", "--exclude-standard").split("\n").filter((f) => f && !f.startsWith(".gea/")).sort().map((f) => `${f}:${git("hash-object", "--", f)}`);
+  return sha256([git("rev-parse", "HEAD"), diff, ...untracked].join("\u0000"));
+}
+
 function verifyRun(profileName, checkIds, opts) {
   const profile = profileName === "single" ? { name: "single", required: checkIds, optional: [], needsApproval: false } : resolveProfile(profileName);
   const ids = profileName === "single" ? checkIds : [...profile.required, ...profile.optional];
@@ -162,7 +188,7 @@ function verifyRun(profileName, checkIds, opts) {
     profile: profileName,
     profileDef: { required: profile.required, optional: profile.optional, needsApproval: !!profile.needsApproval },
     startedAt, finishedAt: new Date().toISOString(),
-    git: { head: git("rev-parse", "HEAD"), branch: git("branch", "--show-current"), dirty: git("status", "--porcelain").length > 0, changedFiles: ctx.changed },
+    git: { head: git("rev-parse", "HEAD"), branch: git("branch", "--show-current"), dirty: git("status", "--porcelain").length > 0, tree: treeFingerprint(), changedFiles: ctx.changed },
     env: { node: process.version, platform: process.platform },
     toolHash: toolHash(),
     checks, counts: counts(checks), verdict, reasons,
@@ -174,6 +200,7 @@ function verifyRun(profileName, checkIds, opts) {
   }, prev);
   mkdirSync(evDir, { recursive: true });
   writeFileSync(join(evDir, `${rec.id}.json`), JSON.stringify(rec, null, 2) + "\n");
+  writeAnchor(listRecords());
   return rec;
 }
 
@@ -206,9 +233,11 @@ if (cmd === "checks") {
   const recs = listRecords();
   if (flag("--list")) for (const r of recs) console.log(`${r.id}  ${r.verdict.padEnd(18)} ${r.task}`);
   else if (flag("--verify")) {
-    const errs = verifyChain(recs);
+    const saved = readAnchor();
+    const errs = [...verifyChain(recs), ...checkAnchor(recs, saved).map((e) => `anchor: ${e}`)];
     for (const e of errs) console.error(`TAMPERED ${e}`);
-    console.log(errs.length ? `chain: ${errs.length} problem(s) in ${recs.length} record(s)` : `chain: ${recs.length} record(s) verified`);
+    const note = saved ? `anchor ok (${saved.count})` : "NOT CHECKED against an outside anchor (none saved yet; the next verify run saves one)";
+    console.log(errs.length ? `chain: ${errs.length} problem(s) in ${recs.length} record(s)` : `chain: ${recs.length} record(s) verified; ${note}`);
     process.exit(errs.length ? 1 : 0);
   } else {
     const id = rest.find((a) => !a.startsWith("--"));
@@ -218,6 +247,12 @@ if (cmd === "checks") {
     print(rec, json);
     if (errs.length) { for (const e of errs) console.error(`TAMPERED ${e}`); process.exit(1); }
   }
+} else if (cmd === "anchor") {
+  // `anchor` shows the saved anchor. `anchor --reset` forgets it (after a deliberate cleanup of old evidence); a person does that, so it needs a terminal.
+  if (flag("--reset")) {
+    if (!process.stdin.isTTY && process.env.GEA_ALLOW_NONINTERACTIVE_DECIDE !== "1") usage("anchor --reset needs an interactive terminal: a person decides, an agent does not");
+    try { rmSync(anchorPath()); console.log("anchor removed; the next verify run saves a new one"); } catch { console.log("no anchor saved"); }
+  } else { const a = readAnchor(); console.log(json ? JSON.stringify(a) : a ? `anchor: ${a.count} record(s), head ${String(a.head).slice(0, 12)} (${a.headId}), saved ${a.savedAt}\n  file: ${anchorPath()}` : "no anchor saved yet"); }
 } else if (cmd === "propose" || cmd === "proposals" || cmd === "decide") {
   // Propose-only hooks: these write and read .gea/proposals/*.json and run nothing else.
   const prDir = join(root, ".gea", "proposals");

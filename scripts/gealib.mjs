@@ -16,6 +16,7 @@ export const CHECKS = {
   build: { desc: "vite build", impl: true },
   security: { desc: "repo scan: secrets, invalid JSON, nested repos (scripts/check.mjs repo)", impl: true },
   runtime: { desc: "serve dist/, drive it over CDP with a stubbed native layer: errors, nav, DOM, load, heap vs budget (needs dist/ and a Chrome or Edge)", impl: true },
+  native: { desc: "real built app on Windows: starts it with a throwaway data folder, drives it over DevTools, makes one real native call (needs a built gideon.exe)", impl: true },
   regression: { desc: "full test suite, no impact filter", impl: true },
   performance: { desc: "LLM latency regression (scripts/perf.mjs --check)", impl: true },
   arch: { desc: "architecture rules: no import cycles, tested core modules free of DOM and Tauri, forbidden patterns (gideon-verify arch)", impl: true },
@@ -27,8 +28,8 @@ export const CHECKS = {
 export const PROFILES = {
   quick: { required: ["typecheck", "lint", "arch", "test"], optional: [] },
   standard: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "arch", "feature-map"], optional: [] },
-  deep: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "arch", "feature-map"], optional: ["performance", "runtime"] },
-  release: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "arch", "feature-map", "audit"], optional: ["performance", "runtime"], needsApproval: true },
+  deep: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "arch", "feature-map"], optional: ["performance", "runtime", "native"] },
+  release: { required: ["typecheck", "lint", "regression", "build", "rust-test", "security", "arch", "feature-map", "audit"], optional: ["performance", "runtime", "native"], needsApproval: true },
 };
 
 export function resolveProfile(name) {
@@ -130,4 +131,29 @@ export function verifyChain(recs) {
     if (i > 0 && r.prev !== recs[i - 1].hash) errs.push(`${r.id ?? i}: chain broken (prev does not match the record before it)`);
   });
   return errs;
+}
+
+// ---------- chain anchor (Phase 4) ----------
+// A hash chain proves the records agree with each other. It cannot show that the newest ones were deleted, or that the whole chain was
+// rewritten. An anchor is the chain's length and head hash, saved OUTSIDE the repository (see anchorPath in gea.mjs). It never goes down:
+// fewer records than the anchor, or a different hash at the anchored position, is reported as tampering.
+// Limit: whoever can write both places can still change both. This guards against edits made inside the repo and against accidents.
+export const ANCHOR_SCHEMA = "gea.anchor/1";
+export function makeAnchor(recs, now = new Date()) {
+  const last = recs.at(-1);
+  return { schema: ANCHOR_SCHEMA, count: recs.length, head: last?.hash ?? null, headId: last?.id ?? null, savedAt: now.toISOString() };
+}
+/** Problems found when comparing the records with a saved anchor. `anchor` null (none saved yet) is not a problem, the caller says "not checked". */
+export function checkAnchor(recs, anchor) {
+  if (!anchor) return [];
+  if (anchor.schema !== ANCHOR_SCHEMA || !Number.isInteger(anchor.count) || anchor.count < 0) return ["anchor file is not valid"];
+  if (anchor.count === 0) return [];
+  if (recs.length < anchor.count) return [`${anchor.count - recs.length} record(s) removed: the anchor saw ${anchor.count}, the folder has ${recs.length}`];
+  if (recs[anchor.count - 1].hash !== anchor.head) return [`chain rewritten: record ${anchor.count} no longer has the hash the anchor saved (${anchor.headId ?? "?"})`];
+  return [];
+}
+/** The anchor to save after a run: only ever moves forward. Returns null when the chain is shorter than the saved anchor (do not lower it). */
+export function nextAnchor(recs, saved, now = new Date()) {
+  if (saved && Number.isInteger(saved.count) && recs.length < saved.count) return null;
+  return makeAnchor(recs, now);
 }

@@ -3,6 +3,7 @@
 // the regression guard and the feature-map check. Exit codes follow gea: 0 ok, 1 failed, 2 usage, 3 incomplete (not run or blocked).
 //   gideon-verify inspect [--json]                 what is running here and what can be checked
 //   gideon-verify build|test|lint|regression [--task id] [--json]
+//   gideon-verify native [--json]                  the real built app on Windows with a throwaway data folder; NOT RUN elsewhere
 //   gideon-verify runtime [--baseline] [--json]    serve dist/, drive it over CDP, check errors, nav, DOM, load, heap against runtime-budget.json
 //   gideon-verify arch [--json]                    architecture rules: no cycles, core stays free of DOM and Tauri, forbidden patterns
 //   gideon-verify garden [--fail-on medium]        gardener report: dead exports, duplicate blocks, unused deps, stale doc refs, proposed rules (never edits)
@@ -25,7 +26,7 @@ const mapDir = join(here, "feature-map");
 const lockFile = join(mapDir, "map.lock.json");
 const unmappedFile = join(mapDir, "unmapped.json");
 const node = process.execPath;
-const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | arch | garden | handoff | dashboard | build | test | lint | regression | runtime | performance | snapshot | report | map check|update|list`); process.exit(2); };
+const usage = (m) => { console.error(`gideon-verify: ${m}\nusage: inspect | arch | garden | handoff | dashboard | build | test | lint | regression | runtime | native | performance | snapshot | report | map check|update|list`); process.exit(2); };
 const [cmd, ...rest] = process.argv.slice(2);
 if (!cmd) usage("no command");
 const json = rest.includes("--json");
@@ -176,6 +177,19 @@ if (cmd === "map") {
   });
   const out = arg("--out", join(root, ".gea", "dashboard.html")); mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, html);
   console.log(`dashboard: ${records.length} record(s) -> ${out.replace(root, ".")}`);
+} else if (cmd === "native") {
+  // The real built app (Windows only), started with a throwaway data folder. NOT RUN anywhere else.
+  const { runNative } = await import("./lib/native.mjs");
+  const budgetFile = join(here, "runtime-budget.json");
+  const r = await runNative({ root, navIds: navIds(), outDir: join(root, ".gea", "runtime"), budget: existsSync(budgetFile) ? JSON.parse(readFileSync(budgetFile, "utf8")) : {} });
+  if (r.metrics) { mkdirSync(join(root, ".gea", "runtime"), { recursive: true }); writeFileSync(join(root, ".gea", "runtime", "native-last.json"), JSON.stringify({ at: new Date().toISOString(), status: r.status, metrics: r.metrics }, null, 2) + "\n"); }
+  if (json) console.log(JSON.stringify(r, null, 2));
+  else {
+    console.log(`${r.status} native${r.reason ? `: ${r.reason}` : ""}`);
+    for (const p of r.metrics?.probes ?? []) console.log(`  probe ${p.name}: ${p.ok ? "ok" : "FAILED"} ${p.detail ?? ""}`);
+    for (const f of r.findings ?? []) console.log(`  ${f.level} ${f.message.split("\n")[0]}`);
+  }
+  process.exit(r.status === "PASS" ? 0 : r.status === "FAIL" ? 1 : 3);
 } else if (cmd === "performance") {
   process.exit(callGea(["performance", ...(arg("--task") ? ["--task", arg("--task")] : []), ...(json ? ["--json"] : [])]));
 } else if (cmd === "runtime") {

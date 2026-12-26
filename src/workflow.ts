@@ -1,7 +1,7 @@
 // Workflow core: a checked step graph and a pure run state machine. No I/O and no execution: the orchestrator runs each ready step and reports back.
 // Idea from FounderOS (concept only): durable steps, conditions, approval gates, retry and resume. State is plain JSON, so a run survives a restart.
 
-export type Step = { id: string; do: string; needs?: string[]; when?: { step: string; result: "ok" | "failed" }; approve?: boolean; retry?: number; onFail?: "stop" | "continue" };
+export type Step = { id: string; do: string; needs?: string[]; when?: { step: string; result: "ok" | "failed" }; approve?: boolean; verify?: string; retry?: number; onFail?: "stop" | "continue" };
 export type Spec = { name: string; steps: Step[] };
 export type StepState = "pending" | "waiting-approval" | "running" | "ok" | "failed" | "skipped";
 export type Run = { name: string; status: "running" | "waiting" | "done" | "failed"; steps: Record<string, { state: StepState; attempts: number; result?: string; approved?: boolean }> };
@@ -19,6 +19,7 @@ export function validateSpec(spec: Spec): string[] {
     ids.add(s.id);
     if (!s.do?.trim()) errs.push(`step "${s.id}" has nothing to do`);
     if (s.retry !== undefined && !(Number.isInteger(s.retry) && s.retry >= 0 && s.retry <= MAX_RETRY)) errs.push(`step "${s.id}": retry must be 0 to ${MAX_RETRY}`);
+    if (s.verify !== undefined && (typeof s.verify !== "string" || !s.verify.trim() || s.verify.length > 200 || /[\r\n]/.test(s.verify))) errs.push(`step "${s.id}": verify must be one line of at most 200 characters`);
     if (s.onFail !== undefined && s.onFail !== "stop" && s.onFail !== "continue") errs.push(`step "${s.id}": onFail must be stop or continue`);
   }
   const by0 = new Map(spec.steps.map((s) => [s.id, s]));

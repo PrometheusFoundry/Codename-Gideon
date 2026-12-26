@@ -1,0 +1,2 @@
+claude_usage_warm;walk_dir_with_metadata 164612
+claude_usage_warm;cache_check_and_aggregate 21275

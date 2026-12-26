@@ -4,19 +4,25 @@
 import { MODELS, PRICES, PRICES_DATE, modelInfo, type ModelInfo } from "./models.ts";
 import type { ModelItem } from "./mentions.ts";
 
+/** What a check proved. "confirmed": the model itself was seen (listed by the provider, or used successfully). "unconfirmed": only the provider or CLI works.
+ *  "unavailable": a check failed or none ran. An unconfirmed model may be requested, but the plan says so, and if it fails the task pauses: nothing switches. */
 export interface Probes {
-  claude?: { ok: boolean; error?: string };
-  nvidia?: { keySet: boolean; breakerOpen?: (id: string) => boolean };
+  /** ok = the CLI runs and is signed in. `confirmed` lists model ids proven another way (a recent successful call); the CLI has no model list. */
+  claude?: { ok: boolean; error?: string; confirmed?: string[] };
+  /** keySet = NVIDIA_API_KEY exists. `catalog` = ids the NVIDIA catalog lists, or null when it could not be read, or absent when not asked. */
+  nvidia?: { keySet: boolean; catalog?: string[] | null; error?: string; breakerOpen?: (id: string) => boolean };
   /** Names from the local Ollama listing, or null when it could not be reached. */
   ollama?: { tags: string[] | null; error?: string };
-  antigravity?: { ok: boolean; error?: string };
+  /** ok = `agy` runs. `models` = ids from `agy models` (ids without the "agy:" prefix), or null when the listing failed. */
+  antigravity?: { ok: boolean; models?: string[] | null; error?: string };
 }
 
 export interface ProbeDeps {
-  claudeOk(): Promise<boolean>;
+  claudeOk(): Promise<boolean | { ok: boolean; error?: string; confirmed?: string[] }>;
   nvidiaKeySet(): Promise<boolean>;
+  nvidiaCatalog?(): Promise<string[] | null>;
   ollamaTags(): Promise<string[] | null>;
-  antigravityOk(): Promise<boolean>;
+  antigravityOk(): Promise<boolean | { ok: boolean; error?: string; models?: string[] | null }>;
   breakerOpen?(id: string): boolean;
 }
 
@@ -26,12 +32,16 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Run every check once. A check that fails or times out is recorded as a failure with its reason; none of them can throw. */
 export async function gatherProbes(d: ProbeDeps, ms = 3000): Promise<Probes> {
-  const [c, n, o, a] = await Promise.allSettled([within(d.claudeOk(), ms), within(d.nvidiaKeySet(), ms), within(d.ollamaTags(), ms), within(d.antigravityOk(), ms)]);
+  const [c, n, nc, o, a] = await Promise.allSettled([within(d.claudeOk(), ms), within(d.nvidiaKeySet(), ms), within(d.nvidiaCatalog ? d.nvidiaCatalog() : Promise.resolve(undefined), ms), within(d.ollamaTags(), ms), within(d.antigravityOk(), ms)]);
+  const norm = <T extends { ok: boolean }>(v: boolean | T): T | { ok: boolean } => (typeof v === "boolean" ? { ok: v } : v);
+  const keySet = n.status === "fulfilled" && n.value;
   return {
-    claude: c.status === "fulfilled" ? { ok: c.value } : { ok: false, error: msg(c.reason) },
-    nvidia: n.status === "fulfilled" ? { keySet: n.value, breakerOpen: d.breakerOpen } : { keySet: false },
+    claude: c.status === "fulfilled" ? norm(c.value) : { ok: false, error: msg(c.reason) },
+    nvidia: n.status === "fulfilled"
+      ? { keySet: n.value, breakerOpen: d.breakerOpen, ...(keySet && nc.status === "fulfilled" ? { catalog: nc.value } : keySet && nc.status === "rejected" ? { catalog: null, error: msg(nc.reason) } : {}) }
+      : { keySet: false, error: msg(n.reason) },
     ollama: o.status === "fulfilled" ? { tags: o.value } : { tags: null, error: msg(o.reason) },
-    antigravity: a.status === "fulfilled" ? { ok: a.value } : { ok: false, error: msg(a.reason) },
+    antigravity: a.status === "fulfilled" ? norm(a.value) : { ok: false, error: msg(a.reason) },
   };
 }
 
@@ -53,38 +63,53 @@ export const displayName = (id: string): string => {
   return m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? "." + m[3] : ""}` : id.replace(/^agy:/, "");
 };
 
-const item = (m: ModelInfo, available: boolean, reason: string | undefined, checked: ModelItem["checked"]): ModelItem => ({
-  spec: specOf(m), name: displayName(m.id), provider: m.provider, available, reason, free: m.free, local: m.provider === "ollama",
+const item = (m: ModelInfo, status: ModelItem["status"], reason: string | undefined, checked: ModelItem["checked"]): ModelItem => ({
+  spec: specOf(m), name: displayName(m.id), provider: m.provider, status, available: status !== "unavailable", reason, free: m.free, local: m.provider === "ollama",
   context: m.context, priceNote: m.free ? "free" : priceNote(m.id), checked,
 });
 
-/** Every known model plus any extra local model Ollama lists, each marked available or not with the reason. */
+/** Every known model plus any extra model a provider lists, each marked confirmed, unconfirmed or unavailable with the reason. */
 export function listModels(probes: Probes): ModelItem[] {
   const out: ModelItem[] = [];
+  const NOT = "not checked";
   for (const m of MODELS) {
     if (m.provider === "claude") {
       const p = probes.claude;
-      out.push(!p ? item(m, false, "not checked", "none") : p.ok ? item(m, true, undefined, "provider") : item(m, false, p.error ?? "Claude CLI not signed in", "provider"));
+      if (!p) out.push(item(m, "unavailable", NOT, "none"));
+      else if (!p.ok) out.push(item(m, "unavailable", p.error ?? "Claude CLI is not signed in", "provider"));
+      else if (p.confirmed?.includes(m.id)) out.push(item(m, "confirmed", undefined, "model"));
+      else out.push(item(m, "unconfirmed", "the Claude CLI works, but this model was not checked", "provider"));
     } else if (m.provider === "nvidia") {
       const p = probes.nvidia;
-      if (!p) out.push(item(m, false, "not checked", "none"));
-      else if (!p.keySet) out.push(item(m, false, "NVIDIA key not set", "provider"));
-      else if (p.breakerOpen?.(specOf(m))) out.push(item(m, false, "failed recently, waiting before retry", "model"));
-      else out.push(item(m, true, undefined, "provider"));
+      if (!p) out.push(item(m, "unavailable", NOT, "none"));
+      else if (!p.keySet) out.push(item(m, "unavailable", p.error ?? "NVIDIA key not set", "provider"));
+      else if (p.breakerOpen?.(specOf(m))) out.push(item(m, "unavailable", "failed recently, waiting before retry", "model"));
+      else if (p.catalog === undefined) out.push(item(m, "unconfirmed", "the key is set, but the catalog was not checked", "provider"));
+      else if (p.catalog === null) out.push(item(m, "unconfirmed", `the key is set, but the catalog could not be read${p.error ? ": " + p.error : ""}`, "provider"));
+      else out.push(p.catalog.includes(m.id) ? item(m, "confirmed", undefined, "model") : item(m, "unavailable", "not in the NVIDIA catalog", "model"));
     } else if (m.provider === "ollama") {
       const p = probes.ollama;
-      if (!p) out.push(item(m, false, "not checked", "none"));
-      else if (!p.tags) out.push(item(m, false, p.error ?? "Ollama not reachable", "provider"));
-      else out.push(p.tags.includes(m.id) ? item(m, true, undefined, "model") : item(m, false, "not installed in Ollama", "model"));
+      if (!p) out.push(item(m, "unavailable", NOT, "none"));
+      else if (!p.tags) out.push(item(m, "unavailable", p.error ?? "Ollama not reachable", "provider"));
+      else out.push(p.tags.includes(m.id) ? item(m, "confirmed", undefined, "model") : item(m, "unavailable", "not installed in Ollama", "model"));
     } else {
       const p = probes.antigravity;
-      out.push(!p ? item(m, false, "not checked", "none") : p.ok ? item(m, true, undefined, "provider") : item(m, false, p.error ?? "Antigravity not ready", "provider"));
+      const id = m.id.replace(/^agy:/, "");
+      if (!p) out.push(item(m, "unavailable", NOT, "none"));
+      else if (!p.ok) out.push(item(m, "unavailable", p.error ?? "Antigravity not ready", "provider"));
+      else if (p.models === undefined || p.models === null) out.push(item(m, "unconfirmed", "agy runs, but its model list could not be read", "provider"));
+      else out.push(p.models.includes(id) ? item(m, "confirmed", undefined, "model") : item(m, "unavailable", "not in `agy models`", "model"));
     }
   }
   const known = new Set(MODELS.filter((m) => m.provider === "ollama").map((m) => m.id));
   for (const tag of probes.ollama?.tags ?? []) {
     if (known.has(tag)) continue;
-    out.push({ spec: `local:${tag}`, name: tag, provider: "ollama", available: true, free: true, local: true, priceNote: "free", checked: "model" });
+    out.push({ spec: `local:${tag}`, name: tag, provider: "ollama", status: "confirmed", available: true, free: true, local: true, priceNote: "free", checked: "model" });
+  }
+  const knownAgy = new Set(MODELS.filter((m) => m.provider === "antigravity").map((m) => m.id.replace(/^agy:/, "")));
+  for (const id of probes.antigravity?.ok ? probes.antigravity.models ?? [] : []) {
+    if (knownAgy.has(id)) continue;
+    out.push({ spec: `agy:${id}`, name: id, provider: "antigravity", status: "confirmed", available: true, free: false, local: false, priceNote: "price unknown", checked: "model" });
   }
   return out;
 }

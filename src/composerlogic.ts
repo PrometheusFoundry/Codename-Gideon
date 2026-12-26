@@ -9,6 +9,8 @@ export interface Entry {
   title: string;
   sub: string;
   badges: string[];
+  /** Pickable, but only the provider or CLI was checked, not this model. */
+  weak?: boolean;
   /** Not pickable: unavailable model, or an agent that cannot be used at all. */
   disabled: boolean;
   reason?: string;
@@ -26,8 +28,8 @@ export function agentEntries(items: AgentItem[]): Entry[] {
 export function modelEntries(items: ModelItem[]): Entry[] {
   return items.map((m) => ({
     kind: "model", key: m.spec, title: m.name, sub: `${m.provider}${m.local ? ", local" : ", remote"}${m.context ? `, ${m.context} tokens` : ""}. ${m.priceNote ?? ""}`.trim(),
-    badges: [m.available ? "available" : "unavailable", ...(m.free ? ["free"] : [])],
-    disabled: !m.available, reason: m.reason, mention: { kind: "model", spec: m.spec, label: m.name },
+    badges: [m.status === "confirmed" ? "confirmed" : m.status === "unconfirmed" ? "not confirmed" : "unavailable", ...(m.free ? ["free"] : [])],
+    weak: m.status === "unconfirmed", disabled: !m.available, reason: m.reason, mention: { kind: "model", spec: m.spec, label: m.name },
   }));
 }
 
@@ -48,7 +50,7 @@ export function rank(entries: Entry[], query: string, tab: Tab): Entry[] {
     .filter((e) => tab === "all" || (tab === "agents" ? e.kind === "agent" : e.kind === "model"))
     .map((e) => ({ e, s: scoreOf(e) }))
     .filter((x) => x.s >= 0)
-    .sort((a, b) => Number(a.e.disabled) - Number(b.e.disabled) || b.s - a.s)
+    .sort((a, b) => Number(a.e.disabled) - Number(b.e.disabled) || Number(!!a.e.weak) - Number(!!b.e.weak) || b.s - a.s)
     .map((x) => x.e);
 }
 

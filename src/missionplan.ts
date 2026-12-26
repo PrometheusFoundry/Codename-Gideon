@@ -6,13 +6,14 @@ import type { Tier } from "./scope.ts";
 import { check } from "./modelavail.ts";
 import { modelInfo } from "./models.ts";
 import { personaModel, type Persona } from "./personas.ts";
+import { CONTRACT } from "./agentcontracts.ts";
 import { BUGHUNTER, ofKind, type MissionRequest, type ModelItem, type Placed } from "./mentions.ts";
 
 export interface AgentFacts {
   id: string; name: string; title: string; usage: string;
   /** The configured default model spec. Empty when none is recorded. Never changed by a mention. */
   model: string;
-  /** The highest tier the agent may hold (scope.ts). Contracts replace the provisional table below once agentcontracts.ts is on main. */
+  /** The highest tier the agent may hold: its contract in agentcontracts.ts. An agent with no contract fails closed to "read". */
   tier: Tier;
   /** Roster agents run inside Claude Code and use tools; only a Claude model can run them. */
   needsTools: boolean;
@@ -22,24 +23,18 @@ export interface AgentFacts {
   available: boolean; reason?: string;
 }
 
-/** Provisional ceilings by persona id, used until agentcontracts.ts (separate branch) is merged. Unknown ids fail closed to "read". */
-export const PROVISIONAL_TIER: Record<string, Tier> = {
-  gideon: "write", safo: "write", dispatch: "read", atlas: "read", forge: "write", sentinel: "write", critic: "read", aegis: "read", sherlock: "write",
-  scribe: "write", phoenix: "write", transcriber: "read", integrator: "write", release: "write", evolve: "write", oracle: "read", vector: "write", bughunter: "read",
-};
-
-/** Execution phase by agent. Lower runs first. Provisional, from the roles in AGENTS.md. */
+/** Execution phase by agent. Lower runs first. Roles from AGENTS.md; the contracts say what each may do, not when. */
 export const PHASE: Record<string, number> = {
   gideon: -1, transcriber: 0, oracle: 0, safo: 0, dispatch: 0, atlas: 1, sherlock: 1, forge: 2, integrator: 2, scribe: 2, phoenix: 2, vector: 2,
   critic: 3, aegis: 3, bughunter: 3, sentinel: 4, release: 5, evolve: 5,
 };
 /** Agents whose work changes files; a change from one of them should be reviewed and checked by someone else. */
-const CHANGERS = new Set(["forge", "integrator", "phoenix", "release"]);
+const CHANGERS = new Set(["forge", "integrator", "phoenix", "release", "scribe", "sherlock"]);
 
 /** Every roster agent from PERSONAS (STANDBY is a placeholder, not an agent) plus the read-only BUGHUNTER helper. `extra` carries live facts such as busy or unavailable. */
 export function agentFacts(personas: Persona[], roster: Record<string, { model: string }>, extra: Record<string, Partial<AgentFacts>> = {}): AgentFacts[] {
   const base: AgentFacts[] = personas.filter((p) => p.id !== "standby").map((p) => ({
-    id: p.id, name: p.name, title: p.title, usage: p.usage, model: personaModel(p, roster), tier: PROVISIONAL_TIER[p.id] ?? "read", needsTools: true, available: true,
+    id: p.id, name: p.name, title: p.title, usage: p.usage, model: personaModel(p, roster), tier: CONTRACT[p.id]?.tier ?? "read", needsTools: true, available: true,
   }));
   base.push({ ...BUGHUNTER, model: "", tier: "read", needsTools: true, available: true });
   return base.map((a) => ({ ...a, ...extra[a.id], tier: a.tier })); // a live fact can never raise the tier
@@ -56,6 +51,8 @@ export interface PlanContext {
   models: ModelItem[];
   /** Observed ranges per agent from the outcomes log, when there is enough data. Absent means unknown, and the plan says so. */
   usual?: Record<string, Usual>;
+  /** Recommended agents the user switched on in the preview. Explicit rows are always on. */
+  include?: string[];
 }
 
 export interface PlanRow {
@@ -64,6 +61,8 @@ export interface PlanRow {
   /** Recommended rows start off; the user turns them on. */
   included: boolean;
   model: string; modelSource: "default" | "override"; overrideScope?: "agent" | "mission";
+  /** Why this model applies to this row, in words: what the user typed and where. Empty for a default. */
+  modelWhy: string;
   tier: Tier; phase: number; dependsOn: string[];
   notes: string[];
   cost: Range | null; seconds: Range | null;
@@ -114,7 +113,7 @@ export function buildPlan(req: MissionRequest, ctx: PlanContext): Plan {
   const addRow = (a: AgentFacts, source: PlanRow["source"], included: boolean): PlanRow => {
     const usual = ctx.usual?.[a.id];
     const row: PlanRow = {
-      agent: a.id, name: nameOf(a), source, included, model: a.model, modelSource: "default", tier: a.tier, phase: PHASE[a.id] ?? 2, dependsOn: [], notes: [],
+      agent: a.id, name: nameOf(a), source, included, model: a.model, modelSource: "default", modelWhy: "", tier: a.tier, phase: PHASE[a.id] ?? 2, dependsOn: [], notes: [],
       cost: usual?.usd ?? null, seconds: usual?.seconds ?? null,
     };
     if (a.readOnly) row.notes.push("read-only helper: reports findings, edits nothing");
@@ -142,7 +141,7 @@ export function buildPlan(req: MissionRequest, ctx: PlanContext): Plan {
   // Recommended agents: GIDEON suggests, the user switches them on.
   const has = (id: string) => rows.has(id);
   const writing = [...rows.values()].some((r) => r.included && CHANGERS.has(r.agent));
-  const recommend = (id: string, why: string) => { const a = byId.get(id); if (a && a.available && !has(id)) { const r = addRow(a, "recommended", false); r.notes.push(why); } };
+  const recommend = (id: string, why: string) => { const a = byId.get(id); if (a && a.available && !has(id)) { const r = addRow(a, "recommended", !!ctx.include?.includes(id)); r.notes.push(why); } };
   if (writing) {
     recommend("critic", "recommended: a change needs a reviewer who did not write it");
     recommend("sentinel", "recommended: someone other than the author runs the checks");
@@ -166,6 +165,8 @@ export function buildPlan(req: MissionRequest, ctx: PlanContext): Plan {
   if (missionModels.length && ![...rows.values()].some((r) => r.source === "explicit")) apply("*", missionModels[missionModels.length - 1], "mission");
   for (const p of modelPlaced) if (p.bound?.startsWith("agent:")) apply(p.bound.slice(6), p, "agent");
 
+  const explicitCount = [...rows.values()].filter((r) => r.source === "explicit").length;
+  for (const p of missionModels) if (explicitCount > 1) issues.push({ level: "warn", model: (p.mention as { spec: string }).spec, text: `${p.mention.label} is not next to one agent, so it applies to all ${explicitCount} agents you named. To give one agent its own model, type the model right after that agent.` });
   for (const [key, { p, scope }] of wanted) {
     const spec = (p.mention as { spec: string }).spec;
     const label = p.mention.label;
@@ -192,7 +193,9 @@ export function buildPlan(req: MissionRequest, ctx: PlanContext): Plan {
         continue;
       }
     }
-    if (row) { row.model = spec; row.modelSource = "override"; row.overrideScope = scope; row.notes.push(`model override for this task only; ${a?.name}'s saved model stays ${a?.model || "unchanged"}. ${c.item.priceNote ?? ""}`.trim()); }
+    if (c.item.status === "unconfirmed") issues.push({ level: "warn", agent: a?.id, model: spec, text: `${label} is not confirmed: ${c.item.reason ?? "only its provider was checked"}. If it fails, the task pauses and asks you; nothing switches on its own.` });
+    if (row) { row.model = spec; row.modelSource = "override"; row.overrideScope = scope;
+      row.modelWhy = scope === "agent" ? `you typed ${label} right after @${row.name}` : `you typed ${label} apart from any agent, so it applies to every agent you named`; row.notes.push(`model override for this task only; ${a?.name}'s saved model stays ${a?.model || "unchanged"}. ${c.item.priceNote ?? ""}`.trim()); }
     events.push(evt(ctx.task, "model.override.accepted", key, spec, { scope, price: c.item.priceNote ?? "unknown" }));
   }
 

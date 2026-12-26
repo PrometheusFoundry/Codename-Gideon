@@ -23,6 +23,7 @@ import { Ink } from "./ink";
 import { mountGraphify } from "./graphify";
 import { mountFloorplan } from "./floorplan";
 import { appendRun, effectId } from "./runlogio";
+import { floorCheckpoint } from "./floorcheckpoint";
 import { mountAgents } from "./agents";
 import { mountOrchestrator, type OrchHost } from "./orchestrator";
 import { mountMission, mountSubagent, missionControl, type MissionHost } from "./mission";
@@ -3797,6 +3798,7 @@ async function newFloor(b: Board) {
   mountBoard(f);
   switchTo(f.id);
   addTerminal(settings().shell, { x: 0, y: 0 });
+  void floorCheckpoint(repo, path, name, "baseline");
   void appendRun(repo, { kind: "event", task: `floor-${name}`, type: "floor.created", payload: { branch, base: head.stdout.trim() } });
   logEvent(`New floor ${branch} at ${path}`);
   cmdOut.textContent = `Floor ${branch}: consoles here work in ${path}. Land it from the inspector when done.`;
@@ -3806,6 +3808,7 @@ async function landFloor(b: Board) {
   const dirty = (await gitIn(b.root, ["status", "--porcelain"])).stdout.trim();
   if (dirty) return message(`The floor has uncommitted changes. Commit them on ${b.floor.branch} first:\n\n${dirty.slice(0, 600)}`, { kind: "warning" });
   if (!(await ask(`Merge ${b.floor.branch} into your current branch in ${b.cwd}?`, { kind: "info", okLabel: "Merge" }))) return;
+  await floorCheckpoint(floorRepo(b), b.root, b.floor.branch.replace(/^floor\//, ""), "approved"); // the floor is clean here, so this records the exact tree that is about to merge
   const run = floorRun(b, "land");
   await run.start();
   const m = await gitIn(b.cwd, ["-c", "user.name=Gideon", "-c", "user.email=gideon@localhost", "merge", "--no-ff", "--no-edit", b.floor.branch]);

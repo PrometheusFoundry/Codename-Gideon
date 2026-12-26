@@ -20,7 +20,8 @@ pub struct DayBound { pub day: String, pub start: f64, pub end: f64 }
 pub struct Price { pub input: f64, pub write5m: f64, pub write1h: f64, pub read: f64, pub output: f64 }
 
 /// Copy of PRICES in src/models.ts (USD per million tokens, fetched 2026-11-07). The parity fixture carries the TS table; a test fails if they differ.
-pub const PRICES: [(&str, Price); 11] = [
+pub const PRICES: [(&str, Price); 12] = [
+    ("claude-opus-5-6", Price { input: 4.0, write5m: 5.0, write1h: 8.0, read: 0.2, output: 20.0 }),
     ("claude-opus-5-5", Price { input: 4.0, write5m: 5.0, write1h: 8.0, read: 0.2, output: 20.0 }),
     ("claude-opus-5", Price { input: 5.0, write5m: 6.25, write1h: 10.0, read: 0.5, output: 25.0 }),
     ("claude-opus-4-8", Price { input: 5.0, write5m: 6.25, write1h: 10.0, read: 0.5, output: 25.0 }),

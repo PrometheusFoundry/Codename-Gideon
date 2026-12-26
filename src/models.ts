@@ -10,6 +10,7 @@ export const MODELS: ModelInfo[] = [
   { id: "claude-haiku-5-5", provider: "claude", tier: "light", free: false, strengths: ["search", "mechanical edits", "docs"], note: "ROSTER: Explore, quick-edit, tester, docs" },
   { id: "claude-sonnet-5-5", provider: "claude", tier: "general", free: false, strengths: ["code", "tests", "review", "research"], note: "GIDEON default orchestrator; ROSTER: coder, reviewer, researcher, debugger, security, architect" },
   { id: "claude-opus-5-5", provider: "claude", tier: "strong", free: false, strengths: ["orchestration", "architecture", "hard debugging"], note: "GIDEON orchestrator when picked per mission (refactors, architecture)" },
+  { id: "claude-opus-5-6", provider: "claude", tier: "strong", free: false, strengths: ["orchestration", "judgment", "vision", "hard debugging"], note: "selectable orchestrator; same price as Opus 5.5 per claude.dev 2026-12-21; not benchmarked in Gideon" },
   { id: "claude-fable-5-2", provider: "claude", tier: "strong", free: false, strengths: ["orchestration", "hard debugging"], note: "selectable orchestrator; unpriced (no PRICES entry)" },
   { id: "nvidia/nemotron-3.5-bolt-e4b", provider: "nvidia", tier: "light", free: true, strengths: ["fast text", "classification", "json"], note: "option only: NVIDIA answered 400 DEGRADED on 2026-12-15; was routeLight" },
   { id: "qwen/qwen4-35b-a3b", provider: "nvidia", tier: "light", free: true, strengths: ["fast text", "tool_call", "json"], note: "default routeLight; 0.3-0.7 s, text and tool calls PASS on 2026-12-15" },
@@ -44,6 +45,7 @@ export type Price = { input: number; write5m: number; write1h: number; read: num
 export const PRICES_DATE = "2026-11-07";
 export const PRICES: Record<string, Price> = {
   "claude-opus-5-5": { input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 },
+  "claude-opus-5-6": { input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 }, // "same price" as Opus 5.5 per claude.dev 2026-12-21; recheck the pricing page
   "claude-opus-5": { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 },
   "claude-opus-4-8": { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 },
   "claude-opus-4-7": { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 },

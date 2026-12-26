@@ -10,6 +10,7 @@ export const MODELS: ModelInfo[] = [
   { id: "claude-haiku-5-5", provider: "claude", tier: "light", free: false, strengths: ["search", "mechanical edits", "docs"], note: "ROSTER: Explore, quick-edit, tester, docs" },
   { id: "claude-sonnet-5-5", provider: "claude", tier: "general", free: false, strengths: ["code", "tests", "review", "research"], note: "GIDEON default orchestrator; ROSTER: coder, reviewer, researcher, debugger, security, architect" },
   { id: "claude-opus-5-5", provider: "claude", tier: "strong", free: false, strengths: ["orchestration", "architecture", "hard debugging"], note: "GIDEON orchestrator when picked per mission (refactors, architecture)" },
+  { id: "claude-sonnet-5-6", provider: "claude", tier: "general", free: false, strengths: ["code", "agents", "vision"], note: "ROSTER-adjacent named agents: ATLAS, CRITIC, INTEGRATOR, EVOLVE, VECTOR, PHOENIX, BUGHUNTER; same price as Sonnet 5.5 (pricing page, 2026-12-26); not benchmarked in Gideon" },
   { id: "claude-opus-5-6", provider: "claude", tier: "strong", free: false, strengths: ["orchestration", "judgment", "vision", "hard debugging"], note: "selectable orchestrator; same price as Opus 5.5 per claude.dev 2026-12-21; not benchmarked in Gideon" },
   { id: "claude-fable-5-2", provider: "claude", tier: "strong", free: false, strengths: ["orchestration", "hard debugging"], note: "selectable orchestrator; unpriced (no PRICES entry)" },
   { id: "nvidia/nemotron-3.5-bolt-e4b", provider: "nvidia", tier: "light", free: true, strengths: ["fast text", "classification", "json"], note: "option only: NVIDIA answered 400 DEGRADED on 2026-12-15; was routeLight" },
@@ -51,6 +52,7 @@ export const PRICES: Record<string, Price> = {
   "claude-opus-4-7": { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 },
   "claude-opus-4-6": { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 },
   "claude-opus-4-5": { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 },
+  "claude-sonnet-5-6": { input: 2, write5m: 2.5, write1h: 4, read: 0.1, output: 10 }, // platform.claude.com pricing page, read 2026-12-26
   "claude-sonnet-5-5": { input: 2, write5m: 2.5, write1h: 4, read: 0.1, output: 10 },
   "claude-sonnet-5": { input: 2, write5m: 2.5, write1h: 4, read: 0.2, output: 10 },
   "claude-sonnet-4-6": { input: 3, write5m: 3.75, write1h: 6, read: 0.3, output: 15 },

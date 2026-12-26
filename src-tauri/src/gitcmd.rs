@@ -11,7 +11,7 @@ pub struct GitOut { code: i32, stdout: String, stderr: String }
 
 #[tauri::command]
 pub async fn git_run(app: AppHandle, cwd: String, args: Vec<String>, index: Option<String>) -> Result<GitOut, String> {
-    gitrun::check_args(&args)?;
+    gitrun::check_args(&args, index.is_some())?;
     if let Some(i) = &index { gitrun::check_index(i)?; }
     let roots = crate::extras::allowed_roots(&app);
     crate::scope::check(Path::new(&cwd), &roots)?;

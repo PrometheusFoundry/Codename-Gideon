@@ -1,0 +1,47 @@
+/* Mission composer (Phase 1). Own file: shared styles.css is left alone. Uses the app's existing tokens only. */
+.mcWrap { position: relative; font-family: var(--sans); color: var(--ink); }
+.mcEd { min-height: 56px; max-height: 220px; overflow: auto; padding: 9px 11px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r-well);
+  white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.55; outline: none; }
+.mcEd:focus { border-color: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-soft); }
+.mcEd:empty::before { content: attr(data-placeholder); color: var(--dim); pointer-events: none; }
+.mcTok { display: inline-flex; align-items: center; gap: 4px; padding: 0 3px 0 6px; margin: 0 1px; border-radius: var(--r-pill); font-size: 12px; line-height: 20px; user-select: all; cursor: default;
+  border: 1px solid var(--line-2); background: var(--tint); white-space: nowrap; }
+.mcTok[data-kind="agent"] { color: var(--work); border-color: color-mix(in srgb, var(--work) 45%, transparent); }
+.mcTok[data-kind="model"] { color: var(--ink); border-color: var(--accent-line); background: var(--accent-soft); }
+.mcTok[data-kind="machine"] { color: var(--dim); }
+.mcTok[data-state="warn"] { border-color: var(--needs); color: var(--needs); }
+.mcTok[data-state="block"] { border-color: var(--bad); color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.mcTok .mcX { width: 16px; height: 16px; line-height: 15px; text-align: center; border-radius: 50%; color: var(--muted); cursor: pointer; }
+.mcTok .mcX:hover { background: var(--tint-2); color: var(--ink); }
+.mcMenu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 20; background: var(--glass); border: 1px solid var(--line-2); border-radius: var(--r-card);
+  box-shadow: var(--shadow-card, 0 10px 30px rgba(0, 0, 0, .35)); backdrop-filter: blur(14px); max-height: 320px; display: flex; flex-direction: column; overflow: hidden; }
+.mcTabs { display: flex; gap: 2px; padding: 6px 6px 0; border-bottom: 1px solid var(--line); }
+.mcTabs button { all: unset; cursor: pointer; padding: 4px 10px; font-size: 12px; color: var(--muted); border-bottom: 2px solid transparent; }
+.mcTabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.mcTabs span { margin-left: auto; font-size: 11px; color: var(--dim); align-self: center; padding-right: 6px; }
+.mcList { overflow: auto; padding: 4px; }
+.mcItem { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 8px; border-radius: var(--r-input); cursor: pointer; }
+.mcItem[aria-selected="true"] { background: var(--accent-soft); }
+.mcItem[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.mcItem b { font-weight: 600; font-size: 12.5px; }
+.mcItem small { grid-column: 1; color: var(--muted); font-size: 11px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mcItem em { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-style: normal; font-size: 10.5px; color: var(--dim); text-align: right; max-width: 190px; }
+.mcItem i { font-style: normal; font-size: 10.5px; color: var(--dim); }
+.mcEmpty { padding: 12px; color: var(--dim); font-size: 12px; }
+.mcHint { padding: 5px 10px; border-top: 1px solid var(--line); color: var(--dim); font-size: 10.5px; }
+
+/* Plan preview */
+.mpPlan { margin-top: 10px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-card); font: 12px/1.45 var(--sans); color: var(--ink); }
+.mpPlan h3 { margin: 0 0 4px; font-size: 13px; } .mpPlan h4 { margin: 10px 0 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.mpObj { margin: 0 0 8px; color: var(--ink-soft); white-space: pre-wrap; }
+.mpIssues { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.mpIssue { padding: 5px 8px; border-radius: var(--r-input); border: 1px solid var(--line-2); }
+.mpIssue.block { border-color: var(--bad); color: var(--bad); } .mpIssue.warn { border-color: var(--needs); color: var(--needs); }
+.mpAlt { all: unset; cursor: pointer; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: var(--r-pill); color: var(--ink); font-size: 11px; }
+.mpTable { width: 100%; border-collapse: collapse; } .mpTable th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11px; padding: 2px 6px; }
+.mpTable td { padding: 4px 6px; border-top: 1px solid var(--line); vertical-align: top; } .mpTable tr.off td { opacity: .55; }
+.mpTable small { display: block; color: var(--dim); font-size: 10.5px; }
+.mpTable td.tag.explicit { color: var(--work); } .mpTable td.tag.recommended { color: var(--needs); }
+.mpSteps, .mpEst { margin: 8px 0 0; color: var(--ink-soft); } .mpList { margin: 0; padding-left: 16px; } .mpList.dim { color: var(--dim); }
+.mpRun { margin-top: 10px; padding: 5px 16px; border: 0; border-radius: var(--r-input); background: var(--accent); color: var(--on-accent); font-weight: 600; cursor: pointer; }
+.mpRun:disabled { background: var(--panel-3); color: var(--dim); cursor: not-allowed; }

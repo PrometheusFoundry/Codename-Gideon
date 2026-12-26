@@ -58,3 +58,12 @@ export function stepPrompt(step: Step, skill: { name: string; text: string }, ru
 
 /** A step passes when the answer is not empty and does not start with FAILED. This is the agent's own claim; checking it against evidence is a later unit. */
 export const stepVerdict = (out: string): { ok: boolean; result: string } => { const t = out.trim(); return { ok: !!t && !/^FAILED\b/i.test(t), result: t.slice(0, 1000) || "empty answer" }; };
+
+/** Settle one step's verdict. The agent's claim only counts if the step has no `verify` command, and then it is tagged [unverified].
+ *  With `verify`, Gideon runs the command itself: it must exit 0, whatever the agent said. `runVerify` throws on a non-zero exit (like runCli). */
+export async function verifyStep(step: Step, claim: { ok: boolean; result: string }, runVerify: (cmd: string) => Promise<string>): Promise<{ ok: boolean; result: string }> {
+  if (!claim.ok) return claim;
+  if (!step.verify) return { ok: true, result: "[unverified] " + claim.result.slice(0, 900) };
+  try { await runVerify(step.verify); return { ok: true, result: `[verified: ${step.verify}] ` + claim.result.slice(0, 780) }; }
+  catch (e) { return { ok: false, result: `verify failed (${step.verify}): ${String(e instanceof Error ? e.message : e).slice(0, 500)}` }; }
+}

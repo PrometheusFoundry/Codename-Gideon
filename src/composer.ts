@@ -9,6 +9,8 @@ export interface ComposerOptions {
   agents(): AgentItem[];
   models(): ModelItem[];
   placeholder?: string;
+  /** Titles of the open consoles. A line that starts with "@" and one of these goes to that console (legacy routing), so the menu stays shut for it. */
+  consoles?(): string[];
   /** Enter sends (Shift+Enter makes a new line). Ctrl+Enter always sends. */
   onSubmit?(mode: "run" | "plan", req: MissionRequest, segs: Seg[]): void;
   onChange?(segs: Seg[], req: MissionRequest): void;
@@ -17,10 +19,16 @@ export type TokenState = "ok" | "warn" | "block";
 export interface Composer {
   el: HTMLElement;
   segs(): Seg[];
+  /** The text with each token written as "@LABEL": what a plain-text consumer sees. */
+  text(): string;
   request(): MissionRequest;
   /** True when the text is a plain "@console ..." line for the existing console router. */
   isConsoleLine(): boolean;
   setText(text: string): void;
+  /** Type text at the caret, as the keyboard would (so "@" opens the menu). */
+  insertText(text: string): void;
+  /** Rebuild the editor from a saved document, tokens included. */
+  setSegs(segs: Seg[]): void;
   clear(): void;
   focus(): void;
   /** Colour tokens by state. Keys are "agent:<id>" or "model:<spec>". */
@@ -46,7 +54,8 @@ export function segsOf(root: Node): Seg[] {
       else if (kind === "machine") out.push({ t: "mention", mention: { kind: "machine", id: n.getAttribute("data-key") ?? "", label } });
       return;
     }
-    if (n.tagName === "BR") { push("\n"); return; }
+    // A blank line is <div><br></div>: the block already gave its newline, so a lone <br> inside a block adds none.
+    if (n.tagName === "BR") { const p = n.parentElement; if (!(p && (p.tagName === "DIV" || p.tagName === "P") && p.childNodes.length === 1)) push("\n"); return; }
     const block = n.tagName === "DIV" || n.tagName === "P";
     if (block && !first) push("\n");
     n.childNodes.forEach((c, i) => walk(c, i === 0));
@@ -128,7 +137,7 @@ export function mountComposer(host: HTMLElement, opts: ComposerOptions): Compose
       row.setAttribute("aria-disabled", String(en.disabled));
       const t = document.createElement("b"); t.textContent = (en.kind === "agent" ? "@" : "") + en.title;
       const s = document.createElement("small"); s.textContent = en.sub;
-      const bd = document.createElement("em"); bd.textContent = en.disabled && en.reason ? `${en.reason}` : en.badges.join(" · ");
+      const bd = document.createElement("em"); bd.textContent = en.disabled && en.reason ? `${en.reason}` : en.weak && en.reason ? `not confirmed: ${en.reason}` : en.badges.join(" · ");
       row.append(t, s, bd);
       row.onmousedown = (e) => { e.preventDefault(); if (!en.disabled) pick(i); };
       row.onmousemove = () => { if (!en.disabled && state.index !== i) { state = { ...state, index: i }; draw(); } };
@@ -153,6 +162,8 @@ export function mountComposer(host: HTMLElement, opts: ComposerOptions): Compose
     const trig = b && b.node ? menuTrigger(b.text, b.text.length) : null;
     if (!trig || !b) { dismissed = -1; if (state.open) closeMenu(); return; }
     trigAt = trig.start;
+    const q0 = trig.query.toLowerCase();
+    if (trig.start === 0 && (opts.consoles?.() ?? []).some((t) => t && q0.startsWith(t.toLowerCase()))) { dismissed = 0; dismissedLen = trig.query.length; if (state.open) closeMenu(); return; } // "@Sentinel 2 run it": a console, not the agent
     if (trig.start === dismissed && trig.query.length >= dismissedLen) return;
     dismissed = -1;
     query = trig.query;
@@ -222,6 +233,7 @@ export function mountComposer(host: HTMLElement, opts: ComposerOptions): Compose
       if (e.isComposing || e.keyCode === 229) return; // an IME owns Enter/Tab/arrows while composing
       const r = menuKey(state, e.key, list, e.altKey);
       if (r.consumed) {
+        e.stopPropagation(); // Esc closes the menu, not the dock around it
         e.preventDefault();
         state = r.state;
         if (r.action.type === "pick") pick(r.action.index);
@@ -251,9 +263,12 @@ export function mountComposer(host: HTMLElement, opts: ComposerOptions): Compose
   return {
     el: wrap,
     segs,
+    text: () => segs().map((s) => (s.t === "text" ? s.text : "@" + s.mention.label)).join(""),
     request: () => toRequest(segs()),
     isConsoleLine: () => isLegacyConsoleText(segs()),
     setText(t) { ed.textContent = t; changed(); },
+    setSegs(list) { ed.replaceChildren(); for (const s of list) ed.append(s.t === "text" ? document.createTextNode(s.text) : makeToken({ mention: s.mention } as Entry)); changed(); },
+    insertText(t) { ed.focus(); document.execCommand("insertText", false, t); },
     clear() { ed.replaceChildren(); closeMenu(); changed(); },
     focus() { ed.focus(); },
     mark(states) {

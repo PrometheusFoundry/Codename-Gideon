@@ -40,7 +40,7 @@ export function renderPlan(host: HTMLElement, plan: Plan, o: PlanViewOptions = {
       if (r.source === "recommended") { const cb = mk("input") as HTMLInputElement; cb.type = "checkbox"; cb.checked = r.included; cb.setAttribute("aria-label", `Include ${r.name}`); cb.onchange = () => o.onToggle?.(r.agent, cb.checked); who.append(cb, " "); }
       who.append(mk("b", "", "@" + r.name));
       for (const n of r.notes) who.append(mk("small", "", n));
-      tr.append(who, mk("td", `tag ${r.source}`, r.source === "explicit" ? "you asked" : "GIDEON suggests"), mk("td", "", `${r.model || "not recorded"} · ${r.modelSource === "override" ? `override (${r.overrideScope === "mission" ? "whole mission" : "this agent"}, this task only)` : "default"}`),
+      tr.append(who, mk("td", `tag ${r.source}`, r.source === "explicit" ? "you asked" : "GIDEON suggests"), (() => { const td = mk("td", "", `${r.model || "not recorded"} · ${r.modelSource === "override" ? "override, this task only" : "saved default"}`); if (r.modelWhy) td.append(mk("small", "", r.modelWhy)); return td; })(),
         mk("td", "", r.tier), mk("td", "", r.dependsOn.length ? r.dependsOn.join(", ") : "start"), mk("td", "", r.cost ? range(r.cost, "$") : "unknown"), mk("td", "", r.seconds ? range(r.seconds, "s") : "unknown"));
       t.append(tr);
     }
@@ -52,9 +52,9 @@ export function renderPlan(host: HTMLElement, plan: Plan, o: PlanViewOptions = {
   const lim = mk("ul", "mpList dim"); for (const l of plan.limitations) lim.append(mk("li", "", l)); root.append(mk("h4", "", "Known limits"), lim);
 
   const run = mk("button", "mpRun", "Run") as HTMLButtonElement;
-  run.disabled = !plan.canRun;
-  run.title = plan.canRun ? "Start the mission" : "Fix the red items first";
-  run.onclick = () => { if (plan.canRun) o.onRun?.(plan); };
+  // Always pressable: on a blocked plan the press starts nothing and records the refusal (see composerrun.ts).
+  run.title = plan.canRun ? "Start the mission" : "Blocked: pressing records why, and starts nothing";
+  run.onclick = () => o.onRun?.(plan);
   root.append(run);
   host.append(root);
 }

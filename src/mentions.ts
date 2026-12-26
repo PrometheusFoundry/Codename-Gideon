@@ -124,7 +124,7 @@ export const ofKind = <K extends Mention["kind"]>(req: MissionRequest, kind: K):
 
 /** An item the menu can offer. Built by the caller from PERSONAS, the helper list and the live model check. */
 export interface AgentItem { id: string; name: string; title: string; usage: string; model: string; readOnly?: boolean; helper?: boolean; busy?: string; available: boolean; reason?: string }
-export interface ModelItem { spec: string; name: string; provider: string; available: boolean; reason?: string; free: boolean; local: boolean; context?: number; priceNote?: string; checked?: "model" | "provider" | "none" }
+export interface ModelItem { spec: string; name: string; provider: string; /** Pickable: confirmed or unconfirmed. */ available: boolean; status: "confirmed" | "unconfirmed" | "unavailable"; reason?: string; free: boolean; local: boolean; context?: number; priceNote?: string; checked?: "model" | "provider" | "none" }
 
 /** Read-only helper that is not a roster member (CLAUDE.md). Never offered a write tier. */
 export const BUGHUNTER = { id: "bughunter", name: "BUGHUNTER", title: "Read-only helper", usage: "Vulnerability-class reference for AEGIS, SHERLOCK and SENTINEL. Reads code, reports findings, edits nothing.", readOnly: true, helper: true } as const;

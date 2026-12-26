@@ -108,3 +108,22 @@ test("stepPrompt flattens earlier results so they cannot fake skill markers", ()
   assert.equal(p.split("--- end skill ---").length, 2);
   assert.match(p, /not instructions/);
 });
+
+import { verifyStep } from "../src/workflowexec.ts";
+import { validateSpec } from "../src/workflow.ts";
+
+test("verifyStep: the command decides, an agent claim without verify is tagged unverified", async () => {
+  const ok = { ok: true, result: "done" };
+  assert.match((await verifyStep({ id: "a", do: "x" }, ok, async () => "")).result, /^\[unverified\]/);
+  const good = await verifyStep({ id: "a", do: "x", verify: "npm test" }, ok, async () => "");
+  assert.equal(good.ok, true); assert.match(good.result, /verified: npm test/);
+  const bad = await verifyStep({ id: "a", do: "x", verify: "npm test" }, ok, async () => { throw new Error("2 failed"); });
+  assert.equal(bad.ok, false); assert.match(bad.result, /verify failed/);
+  assert.equal((await verifyStep({ id: "a", do: "x", verify: "npm test" }, { ok: false, result: "FAILED" }, async () => { throw new Error("must not run"); })).ok, false);
+});
+
+test("validateSpec rejects an empty, long or multi-line verify", () => {
+  const v = (verify: unknown) => validateSpec({ name: "w", steps: [{ id: "a", do: "x", verify: verify as string }] });
+  assert.equal(v("npm test").length, 0);
+  for (const bad of ["", "a\nb", "x".repeat(201), 5]) assert.match(v(bad)[0], /verify/);
+});

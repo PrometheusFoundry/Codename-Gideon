@@ -11,10 +11,10 @@ import { CODE_EXT, buildGraph, vaultNoteFor, type NFile, type NGraph } from "./n
 import { mountNeural, type NeuralView } from "./neuralview";
 import { crewRecord } from "./agentstats";
 import { workflowStore, workflowIo } from "./workflowio";
-import { startWorkflow, drive, stepPrompt, stepVerdict } from "./workflowexec";
+import { startWorkflow, drive, stepPrompt, stepVerdict, verifyStep } from "./workflowexec";
 import { ready as wfReady } from "./workflow";
 import { inventory } from "./agents";
-import { runCli } from "./studios";
+import { runCli, runShell } from "./studios";
 import { describeRun, type RunFile } from "./workflowstore";
 import { approve as wfApprove } from "./workflow";
 import { appendOutcome } from "./outlog";
@@ -176,7 +176,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   const agileCols = () => deriveBoard(snapshot());
   const passes = (c: Card) => (!fProj || c.project === fProj) && (!fAgent || c.agent === fAgent) && (!fModel || (c.exec?.models ?? [c.model]).some((m) => shortModel(m) === fModel)) && (!fState || c.exec?.state === fState);
-  let wfRuns: { cwd: string; f: RunFile }[] = [], wfBad = 0, wfSpecs: { cwd: string; name: string }[] = [], wfDriving = new Set<string>(), wfResumed = new Set<string>(); // one drive per project at a time; resumeAll once per project, before anything drives
+  let wfRuns: { cwd: string; f: RunFile }[] = [], wfBad = 0, wfSpecs: { cwd: string; name: string }[] = [], wfDriving = new Set<string>(), wfResumed = new Set<string>(), wfConsent = new Set<string>(); // one drive per project at a time; resumeAll once per project, before anything drives
   const wfBusy = new Set<string>(); // approvals in flight, so a double click is one approval and one audit row
   async function loadOutcomes() {
     const rows: OutcomeIn[] = [], seen = new Set<string>();
@@ -646,6 +646,13 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (wfDriving.has(cwd)) return; // the active drive re-reads the run after every step, so an Approve is picked up by it
     wfDriving.add(cwd);
     try {
+      const run0 = (await workflowStore.load(cwd, id)).file;
+      const cmds = run0?.spec.steps.filter((x) => x.verify).map((x) => `${x.id}: ${x.verify}`) ?? [], ck = `${cwd}|${id}|${cmds.join("\n")}`;
+      if (cmds.length && !wfConsent.has(ck)) { // the commands to run come from this run's own saved copy, so what you see is what runs
+        const shown = cmds.slice(0, 6).map((c) => c.slice(0, 120)).join("\n") + (cmds.length > 6 ? `\n… and ${cmds.length - 6} more` : "");
+        if (!(await ask(`Workflow "${run0!.spec.name}" will run ${cmds.length} check command${cmds.length === 1 ? "" : "s"} in ${projLabel(cwd)}:\n\n${shown}\n\nRun them?`, { title: "Workflow", kind: "warning" }))) return; // stays idle; Resume asks again
+        wfConsent.add(ck);
+      }
       const inv = await inventory(cwd);
       for (let round = 0; round < 3; round++) {
         const end = await drive(workflowStore, cwd, id, async (step, info) => {
@@ -655,6 +662,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
           let v: { ok: boolean; result: string };
           try { v = stepVerdict(await runCli(cwd, "claude -p --model sonnet --allowedTools Read Grep Glob --strict-mcp-config", stepPrompt(step, { name: sk.name, text }, f.run))); }
           catch (e) { v = { ok: false, result: String(e instanceof Error ? e.message : e).slice(0, 600) }; }
+          v = await verifyStep(step, v, (cmd) => runShell(cwd, cmd)); // Gideon's own check: the exit code decides, not the agent's claim
           await appendOutcome(cwd, { kind: "dispatch", role: "workflow", model: "sonnet", mission: f.spec.name, verdict: v.ok ? "ok" : "failed", note: `run ${id} step ${step.id} (${step.do}) attempt ${info.attempt}` });
           await loadOutcomes(); refresh();
           return v;
@@ -676,7 +684,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const body = startRows + (rows.length ? rows.map(({ cwd, f }) => {
       const v = describeRun(f);
       return `<div class="gdTr gdWfRun"><span class="gdCell"><b>${esc(v.name)}</b><small>${esc(projLabel(cwd))} · ${v.done}/${v.steps.length} steps</small></span><span class="gdPill ${pill[v.status] ?? "dim"}">${esc(v.status)}</span>${v.status === "running" && !wfDriving.has(cwd) ? `<button class="gdBtn" data-wfresume="${esc(v.id)}" data-wfcwd="${esc(cwd)}">Resume</button>` : ""}
-        <span class="gdWfSteps">${v.steps.map((s) => `<span class="gdPill ${sp[s.state]}" title="${esc(s.do)}${s.attempts > 1 ? ` · attempt ${s.attempts}` : ""}">${esc(s.id)}: ${esc(s.state)}</span>${s.state === "waiting-approval" ? `<button class="gdBtn primary" data-wfapprove="${esc(v.id)}|${esc(s.id)}" data-wfcwd="${esc(cwd)}">Approve ${esc(s.id)}</button>` : ""}`).join(" ")}</span></div>`;
+        <span class="gdWfSteps">${v.steps.map((s) => `<span class="gdPill ${sp[s.state]}" title="${esc(s.do)}${s.verify ? ` · verify: ${esc(s.verify)}` : " · no verify"}${s.attempts > 1 ? ` · attempt ${s.attempts}` : ""}">${esc(s.id)}: ${esc(s.state)}</span>${s.state === "waiting-approval" ? `<button class="gdBtn primary" data-wfapprove="${esc(v.id)}|${esc(s.id)}" data-wfcwd="${esc(cwd)}">Approve ${esc(s.id)}</button>` : ""}`).join(" ")}</span></div>`;
     }).join("") : startRows ? "" : empty("No workflows yet. Save one as .paddock/workflows/<name>.workflow.json in the project, then press Start here."));
     return card("Workflow runs", rows.length ? `${rows.length} shown` : "", `<div class="gdTable">${body}</div>${wfBad ? `<p class="mut gdPHint">${wfBad} run file${wfBad === 1 ? "" : "s"} could not be read and ${wfBad === 1 ? "was" : "were"} left alone.</p>` : ""}`);
   }

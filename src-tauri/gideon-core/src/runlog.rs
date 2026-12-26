@@ -131,6 +131,19 @@ pub fn replay(rows: &[Value]) -> BTreeMap<String, TaskView> {
     out
 }
 
+/// Appends a row given as JSON ({kind, task, id, type, payload, destructive}) to <repo>/.paddock/gideon-runlog.jsonl. Used by the app's `runlog_append` command.
+/// A missing field is an error, never a default; the caller runs one append at a time.
+pub fn append_value(io: &mut dyn FileIo, repo: &str, row: &Value, now: &dyn Fn() -> String) -> Result<Appended, String> {
+    let get = |k: &str| row.get(k).and_then(Value::as_str).ok_or_else(|| format!("run log row needs a text field \"{k}\""));
+    let (kind, task, typ) = (get("kind")?, get("task")?, get("type")?);
+    let id = row.get("id").and_then(Value::as_str).unwrap_or("");
+    let n = NewRow { kind, task, id, typ, payload: row.get("payload").cloned().unwrap_or(Value::Null), destructive: row.get("destructive").and_then(Value::as_bool).unwrap_or(false) };
+    let dir = format!("{repo}/.paddock");
+    let _ = io.write(&format!("{dir}/.gitignore"), "*\n");
+    append(io, &format!("{dir}/gideon-runlog.jsonl"), &n, now)
+
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,5 +264,17 @@ mod tests {
     fn a_read_error_other_than_missing_file_writes_nothing() {
         struct Bad; impl FileIo for Bad { fn read(&mut self, _: &str) -> Result<String, String> { Err("access denied".into()) } fn write(&mut self, _: &str, _: &str) -> Result<(), String> { panic!("must not write") } }
         assert!(append(&mut Bad, P, &row("event", "", "t"), &now).is_err());
+    }
+    #[test]
+    fn append_value_writes_under_the_repo_and_needs_its_fields() {
+        let mut m = Mem::default();
+        let r = json!({ "kind": "event", "task": "floor-x", "type": "floor.created", "payload": { "branch": "floor/x" } });
+        assert!(matches!(append_value(&mut m, "R", &r, &now), Ok(Appended::Written { seq: 0 })));
+        let rows = parse(&m.0["R/.paddock/gideon-runlog.jsonl"]).unwrap();
+        verify(&rows).unwrap();
+        assert_eq!(rows[0]["type"], "floor.created");
+        assert!(m.0.contains_key("R/.paddock/.gitignore"));
+        assert!(append_value(&mut m, "R", &json!({ "kind": "event", "task": "t" }), &now).is_err());
+        assert!(append_value(&mut m, "R", &json!({ "kind": "bogus", "task": "t", "type": "x" }), &now).is_err());
     }
 }

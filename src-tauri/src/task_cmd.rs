@@ -2,6 +2,7 @@
 //! Every file access goes through the same scope-checked functions as `read_text` and `write_file`. Both commands are best effort, like the
 //! TS they replace: a failure is logged and the command still returns Ok, so the work that called them never stops.
 use gideon_core::outcomes::{self, FileIo};
+use gideon_core::runlog;
 use gideon_core::taskrecord;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -11,6 +12,8 @@ use tauri::AppHandle;
 
 /// One outcome append at a time (read, rotate, write must not interleave), and the archive names handed out so far; replaces the TS promise chain.
 static OUTCOMES: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+/// One run-log append at a time (read, verify, write must not interleave).
+static RUNLOG: Mutex<()> = Mutex::new(());
 
 struct ScopedIo(Vec<PathBuf>);
 impl FileIo for ScopedIo {
@@ -38,6 +41,17 @@ pub async fn outcome_append(app: AppHandle, repo: String, row: Value) -> Result<
     best_effort("outcome log", move || {
         let mut used = OUTCOMES.lock().unwrap_or_else(|e| e.into_inner());
         outcomes::append_row(&mut ScopedIo(roots), &mut used, &repo, &row, &crate::memory_cmd::now_iso, outcomes::MAX_LOG_BYTES)
+    })
+    .await
+}
+
+/// Appends one row to the run log (runlog.rs). Best effort like the outcomes log: a failure is logged, never returned, so a floor action never stops on it.
+#[tauri::command]
+pub async fn runlog_append(app: AppHandle, repo: String, row: Value) -> Result<(), String> {
+    let roots = crate::extras::allowed_roots(&app);
+    best_effort("run log", move || {
+        let _one = RUNLOG.lock().unwrap_or_else(|e| e.into_inner());
+        runlog::append_value(&mut ScopedIo(roots), &repo, &row, &crate::memory_cmd::now_iso).map(|_| ())
     })
     .await
 }

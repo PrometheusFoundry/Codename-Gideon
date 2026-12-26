@@ -28,6 +28,9 @@ Sessions started from Claude Desktop run inside its MSIX package, so anything th
    When it finishes, delete the task: `MSYS_NO_PATHCONV=1 schtasks /delete /tn GideonInstall /f`.
 3. Verify that the real `%APPDATA%\com.paddock.app\boards.json` still has its boards, and that `%LOCALAPPDATA%\Gideon\gideon.exe` has a new timestamp. If a copy of either appears under the Packages path, the step ran inside the package.
 
+## Communication
+Use the `eli5` skill (`~/.claude/skills/eli5`, MIT, `docs/third-party/NOTICE-eli5-skill.md`) in all communications: replies, thread reports, PR text. Apply its method: say the "what" first, add one analogy where it helps, end with the "so what". Match the reader. If the user names no audience, write for a smart non-specialist, not the skill's age-5 default. Keep code, paths, commands, flags and status words exact. Short sentences (global section 10) still apply.
+
 ## Rules
 - Before pushing or running `/ship`, run `/code-review` on the branch and fix valid findings. Review rules: `REVIEW.md`; invariants every change keeps: `docs/invariants.md`.
 - Never commit unless asked. Merges are local; never push, except through Claude Ship: run `/ship` without asking once a branch is finished and checks pass (user rule 2026-12-01, `docs/integrations/claude-ship.md`). Never merge.

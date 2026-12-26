@@ -1,7 +1,7 @@
 ---
 id: task-state
 name: Task state, evidence and records
-files: src/taskstate.ts, src/evidence.ts, src/geaevidence.ts, src/taskrecord.ts, src/taskio.ts, src/outcomes.ts, src/outlog.ts, src/checkpoint.ts, src/checkpointio.ts, src/modelout.ts, src/wscheckpoint.ts
+files: src/taskstate.ts, src/evidence.ts, src/geaevidence.ts, src/taskrecord.ts, src/taskio.ts, src/outcomes.ts, src/outlog.ts, src/checkpoint.ts, src/checkpointio.ts, src/modelout.ts, src/wscheckpoint.ts, src/runlogio.ts
 tests: tests/taskstate.test.ts, tests/evidence.test.ts, tests/geaevidence.test.ts, tests/taskrecord.test.ts, tests/taskcontinuity.test.ts, tests/outcomes.test.ts, tests/modelout.test.ts, tests/wscheckpoint.test.ts
 verify: node scripts/gea.mjs verify --profile quick --task task-state
 nav: tasks
@@ -26,6 +26,7 @@ One state vocabulary for workers, Missions and the pipeline; the rule that done 
 - `src/wscheckpoint.ts`
 - `src/checkpointio.ts`
 - `src/modelout.ts`
+- `src/runlogio.ts`
 
 ## How it works
 
@@ -45,7 +46,7 @@ Run `node --test --experimental-strip-types tests/taskstate.test.ts tests/eviden
 
 ## How to verify
 
-`node scripts/gea.mjs verify --profile quick --task task-state` runs type-check, lint and the tests this change impacts. Add `--profile standard` before a push. Covered by: `tests/taskstate.test.ts`, `tests/evidence.test.ts`, `tests/taskrecord.test.ts`, `tests/taskcontinuity.test.ts`, `tests/outcomes.test.ts`, `tests/modelout.test.ts`, `tests/wscheckpoint.test.ts`.
+`node scripts/gea.mjs verify --profile quick --task task-state` runs type-check, lint and the tests this change impacts. Add `--profile standard` before a push. Covered by: `tests/taskstate.test.ts`, `tests/evidence.test.ts`, `tests/taskrecord.test.ts`, `tests/taskcontinuity.test.ts`, `tests/outcomes.test.ts`, `tests/modelout.test.ts`, `tests/wscheckpoint.test.ts`, .
 
 ## Gotchas
 

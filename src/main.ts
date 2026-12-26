@@ -22,6 +22,7 @@ import { mountCode, mountFile, mountVault, mountDoc, mountDiagram, mountFigure }
 import { Ink } from "./ink";
 import { mountGraphify } from "./graphify";
 import { mountFloorplan } from "./floorplan";
+import { appendRun, effectId } from "./runlogio";
 import { mountAgents } from "./agents";
 import { mountOrchestrator, type OrchHost } from "./orchestrator";
 import { mountMission, mountSubagent, missionControl, type MissionHost } from "./mission";
@@ -3796,6 +3797,7 @@ async function newFloor(b: Board) {
   mountBoard(f);
   switchTo(f.id);
   addTerminal(settings().shell, { x: 0, y: 0 });
+  void appendRun(repo, { kind: "event", task: `floor-${name}`, type: "floor.created", payload: { branch, base: head.stdout.trim() } });
   logEvent(`New floor ${branch} at ${path}`);
   cmdOut.textContent = `Floor ${branch}: consoles here work in ${path}. Land it from the inspector when done.`;
 }
@@ -3804,24 +3806,43 @@ async function landFloor(b: Board) {
   const dirty = (await gitIn(b.root, ["status", "--porcelain"])).stdout.trim();
   if (dirty) return message(`The floor has uncommitted changes. Commit them on ${b.floor.branch} first:\n\n${dirty.slice(0, 600)}`, { kind: "warning" });
   if (!(await ask(`Merge ${b.floor.branch} into your current branch in ${b.cwd}?`, { kind: "info", okLabel: "Merge" }))) return;
+  const run = floorRun(b, "land");
+  await run.start();
   const m = await gitIn(b.cwd, ["-c", "user.name=Gideon", "-c", "user.email=gideon@localhost", "merge", "--no-ff", "--no-edit", b.floor.branch]);
-  if (m.code) { await gitIn(b.cwd, ["merge", "--abort"]); return message(`The merge failed and was undone; your branch is unchanged.\n\n${(m.stderr || m.stdout).slice(0, 800)}`, { kind: "error" }); }
+  if (m.code) { await gitIn(b.cwd, ["merge", "--abort"]); await run.done("merge-failed"); return message(`The merge failed and was undone; your branch is unchanged.\n\n${(m.stderr || m.stdout).slice(0, 800)}`, { kind: "error" }); }
+  await run.done("merged");
   logEvent(`Landed ${b.floor.branch}`);
-  await closeFloor(b, false);
+  await finishClose(b, await closeFloor(b, false));
+}
+/** The git top-level a floor was made from (its worktree is <repo>/.paddock/floors/<name>); the run log lives there, as for floor.created. */
+const floorRepo = (b: Board) => b.root?.replace(/\/\.paddock\/floors\/[^/]+$/, "") ?? b.cwd;
+/** Run-log rows for a destructive floor action: effect_start before it, effect_done after. A start with no done after a crash is listed as needing review. */
+function floorRun(b: Board, what: "land" | "discard") {
+  const repo = floorRepo(b), task = `floor-${b.floor!.branch.replace(/^floor\//, "")}`, id = effectId(what, task);
+  return {
+    start: () => appendRun(repo, { kind: "effect_start", task, id, type: `floor.${what}`, destructive: true, payload: { branch: b.floor!.branch } }),
+    done: (result: string) => appendRun(repo, { kind: "effect_done", task, id, type: `floor.${what}`, payload: { result } }),
+  };
 }
 async function dropFloor(b: Board) {
   if (!b.floor) return;
   if (!(await ask(`Discard floor ${b.floor.branch}? Its worktree, branch and consoles are removed; nothing is merged.`, { kind: "warning" }))) return;
+  const run = floorRun(b, "discard");
+  await run.start();
   logEvent(`Discarded ${b.floor.branch}`, undefined, "warn");
-  await closeFloor(b, true);
+  const fails = await closeFloor(b, true);
+  await run.done(fails === null ? "already-closing" : fails.length ? "closed-with-errors" : "closed");
+  await finishClose(b, fails);
 }
 const closingFloors = new Set<string>();
-async function closeFloor(b: Board, deleteBranch: boolean) {
-  if (closingFloors.has(b.id)) return;
+/** Returns the cleanup problems ([] = clean), or null when another close of this floor is already running. */
+async function closeFloor(b: Board, deleteBranch: boolean): Promise<string[] | null> {
+  if (closingFloors.has(b.id)) return null;
   closingFloors.add(b.id);
-  try { await closeFloor0(b, deleteBranch); } finally { closingFloors.delete(b.id); }
+  try { return await closeFloor0(b, deleteBranch); } finally { closingFloors.delete(b.id); }
 }
-async function closeFloor0(b: Board, deleteBranch: boolean) {
+const finishClose = async (_b: Board, fails: string[] | null) => { if (fails?.length) await message(`The floor is closed in Gideon, but cleanup was incomplete:\n${fails.join("\n")}`, { kind: "warning" }); };
+async function closeFloor0(b: Board, deleteBranch: boolean): Promise<string[]> {
   const running = consoles(b).filter((n) => live.get(n.id)?.running);
   running.forEach((n) => killConsole(n.id));
   if (running.length) await new Promise((r) => setTimeout(r, 1500)); // let the processes release the worktree before git removes it
@@ -3841,7 +3862,7 @@ async function closeFloor0(b: Board, deleteBranch: boolean) {
   state.boards = state.boards.filter((x) => x !== b);
   switchTo(home?.id ?? "");
   save();
-  if (fails.length) await message(`The floor is closed in Gideon, but cleanup was incomplete:\n${fails.join("\n")}`, { kind: "warning" });
+  return fails;
 }
 const gitIn = (cwd: string, args: string[]) => invoke<{ code: number; stdout: string; stderr: string }>("run_cmd", { cwd, program: "git", args, stdin: null })
   .catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));

@@ -57,3 +57,7 @@ Add to `critic.md` and the `reviewer` prompt: receive the original task and acce
 2. Contract and agent-file text (items 2 to 6, 8).
 3. VECTOR fields and stats (item 7).
 4. Apply agent files, one build, install on Mubeen's go-ahead.
+
+## Decision 2026-12-26 (Mubeen): "go to 5.6 from now on"
+
+Overrides conflict 1 above. GIDEON default and every Sonnet agent move to claude-sonnet-5-6. Still true: no Gideon bench backs 5.6, so run `scripts/bench/run.mjs` with it and revert if it scores lower. Haiku stays on claude-haiku-5-5 (no Haiku 5.6 exists). Applied: contract tiers, Haiku rule, fallback rule, reviewer independence (src/mission.ts); critic.md and aegis.md text; all agent files pinned. Not built yet: VECTOR cost, retries, duration and hand-back fields.

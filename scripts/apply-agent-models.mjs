@@ -5,8 +5,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 export const AGENT_MODELS = {
-  atlas: "claude-sonnet-5-6", forge: "claude-sonnet-5-5", sherlock: "claude-sonnet-5-5", critic: "claude-sonnet-5-6",
-  aegis: "claude-sonnet-5-5", integrator: "claude-sonnet-5-6", evolve: "claude-sonnet-5-6", vector: "claude-sonnet-5-6",
+  atlas: "claude-sonnet-5-6", forge: "claude-sonnet-5-6", sherlock: "claude-sonnet-5-6", critic: "claude-sonnet-5-6",
+  aegis: "claude-sonnet-5-6", integrator: "claude-sonnet-5-6", evolve: "claude-sonnet-5-6", vector: "claude-sonnet-5-6",
   phoenix: "claude-sonnet-5-6", bughunter: "claude-sonnet-5-6",
   oracle: "claude-haiku-5-5", sentinel: "claude-haiku-5-5", scribe: "claude-haiku-5-5", safo: "claude-haiku-5-5",
   dispatch: "claude-haiku-5-5", transcriber: "claude-haiku-5-5", release: "claude-haiku-5-5",

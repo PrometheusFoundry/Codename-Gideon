@@ -2311,3 +2311,12 @@ select { min-height: 22px; font-size: 12px; }
 .gdUPeriod { gap: 6px; height: 210px; padding-bottom: 8px; overflow-x: auto; overflow-y: hidden; } .gdUPeriod.sess .gdUCol { min-width: 52px; } .gdUPeriod .gdUCol { min-width: 34px; } .gdUPeriod .gdUCol small { font-size: 10.5px; white-space: nowrap; }
 .gdUCol.live .gdUStack i.c { box-shadow: 0 0 0 1px var(--accent); }
 .gdULim.stale { opacity: .55; }
+
+/* Agent scoreboard (Command Matrix page) */
+.gdScoreCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 0 0 12px; }
+.gdScoreCard { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.gdScoreCard b { font-size: 22px; font-weight: 500; }
+.gdScoreT { grid-template-columns: 26px minmax(0, 1.5fr) minmax(0, 1.6fr) 70px minmax(0, 1.2fr) 70px 90px 80px 80px minmax(0, 1.4fr); }
+.gdTr.low { opacity: .72; }
+.gdUp { color: var(--ok); }
+.gdDown { color: var(--bad); }

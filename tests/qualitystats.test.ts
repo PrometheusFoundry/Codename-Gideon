@@ -53,3 +53,20 @@ test("parseOutcomes reads the new fields and ignores wrong types", () => {
   assert.deepEqual([a.task, a.gea, a.escalation, a.secs, a.cost, a.score, a.review_rounds], ["t1", "gea-1", "haiku>opus", 5, 0.5, 3, 2]);
   assert.deepEqual([b.secs, b.cost, b.score], [undefined, undefined, undefined]);
 });
+
+import { qualityTrend, MIN_TREND } from "../src/agentstats.ts";
+const DAY = 86_400_000, NOW = 100 * DAY;
+const at = (daysAgo: number, o: Partial<OutcomeIn>): OutcomeIn => ({ ...row(o), at: NOW - daysAgo * DAY });
+const period = (days: number, verdicts: string[], model: string): OutcomeIn[] => verdicts.flatMap((v, i) => [at(days + i * 0.01, { mission: `${days}-${i}`, task: `${days}-${i}`, model }), at(days + i * 0.01 - 0.001, { kind: "mission", role: "orchestrator", mission: `${days}-${i}`, task: `${days}-${i}`, verdict: v })]);
+
+test("a trend needs enough judged tasks in both periods and reports the change in verified rate", () => {
+  const rows = [...period(3, ["verified", "verified", "verified", "failed"], "sonnet"), ...period(20, ["verified", "failed", "failed", "failed"], "sonnet")];
+  const t = qualityTrend(rows, NOW).forge;
+  assert.deepEqual([t.now, t.before, t.delta, t.modelChange], [0.75, 0.25, 0.5, false]);
+  assert.equal(qualityTrend(period(3, ["verified", "verified"], "sonnet"), NOW).forge.delta, undefined);
+  assert.ok(MIN_TREND >= 3);
+});
+test("a model change between the periods is flagged so a move is not blamed on the agent", () => {
+  const rows = [...period(3, ["verified", "verified", "verified"], "opus"), ...period(20, ["verified", "failed", "verified"], "sonnet")];
+  assert.equal(qualityTrend(rows, NOW).forge.modelChange, true);
+});

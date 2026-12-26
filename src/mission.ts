@@ -6,13 +6,14 @@ import { checkDispatch } from "./outcomes";
 import { checkCommand } from "./cmdguard";
 import { appendOutcome } from "./outlog";
 import { cleanPatterns, projectFolder, vaultProjectDir } from "./patterns";
+import { family, independenceGap } from "./independence";
 import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, countsAsWork, interruptedByRestart } from "./liveness";
 import { claudeDown } from "./router";
 import { classifyTask, routeFor } from "./classify";
 import { engineeringHint } from "./capabilities/select";
 import { missionGates, gateLine } from "./capabilities/facts";
 import { isAsking } from "./stall";
-import { budgetLevel, taskBudgetVerdict, budgetMessage, startOfLocalDay, claudeSpend, isFreeModelId } from "./budget";
+import { budgetLevel, taskBudgetVerdict, budgetMessage, startOfLocalDay, claudeSpend } from "./budget";
 import { fromMission, withGit } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
 import { saveCheckpoint } from "./checkpointio";
@@ -235,6 +236,7 @@ export interface MissionHost {
   failover(why: string): Promise<boolean>; // Claude is unavailable: move to free models, unless the user turned that off
   setFree(on: boolean): Promise<void>;     // the user's switch: free models only, or back to Claude
   engineeringOff?(): string[]; // ids of the briefs that are off
+  requireIndependent?(): boolean; // Settings → requireIndependent: a risky code change cannot be verified when the reviewer is the coder's model family (off = warning only)
   requireGea?(): boolean;     // Settings → requireGea: a code change cannot be verified without a trusted GEA record (off = warning only)
   engineering?(): boolean;    // Settings → engineering layer: append capability briefs to dispatches
   routes(): string;           // which free model serves which tier, for the orchestrator
@@ -267,7 +269,6 @@ const arg = (a: string) => (isWin ? crt(a) : sq(a));
 
 const fresh = (t: { input: number; output: number; cache_write: number }) => t.input + t.output; // fresh = input+output; cache reads and writes count as cached, as in usage.ts
 const fmt = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
-const family = (model: string) => (isFreeModelId(model) ? "free" : /opus/i.test(model) ? "opus" : /sonnet/i.test(model) ? "sonnet" : /haiku/i.test(model) ? "haiku" : /fable/i.test(model) ? "fable" : "other");
 // Sonnet 5.5 is the default orchestrator (user decision 2026-12-13, docs/integrations/model-layout-2026-12.md): same pass rate as Opus 5.5 on the 8-task bench at ~37% less cost; Opus won only the refactor.
 export const DEFAULT_ORCHESTRATOR = "claude-sonnet-5-6";
 const MODEL_LABEL: Record<string, string> = { "claude-sonnet-5-6": "Sonnet 5.6 (GIDEON default)", "claude-sonnet-5-5": "Sonnet 5.5 (measured on the 12-13 bench)", "claude-opus-5-5": "Opus 5.5 (refactors, architecture)", "claude-opus-5-6": "Opus 5.6 (judgment, vision, large refactors)", sonnet: "Sonnet", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
@@ -771,11 +772,14 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     // Done counts only with evidence: a tester pass and, when code changed, a reviewer SPEC pass (audit C3). No sub-agents = a chat answer.
     const acIds = Object.keys(c.acs ?? {}).sort((a, b) => +a.slice(3) - +b.slice(3));
     const enforceGea = !!host.requireGea?.();
-    const verdict = missionVerdict(c.subs, c.wrote, acIds, c.gea, enforceGea);
+    const enforceIndep = !!host.requireIndependent?.();
+    const indepNote = independenceGap(c.task, c.subs);
+    let verdict = missionVerdict(c.subs, c.wrote, acIds, c.gea, enforceGea);
+    if (verdict === "verified" && indepNote && enforceIndep) verdict = "unverified";
     const geaNote = verdict !== "failed" && missionVerdict(c.subs, c.wrote, acIds, c.gea) === "verified" ? geaGap(c.subs, c.wrote, c.gea) : undefined; // would be verified on the text rule alone, but has no GEA backing
     c.gates = host.engineering?.() ? gateLine(missionGates({ task: c.task, subs: c.subs, wrote: c.wrote, covered: !!c.gitBefore, acIds })) : undefined; // information only: the verdict above is not changed
     const missing = verdict === "unverified" && acIds.length ? missingAcs(c.subs, acIds) : []; // no sub-agents: a plain answer unless the orchestrator itself wrote files
-    if (verdict !== "verified" || geaNote) c.summary = `${verdictLabel(verdict)}${missing.length ? ` (no verifier PASS for ${missing.join(", ")})` : ""}${geaNote ? ` (${geaNote}${enforceGea ? "" : "; warning only"})` : ""}: ${c.summary || answerBefore(lines, at)}`;
+    if (verdict !== "verified" || geaNote || indepNote) c.summary = `${verdictLabel(verdict)}${missing.length ? ` (no verifier PASS for ${missing.join(", ")})` : ""}${geaNote ? ` (${geaNote}${enforceGea ? "" : "; warning only"})` : ""}${indepNote ? ` (${indepNote}${enforceIndep ? "" : "; warning only"})` : ""}: ${c.summary || answerBefore(lines, at)}`;
     c.status = c.chat ? "ready" : "done";
     c.endedAt = Date.now();
     if (c.task) host.report(`**GIDEON finished${verdict === "verified" ? "" : ` (${verdictLabel(verdict)})`}:** ${c.task}\n\n${c.summary || answerBefore(lines, at)}`);
@@ -796,7 +800,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       // Phase 5: every 5th finished mission, EVOLVE's learning pass drafts proposals from the outcomes log (never approves; fails silently).
       void missionFinished(host.vault(), `${host.cwd}/.paddock/gideon-outcomes.jsonl`).catch(() => {});
       logRuns(c);
-      appendOutcome(host.cwd, { kind: "mission", mission: c.id, task: taskKey(c), ...(c.gea ? { gea: c.gea.id } : {}), secs: Math.max(0, Math.round((c.endedAt! - c.startedAt) / 1000)), role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500), ...(geaNote ? { warnings: ["no-gea-backing: " + geaNote] } : {}) });
+      appendOutcome(host.cwd, { kind: "mission", mission: c.id, task: taskKey(c), ...(c.gea ? { gea: c.gea.id } : {}), secs: Math.max(0, Math.round((c.endedAt! - c.startedAt) / 1000)), role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500), ...(geaNote || indepNote ? { warnings: [...(geaNote ? ["no-gea-backing: " + geaNote] : []), ...(indepNote ? ["not-independent: " + indepNote] : [])] } : {}) });
     });
     host.notify(c.masterId, "Mission done", c.summary || "Finished", true); // it rings, so you know…
     host.settle(c.masterId); // …but finishing isn't "needs you": settle after notify, which marks the card

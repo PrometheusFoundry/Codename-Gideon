@@ -3201,6 +3201,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     spentToday: (day) => state.boards.flatMap((x) => x.nodes).reduce((a, x) => { const sp = x.kind === "mission" ? (x.data as any)?.spent : undefined; return a + (sp?.day === day ? sp.tokens : 0); }, 0),
     engineering: () => !!settings().engineeringLayer,
     requireGea: () => !!settings().requireGea,
+    requireIndependent: () => !!settings().requireIndependent,
     engineeringOff: () => briefsOff(settings(), MANIFESTS),
     routes: () => { const s = settings(); return `${s.routeFallback} first; if it fails, haiku → ${s.routeLight}, sonnet → ${s.routeGeneral}, opus and fable → ${s.routeStrong}`; },
   };

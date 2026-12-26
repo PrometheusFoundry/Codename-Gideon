@@ -40,4 +40,16 @@ console.log("\n== gate summary");
 for (const r of results) console.log(`${r.status.padEnd(8)} ${r.name} (exit ${r.exit}, ${r.secs}s)`);
 const ok = results.every((r) => r.status === "PASS");
 console.log(ok ? "gate: PASS" : "gate: FAIL");
+if (!ok) proposeFailure(results.find((r) => r.status !== "PASS").name);
 process.exit(ok ? 0 : 1);
+
+// The one wired GEA hook: a failed gate leaves a PROPOSAL ("reproduce and diagnose"), nothing more. It writes one git-ignored file under
+// .gea/proposals/, runs no fix, and a person still approves it (docs/gea/hooks.md). Any problem here is ignored: the gate result stands.
+function proposeFailure(check) {
+  try {
+    const ref = spawnSync("git", ["branch", "--show-current"], { cwd: root, encoding: "utf8" }).stdout.trim() || "detached";
+    const r = spawnSync(node, [join("scripts", "gea.mjs"), "propose", "ci-failure", "--ref", ref, "--check", check], { cwd: root, encoding: "utf8" });
+    const line = (r.stdout ?? "").split("\n").find((l) => /^(PROPOSED|DUPLICATE)/.test(l));
+    if (line) console.log(`gate: ${line.trim()} (a proposal only; see \`npm run gea -- proposals\`)`);
+  } catch { /* the gate result is already printed */ }
+}

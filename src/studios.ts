@@ -29,6 +29,13 @@ export async function runCli(cwd: string, cli: string, prompt: string) {
   return r.stdout;
 }
 
+/** Runs one shell command in the repo with a time limit and no provider failover. Throws on a non-zero exit or a timeout. For checks that must run exactly what was written, such as a workflow `verify`. */
+export async function runShell(cwd: string, cmd: string, timeoutSecs = 300) {
+  const r = await invoke<CmdOut>("run_cmd", { cwd, program: isWin ? "cmd.exe" : "sh", args: isWin ? ["/d", "/s", "/c", cmd] : ["-lc", cmd], stdin: "", timeout_secs: timeoutSecs });
+  if (r.code) throw new Error((r.stderr || r.stdout).trim().slice(0, 500) || `exit ${r.code}`);
+  return r.stdout;
+}
+
 /** Same as runCli, but hands stdout to `onText` as it arrives, for live previews. */
 export function runCliStream(cwd: string, cli: string, prompt: string, onText: (soFar: string) => void) {
   return runCliStreamArgs(cwd, isWin ? "cmd.exe" : "sh", isWin ? ["/d", "/s", "/c", cli] : ["-lc", cli], onText, prompt);

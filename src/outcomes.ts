@@ -22,9 +22,9 @@ export function checkDispatch(input: unknown, roster: Record<string, { model: st
   return { role, persona: Object.prototype.hasOwnProperty.call(PERSONA, role) ? PERSONA[role] : "GIDEON", model, warnings };
 }
 
-const KINDS = ["dispatch", "mission", "review", "approver", "approval"];
+const KINDS = ["dispatch", "mission", "review", "approver", "approval", "run"];
 const APPROVAL_VERDICTS = ["approve", "human", "merged", "discarded"]; // kind "approval" only
-const KEYS = ["kind", "mission", "persona", "role", "model", "verdict", "findings", "review_rounds", "gate_exit", "who", "reasons", "tokens", "warnings", "note"];
+const KEYS = ["kind", "mission", "persona", "role", "model", "verdict", "findings", "review_rounds", "gate_exit", "who", "reasons", "tokens", "warnings", "note", "task", "gea", "escalation", "secs", "cost", "score"];
 export const SECRETS = [/nvapi-[A-Za-z0-9_-]{8,}/g, /sk-ant-[A-Za-z0-9_-]{8,}/g, /gh[pousr]_[A-Za-z0-9]{20,}/g, /github_pat_[A-Za-z0-9_]{20,}/g, /sk-[A-Za-z0-9_-]{16,}/g, /Bearer\s+[A-Za-z0-9._~+\/=-]{12,}/gi, /AKIA[0-9A-Z]{16}/g, /NVIDIA_API_KEY\s*[=:]\s*\S*/g];
 const clean = (s: string, max: number) => {
   s = s.replace(/[\x00-\x1f\x7f]/g, "").replace(/[^\x20-\x7e]/g, "");
@@ -62,7 +62,7 @@ export function buildRow(partial: unknown, now: Date = new Date(), prev?: string
     if (typeof p.role !== "string" || !p.role) return { ok: false, error: "role required" };
     if (typeof p.model !== "string" || !p.model) return { ok: false, error: "model required" };
     const row: Record<string, unknown> = { v: 1, ts: now.toISOString(), kind: p.kind, role: clean(p.role, 120), model: clean(p.model, 120) };
-    for (const k of ["mission", "persona", "verdict", "note"]) {
+    for (const k of ["mission", "persona", "verdict", "note", "task", "gea", "escalation"]) {
       if (p[k] === undefined) continue;
       if (typeof p[k] !== "string") return { ok: false, error: `${k} must be a string` };
       row[k] = clean(p[k] as string, k === "note" ? 500 : 120);
@@ -75,6 +75,8 @@ export function buildRow(partial: unknown, now: Date = new Date(), prev?: string
     if (p.review_rounds !== undefined) { if (!nat(p.review_rounds)) return { ok: false, error: "bad review_rounds" }; row.review_rounds = p.review_rounds; }
     if (p.gate_exit !== undefined) { if (p.gate_exit !== null && !(typeof p.gate_exit === "number" && Number.isInteger(p.gate_exit))) return { ok: false, error: "bad gate_exit" }; row.gate_exit = p.gate_exit; }
     if (p.tokens !== undefined) { if (typeof p.tokens !== "number" || !Number.isFinite(p.tokens) || p.tokens < 0) return { ok: false, error: "bad tokens" }; row.tokens = p.tokens; }
+    for (const k of ["secs", "score"]) if (p[k] !== undefined) { if (!nat(p[k])) return { ok: false, error: `bad ${k}` }; row[k] = p[k]; }
+    if (p.cost !== undefined) { if (typeof p.cost !== "number" || !Number.isFinite(p.cost) || p.cost < 0) return { ok: false, error: "bad cost" }; row.cost = p.cost; }
     if (p.kind === "approval" && (typeof p.verdict !== "string" || !APPROVAL_VERDICTS.includes(p.verdict))) return { ok: false, error: "bad approval verdict" };
     if (p.who !== undefined) { if (p.who !== "gideon" && p.who !== "user") return { ok: false, error: "bad who" }; row.who = p.who; }
     for (const k of ["warnings", "reasons"]) {

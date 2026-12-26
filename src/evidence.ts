@@ -85,11 +85,19 @@ export function missingAcs(subs: SubRecord[], acs: string[]): string[] {
 }
 
 /** Verdict for a finished task. With sub-agents: the evidence verdict. Without: a chat answer, verified unless the orchestrator itself wrote files (observed tool use, not task wording). */
-export function missionVerdict(subs: SubRecord[], wrote: boolean | undefined, acs: string[] = [], gea?: GeaSummary): Verdict {
+export function missionVerdict(subs: SubRecord[], wrote: boolean | undefined, acs: string[] = [], gea?: GeaSummary, requireGea = false): Verdict {
   // GEA record (a real run of the standard verification command): a trusted FAILED fails the task; an untrusted chain caps it at unverified.
   if (gea?.trusted && gea.verdict === "FAILED") return "failed";
   const base = missionVerdictCore(subs, wrote, acs, gea);
+  if (base === "verified" && requireGea && geaGap(subs, wrote, gea)) return "unverified"; // Settings.requireGea: a code change needs a real record
   return gea && !gea.trusted && base === "verified" ? "unverified" : base;
+}
+/** Why a code-changing task has no GEA backing: no record, an untrusted chain, or a record that did not say VERIFIED. Undefined when it is backed, or no code changed. */
+export function geaGap(subs: SubRecord[], wrote: boolean | undefined, gea?: GeaSummary): string | undefined {
+  if (!(gatherEvidence({ subs }).codeChanged || wrote)) return undefined;
+  if (!gea) return "no GEA record for this task";
+  if (!gea.trusted) return "the GEA evidence chain is not intact";
+  return gea.verdict === "VERIFIED" ? undefined : `the GEA record says ${gea.verdict}`;
 }
 function missionVerdictCore(subs: SubRecord[], wrote: boolean | undefined, acs: string[], gea?: GeaSummary): Verdict {
   if (!subs.length) return wrote || acs.length ? "unverified" : "verified";

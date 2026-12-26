@@ -3098,6 +3098,516 @@
    }
   },
   {
+   "name": "run row with every new field",
+   "input": {
+    "kind": "run",
+    "mission": "m-1",
+    "role": "coder",
+    "persona": "FORGE",
+    "model": "sonnet",
+    "verdict": "pass",
+    "task": "task-7",
+    "gea": "gea-20261226T181000-ab12",
+    "escalation": "haiku>sonnet",
+    "secs": 42,
+    "cost": 0.0123,
+    "score": 6,
+    "tokens": 900
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"cost\":0.0123,\"escalation\":\"haiku>sonnet\",\"gea\":\"gea-20261226T181000-ab12\",\"kind\":\"run\",\"mission\":\"m-1\",\"model\":\"sonnet\",\"persona\":\"FORGE\",\"role\":\"coder\",\"score\":6,\"secs\":42,\"task\":\"task-7\",\"tokens\":900,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"pass\"}"
+   }
+  },
+  {
+   "name": "run row with every new field",
+   "input": {
+    "kind": "run",
+    "mission": "m-1",
+    "role": "coder",
+    "persona": "FORGE",
+    "model": "sonnet",
+    "verdict": "pass",
+    "task": "task-7",
+    "gea": "gea-20261226T181000-ab12",
+    "escalation": "haiku>sonnet",
+    "secs": 42,
+    "cost": 0.0123,
+    "score": 6,
+    "tokens": 900
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"cost\":0.0123,\"escalation\":\"haiku>sonnet\",\"gea\":\"gea-20261226T181000-ab12\",\"kind\":\"run\",\"mission\":\"m-1\",\"model\":\"sonnet\",\"persona\":\"FORGE\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"score\":6,\"secs\":42,\"task\":\"task-7\",\"tokens\":900,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1,\"verdict\":\"pass\"}"
+   }
+  },
+  {
+   "name": "new fields zero",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "secs": 0,
+    "cost": 0,
+    "score": 0
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"cost\":0,\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"score\":0,\"secs\":0,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "new fields zero",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "secs": 0,
+    "cost": 0,
+    "score": 0
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"cost\":0,\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"score\":0,\"secs\":0,\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "secs negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "secs": -1
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad secs"
+   }
+  },
+  {
+   "name": "secs negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "secs": -1
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad secs"
+   }
+  },
+  {
+   "name": "secs fraction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "secs": 1.5
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad secs"
+   }
+  },
+  {
+   "name": "secs fraction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "secs": 1.5
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad secs"
+   }
+  },
+  {
+   "name": "secs fraction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "secs": 1.5
+   },
+   "prev": "",
+   "out": {
+    "ok": false,
+    "error": "bad secs"
+   }
+  },
+  {
+   "name": "secs fraction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "secs": 1.5
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": false,
+    "error": "bad secs"
+   }
+  },
+  {
+   "name": "secs string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "secs": "3"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad secs"
+   }
+  },
+  {
+   "name": "secs string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "secs": "3"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad secs"
+   }
+  },
+  {
+   "name": "score negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "score": -1
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad score"
+   }
+  },
+  {
+   "name": "score negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "score": -1
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad score"
+   }
+  },
+  {
+   "name": "score fraction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "score": 2.5
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad score"
+   }
+  },
+  {
+   "name": "score fraction",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "score": 2.5
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad score"
+   }
+  },
+  {
+   "name": "cost negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "cost": -0.01
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad cost"
+   }
+  },
+  {
+   "name": "cost negative",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "cost": -0.01
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad cost"
+   }
+  },
+  {
+   "name": "cost string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "cost": "1"
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad cost"
+   }
+  },
+  {
+   "name": "cost string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "cost": "1"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad cost"
+   }
+  },
+  {
+   "name": "cost string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "cost": "1"
+   },
+   "prev": "",
+   "out": {
+    "ok": false,
+    "error": "bad cost"
+   }
+  },
+  {
+   "name": "cost string",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "cost": "1"
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": false,
+    "error": "bad cost"
+   }
+  },
+  {
+   "name": "cost null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "cost": null
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "bad cost"
+   }
+  },
+  {
+   "name": "cost null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "cost": null
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "bad cost"
+   }
+  },
+  {
+   "name": "task number",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "task": 5
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "task must be a string"
+   }
+  },
+  {
+   "name": "task number",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "task": 5
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "task must be a string"
+   }
+  },
+  {
+   "name": "gea array",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gea": [
+     "x"
+    ]
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "gea must be a string"
+   }
+  },
+  {
+   "name": "gea array",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "gea": [
+     "x"
+    ]
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "gea must be a string"
+   }
+  },
+  {
+   "name": "escalation null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "escalation": null
+   },
+   "prev": null,
+   "out": {
+    "ok": false,
+    "error": "escalation must be a string"
+   }
+  },
+  {
+   "name": "escalation null",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "escalation": null
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": false,
+    "error": "escalation must be a string"
+   }
+  },
+  {
+   "name": "task is redacted",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "task": "nvapi-abcdefgh12345678",
+    "gea": "sk-aaaaaaaaaaaaaaaaaaaa",
+    "escalation": "ghp_a1b2c3d4e5f6a7b8c9d0e1f2"
+   },
+   "prev": null,
+   "out": {
+    "ok": true,
+    "line": "{\"escalation\":\"[redacted]\",\"gea\":\"[redacted]\",\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"task\":\"[redacted]\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "task is redacted",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "task": "nvapi-abcdefgh12345678",
+    "gea": "sk-aaaaaaaaaaaaaaaaaaaa",
+    "escalation": "ghp_a1b2c3d4e5f6a7b8c9d0e1f2"
+   },
+   "prev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": {
+    "ok": true,
+    "line": "{\"escalation\":\"[redacted]\",\"gea\":\"[redacted]\",\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"role\":\"coder\",\"task\":\"[redacted]\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "task is redacted",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "task": "nvapi-abcdefgh12345678",
+    "gea": "sk-aaaaaaaaaaaaaaaaaaaa",
+    "escalation": "ghp_a1b2c3d4e5f6a7b8c9d0e1f2"
+   },
+   "prev": "",
+   "out": {
+    "ok": true,
+    "line": "{\"escalation\":\"[redacted]\",\"gea\":\"[redacted]\",\"kind\":\"dispatch\",\"model\":\"sonnet\",\"role\":\"coder\",\"task\":\"[redacted]\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
+   "name": "task is redacted",
+   "input": {
+    "kind": "dispatch",
+    "role": "coder",
+    "model": "sonnet",
+    "task": "nvapi-abcdefgh12345678",
+    "gea": "sk-aaaaaaaaaaaaaaaaaaaa",
+    "escalation": "ghp_a1b2c3d4e5f6a7b8c9d0e1f2"
+   },
+   "prev": "deadbeef",
+   "out": {
+    "ok": true,
+    "line": "{\"escalation\":\"[redacted]\",\"gea\":\"[redacted]\",\"kind\":\"dispatch\",\"model\":\"sonnet\",\"prev\":\"deadbeef\",\"role\":\"coder\",\"task\":\"[redacted]\",\"ts\":\"2026-12-06T10:00:00.000Z\",\"v\":1}"
+   }
+  },
+  {
    "name": "key order does not matter",
    "input": {
     "note": "n",

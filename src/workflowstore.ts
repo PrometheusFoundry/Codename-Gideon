@@ -100,12 +100,14 @@ export function makeStore(io: WorkflowIo, now: () => Date = () => new Date()) {
     }
     return { resumed, failed };
   };
-  return { save, update, load, list, resumeAll };
+  /** Names of the saved workflow specs in this repo (files named <name>.workflow.json). */
+  const specs = async (repo: string) => (await io.list(dir(repo)).catch(() => [] as string[])).filter((n) => n.endsWith(".workflow.json")).map((n) => n.slice(0, -14)).filter((n) => NAME.test(n)).sort();
+  return { save, update, load, list, resumeAll, specs };
 }
 
-export type RunView = { id: string; name: string; status: Run["status"]; saved: string; steps: { id: string; do: string; state: StepState; attempts: number }[]; done: number };
+export type RunView = { id: string; name: string; status: Run["status"]; saved: string; steps: { id: string; do: string; verify?: string; state: StepState; attempts: number }[]; done: number };
 /** What the Workflows tab shows for one run: no logic beyond counting. */
 export const describeRun = (f: RunFile): RunView => ({
   id: f.id, name: f.spec.name, status: f.run.status, saved: f.saved, done: f.spec.steps.filter((s) => ["ok", "skipped"].includes(f.run.steps[s.id].state)).length,
-  steps: f.spec.steps.map((s) => ({ id: s.id, do: s.do, state: f.run.steps[s.id].state, attempts: f.run.steps[s.id].attempts })),
+  steps: f.spec.steps.map((s) => ({ id: s.id, do: s.do, verify: s.verify, state: f.run.steps[s.id].state, attempts: f.run.steps[s.id].attempts })),
 });

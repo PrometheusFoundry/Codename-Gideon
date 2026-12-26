@@ -4,7 +4,6 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { type Node, el } from "./types";
 import { checkDispatch } from "./outcomes";
 import { checkCommand } from "./cmdguard";
-import { scopeWarning } from "./scope";
 import { appendOutcome } from "./outlog";
 import { cleanPatterns, projectFolder, vaultProjectDir } from "./patterns";
 import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, countsAsWork, interruptedByRestart } from "./liveness";
@@ -667,13 +666,6 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (event === "working" && b.agent_id) {
       const card = c.subs.find((s) => s.id === b.agent_id);
       if (card && b.tool_name) { card.tools[b.tool_name] = (card.tools[b.tool_name] ?? 0) + 1; if (card.nodeId) host.refresh(card.nodeId); }
-      // Permission tiers (T3 Code plan): warn only, counted with the command guard warnings. Never blocks.
-      const sw = card && scopeWarning(card.type, ROSTER[card.type]?.tools, b.tool_name);
-      if (sw) {
-        const seen = guardSeen.get(c.id) ?? guardSeen.set(c.id, new Set()).get(c.id)!;
-        c.guard = (c.guard ?? 0) + 1;
-        if (!seen.has(sw)) { seen.add(sw); host.notify(c.masterId, "Permission tier", sw); }
-      }
       return;
     }
     if (event === "sub-start" && b.agent_id) {

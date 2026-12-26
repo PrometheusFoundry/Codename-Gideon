@@ -1,7 +1,7 @@
 // Permission tiers for agent work (T3 Code plan, unit T3). Pure: no imports, erasable TS only.
 // A tier says what a task may do while it runs. It is not the merge gate (approval.ts) and does not replace it.
 // "write" is not a sandbox: run-tool at write must still pass cmdguard and argument filtering; destructive, network, push and settings need "full" and, for settings, a separate user approval.
-// Used so far by mission.ts: scopeWarning() warns (never blocks) when a sub-agent uses a tool above its role's tier. Other wiring is a later unit.
+// Used so far by ROLE_TIER: a test keeps every roster role's tools within its declared tier. Other wiring is a later unit.
 // Rules: unknown input fails closed (read); a child never gets more than its parent; a project-supplied command runs only if its exact text was approved.
 export type Tier = "read" | "write" | "full";
 export type Action = "read" | "write-file" | "run-tool" | "destructive" | "network" | "push" | "settings";
@@ -54,11 +54,10 @@ export const tierFromTools = (tools: readonly unknown[]): Tier => {
   return t;
 };
 
-/** Warn-only check: a sub-agent used a tool above the tier its role's tool list implies. Returns the warning text, or undefined.
- *  `roleTools` is undefined for a role that is not in the roster (the dispatch check already warns about those). Nothing is blocked. */
-export const scopeWarning = (role: string, roleTools: readonly unknown[] | undefined, tool: unknown): string | undefined => {
-  const a = toolAction(tool);
-  if (!roleTools || !a) return undefined;
-  const tier = tierFromTools(roleTools);
-  return allows(tier, a) ? undefined : `${role} (${tier} tier) used ${String(tool)}, which needs the ${NEEDS[a]} tier`;
+/** The tier each roster role is meant to have (mission.ts ROSTER). The role's tool list may never need more than this; tests/scope.test.ts checks it.
+ *  Claude Code already refuses a tool that is not on a role's list, so this is a guard against drift (someone adding Bash to Explore), not a runtime check. */
+export const ROLE_TIER: Record<string, Tier> = {
+  Explore: "read", architect: "read",
+  "quick-edit": "write", coder: "write", tester: "write", reviewer: "write", debugger: "write", security: "write", docs: "write",
+  researcher: "full", // WebSearch and WebFetch are network actions
 };

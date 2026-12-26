@@ -1,0 +1,3 @@
+claude_usage_cold;walk_dir_with_metadata 198843
+claude_usage_cold;parse_changed_transcripts 444638
+claude_usage_cold;skipped_old_transcripts 0

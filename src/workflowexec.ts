@@ -67,3 +67,19 @@ export async function verifyStep(step: Step, claim: { ok: boolean; result: strin
   try { await runVerify(step.verify); return { ok: true, result: `[verified: ${step.verify}] ` + claim.result.slice(0, 780) }; }
   catch (e) { return { ok: false, result: `verify failed (${step.verify}): ${String(e instanceof Error ? e.message : e).slice(0, 500)}` }; }
 }
+
+/** Per-session guard for workflow runs: one drive per project at a time, and the user is asked once per exact list of check commands in a run. */
+export function makeGuard() {
+  const driving = new Set<string>(), consent = new Set<string>();
+  const cmds = (spec: { steps: Step[] }) => spec.steps.filter((x) => x.verify).map((x) => `${x.id}: ${x.verify}`);
+  const key = (cwd: string, id: string, spec: { steps: Step[] }) => JSON.stringify([cwd, id, cmds(spec)]);
+  return {
+    isDriving: (cwd: string) => driving.has(cwd),
+    /** True and marks the project busy; false if a drive is already active for it. */
+    begin: (cwd: string) => (driving.has(cwd) ? false : (driving.add(cwd), true)),
+    end: (cwd: string) => void driving.delete(cwd),
+    /** The check commands the user has not yet approved for this run this session; empty when there are none or all were approved. */
+    needsConsent: (cwd: string, id: string, spec: { steps: Step[] }) => (consent.has(key(cwd, id, spec)) ? [] : cmds(spec)),
+    grant: (cwd: string, id: string, spec: { steps: Step[] }) => void consent.add(key(cwd, id, spec)),
+  };
+}

@@ -54,3 +54,25 @@ test("non-string project or text is never approved", () => {
   assert.equal(isApproved(stored, null, "make"), false);
   assert.equal(mayRunProjectCommand("write", stored, undefined, undefined), false);
 });
+
+import { toolAction, tierFromTools, scopeWarning } from "../src/scope.ts";
+
+test("a role's tier comes from its tool list; unknown tools are ignored, not guessed", () => {
+  assert.equal(toolAction("Bash"), "run-tool");
+  assert.equal(toolAction("Teleport"), undefined);
+  assert.equal(toolAction("toString"), undefined);
+  assert.equal(tierFromTools(["Read", "Grep", "Glob"]), "read");
+  assert.equal(tierFromTools(["Read", "Edit", "Bash", "Skill"]), "write");
+  assert.equal(tierFromTools(["Read", "WebFetch"]), "full");
+  assert.equal(tierFromTools(["Mystery"]), "read");
+  assert.equal(tierFromTools([]), "read");
+});
+
+test("scopeWarning is warn-only text: it names the role, tier and tool, and stays quiet inside the tier or for unknown roles and tools", () => {
+  const explore = ["Read", "Grep", "Glob"], coder = ["Read", "Edit", "Bash"];
+  assert.match(scopeWarning("Explore", explore, "Bash") ?? "", /Explore \(read tier\) used Bash, which needs the write tier/);
+  assert.equal(scopeWarning("coder", coder, "Edit"), undefined);
+  assert.match(scopeWarning("coder", coder, "WebFetch") ?? "", /needs the full tier/);
+  assert.equal(scopeWarning("general-purpose", undefined, "Bash"), undefined);
+  assert.equal(scopeWarning("Explore", explore, "Mystery"), undefined);
+});

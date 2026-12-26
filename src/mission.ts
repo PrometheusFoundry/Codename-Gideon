@@ -6,19 +6,24 @@ import { checkDispatch } from "./outcomes";
 import { checkCommand } from "./cmdguard";
 import { appendOutcome } from "./outlog";
 import { cleanPatterns, projectFolder, vaultProjectDir } from "./patterns";
+import { family, independenceGap } from "./independence";
 import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, countsAsWork, interruptedByRestart } from "./liveness";
 import { claudeDown } from "./router";
 import { classifyTask, routeFor } from "./classify";
 import { engineeringHint } from "./capabilities/select";
 import { missionGates, gateLine } from "./capabilities/facts";
-import { isAsking } from "./stall";
-import { budgetLevel, taskBudgetVerdict, budgetMessage, startOfLocalDay, claudeSpend, isFreeModelId } from "./budget";
+import { isAsking, quietSub, QUIET_MS } from "./stall";
+import { budgetLevel, taskBudgetVerdict, budgetMessage, startOfLocalDay, claudeSpend } from "./budget";
 import { fromMission, withGit } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
 import { saveCheckpoint } from "./checkpointio";
 import { recordCorrection, missionFinished } from "./memoryio";
+import { reportProblems } from "./handoffcheck";
+import { personaFor } from "./personas";
+import { complexity, escalation } from "./complexity";
+import { runRow } from "./runrows";
 import { summarizeGea, type GeaRecord, type GeaSummary } from "./geaevidence";
-import { MAX_ACS, parseAcs, missingAcs, evidenceRows, missionVerdict, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, blockedAt, blockedKey, type GitSnap } from "./evidence";
+import { MAX_ACS, parseAcs, missingAcs, evidenceRows, missionVerdict, geaGap, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, blockedAt, blockedKey, type GitSnap } from "./evidence";
 
 // A mission: one Claude Code session is the orchestrator. It plans, delegates to sub-agents it spawns itself on the
 // cheapest model that can do each job, reviews, and reports. Gideon launches it with a lean team, rules that keep
@@ -172,7 +177,7 @@ const freeNote = (routes: string) => `${FREE_MARK} you are NOT running on Claude
 // ---------- types ----------
 export interface SubCard {
   id: string; nodeId?: string; type: string; model: string; description: string; status: "running" | "done";
-  startedAt: number; endedAt?: number; tools: Record<string, number>; result?: string; file?: string; tokens?: number;
+  startedAt: number; endedAt?: number; tools: Record<string, number>; result?: string; file?: string; tokens?: number; logged?: boolean /* its run row is written */; lastAt?: number /* last tool call */; stalled?: boolean /* flagged quiet: advice only, nothing was stopped */;
 }
 interface TokenRow { file: string; by_model: Record<string, { input: number; output: number; cache_read: number; cache_write: number }> }
 interface Mission {
@@ -231,6 +236,8 @@ export interface MissionHost {
   failover(why: string): Promise<boolean>; // Claude is unavailable: move to free models, unless the user turned that off
   setFree(on: boolean): Promise<void>;     // the user's switch: free models only, or back to Claude
   engineeringOff?(): string[]; // ids of the briefs that are off
+  requireIndependent?(): boolean; // Settings → requireIndependent: a risky code change cannot be verified when the reviewer is the coder's model family (off = warning only)
+  requireGea?(): boolean;     // Settings → requireGea: a code change cannot be verified without a trusted GEA record (off = warning only)
   engineering?(): boolean;    // Settings → engineering layer: append capability briefs to dispatches
   routes(): string;           // which free model serves which tier, for the orchestrator
   taskTokens?(): number;      // Settings → per-task Claude token cap (0 or missing = none)
@@ -262,7 +269,6 @@ const arg = (a: string) => (isWin ? crt(a) : sq(a));
 
 const fresh = (t: { input: number; output: number; cache_write: number }) => t.input + t.output; // fresh = input+output; cache reads and writes count as cached, as in usage.ts
 const fmt = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
-const family = (model: string) => (isFreeModelId(model) ? "free" : /opus/i.test(model) ? "opus" : /sonnet/i.test(model) ? "sonnet" : /haiku/i.test(model) ? "haiku" : /fable/i.test(model) ? "fable" : "other");
 // Sonnet 5.5 is the default orchestrator (user decision 2026-12-13, docs/integrations/model-layout-2026-12.md): same pass rate as Opus 5.5 on the 8-task bench at ~37% less cost; Opus won only the refactor.
 export const DEFAULT_ORCHESTRATOR = "claude-sonnet-5-6";
 const MODEL_LABEL: Record<string, string> = { "claude-sonnet-5-6": "Sonnet 5.6 (GIDEON default)", "claude-sonnet-5-5": "Sonnet 5.5 (measured on the 12-13 bench)", "claude-opus-5-5": "Opus 5.5 (refactors, architecture)", "claude-opus-5-6": "Opus 5.6 (judgment, vision, large refactors)", sonnet: "Sonnet", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
@@ -463,6 +469,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       unhookedSince = undefined; host.save(); render(); host.edges(); return;
     }
     if (!id) return;
+    for (const s of c.subs) if (quietSub(s, Date.now())) { s.stalled = true; host.notify(id, "Sub-agent quiet", `${s.type} has made no tool call for ${Math.round(QUIET_MS / 60000)} minutes. Nothing was stopped; PHOENIX can check it, or press Stop.`, true); host.save(); }
     if (c.status !== "stopped" && !c.capped) {
       if (countsAsWork(host.busy(id), host.hooked(id))) c.sends ||= 1; // work typed straight into the console counts as work
       // Claude Code fires no hook until the folder is trusted. After the first hook the same words on screen are output (a grep of this very code), not a question.
@@ -617,6 +624,13 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     } catch { /* the run log and the chat report still say what happened */ }
   }
 
+  /** A task key that stays unique when a console reuses its id for the next task. */
+  const taskKey = (c: Mission) => `${c.id}-${c.startedAt.toString(36)}`;
+  /** One run row per sub-agent, once each. A run that never finished is written as stopped, so failed attempts and their cost stay in the scoreboard. */
+  function logRuns(c: Mission, subs = c.subs, key = taskKey(c)) { // task end passes what it captured before the token scan: a new task may have reset c by then
+    if (!host.cwd) return;
+    for (const card of subs) if (!card.logged) { card.logged = true; appendOutcome(host.cwd, runRow(card, c.id, key, (c.tokens ?? []).find((r) => card.file && r.file === card.file)?.by_model)); }
+  }
   async function writeRunLog(c: Mission, outcome: string, byModel: Record<string, number> = {}, verdict?: string) {
     void writeTaskRecord(c, verdict ?? outcome, c.status === "ready" ? "done" : undefined); // a standing session is back to "ready" once a task ends
     const hm = (t: number) => new Date(t).toTimeString().slice(0, 5);
@@ -659,7 +673,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       const ti = b.tool_input ?? {};
       const dc = checkDispatch(ti, ROSTER);
       if (dc.warnings.length) c.warnings = (c.warnings ?? 0) + dc.warnings.length;
-      appendOutcome(host.cwd, { kind: "dispatch", mission: c.id, role: dc.role, persona: dc.persona, model: dc.model, warnings: dc.warnings });
+      const esc = escalation(ROSTER[dc.role]?.model, ti.model); // advice only: the score and the step-up are logged, nothing is changed
+      appendOutcome(host.cwd, { kind: "dispatch", mission: c.id, task: taskKey(c), role: dc.role, persona: dc.persona, model: dc.model, warnings: dc.warnings, score: complexity(ti.prompt || ti.description).score, ...(esc ? { escalation: esc } : {}) });
       calls.push({ type: ti.subagent_type || "general-purpose", model: ti.model, description: String(ti.description || ti.prompt || "").slice(0, 160) });
       const acs = parseAcs(String(ti.prompt ?? "")); // Phase 4: criteria GIDEON numbered in its briefs; the first wording of each AC wins
       if (Object.keys(acs).length) { c.acs = Object.fromEntries(Object.entries({ ...acs, ...(c.acs ?? {}) }).slice(0, MAX_ACS)); host.save(); }
@@ -668,7 +683,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (event === "working" && !b.agent_id && WRITE_TOOLS.has(b.tool_name)) c.wrote = true; // the hook body has agent_id only for a sub-agent's own tool calls, so this is the orchestrator's
     if (event === "working" && b.agent_id) {
       const card = c.subs.find((s) => s.id === b.agent_id);
-      if (card && b.tool_name) { card.tools[b.tool_name] = (card.tools[b.tool_name] ?? 0) + 1; if (card.nodeId) host.refresh(card.nodeId); }
+      if (card && b.tool_name) { card.lastAt = Date.now(); card.stalled = false; card.tools[b.tool_name] = (card.tools[b.tool_name] ?? 0) + 1; if (card.nodeId) host.refresh(card.nodeId); }
       return;
     }
     if (event === "sub-start" && b.agent_id) {
@@ -690,6 +705,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       card.endedAt = Date.now();
       card.result = String(b.last_assistant_message ?? "").trim().slice(0, 2400); // room for the EVIDENCE lines at the end of a verifier's report
       card.file = String(b.agent_transcript_path ?? "").split(/[\\/]/).pop()?.replace(/\.jsonl$/, "");
+      const claim = reportProblems(card.result); // a VERIFIED claim needs a GEA record id; recorded as a warning, nothing is blocked here
+      if (claim.length && host.cwd) appendOutcome(host.cwd, { kind: "review", mission: c.id, role: card.type || "unknown", persona: personaFor(card.type || "").name, model: card.model || "unknown", warnings: claim.map((p) => "report: " + p) });
       if (card.nodeId) host.refresh(card.nodeId);
       host.save(); render(); host.edges();
       updateTokens();
@@ -755,13 +772,19 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     c.summary = onFree ? `A free model's report, not checked by Claude: ${summary}` : summary; // qwen3.5:0.8b reported done with the test still failing (2026-10-31)
     // Done counts only with evidence: a tester pass and, when code changed, a reviewer SPEC pass (audit C3). No sub-agents = a chat answer.
     const acIds = Object.keys(c.acs ?? {}).sort((a, b) => +a.slice(3) - +b.slice(3));
-    const verdict = missionVerdict(c.subs, c.wrote, acIds, c.gea);
+    const enforceGea = !!host.requireGea?.();
+    const enforceIndep = !!host.requireIndependent?.();
+    const indepNote = independenceGap(c.task, c.subs);
+    let verdict = missionVerdict(c.subs, c.wrote, acIds, c.gea, enforceGea);
+    if (verdict === "verified" && indepNote && enforceIndep) verdict = "unverified";
+    const geaNote = verdict !== "failed" && missionVerdict(c.subs, c.wrote, acIds, c.gea) === "verified" ? geaGap(c.subs, c.wrote, c.gea) : undefined; // would be verified on the text rule alone, but has no GEA backing
     c.gates = host.engineering?.() ? gateLine(missionGates({ task: c.task, subs: c.subs, wrote: c.wrote, covered: !!c.gitBefore, acIds })) : undefined; // information only: the verdict above is not changed
     const missing = verdict === "unverified" && acIds.length ? missingAcs(c.subs, acIds) : []; // no sub-agents: a plain answer unless the orchestrator itself wrote files
-    if (verdict !== "verified") c.summary = `${verdictLabel(verdict)}${missing.length ? ` (no verifier PASS for ${missing.join(", ")})` : ""}: ${c.summary || answerBefore(lines, at)}`;
+    if (verdict !== "verified" || geaNote || indepNote) c.summary = `${verdictLabel(verdict)}${missing.length ? ` (no verifier PASS for ${missing.join(", ")})` : ""}${geaNote ? ` (${geaNote}${enforceGea ? "" : "; warning only"})` : ""}${indepNote ? ` (${indepNote}${enforceIndep ? "" : "; warning only"})` : ""}: ${c.summary || answerBefore(lines, at)}`;
     c.status = c.chat ? "ready" : "done";
     c.endedAt = Date.now();
     if (c.task) host.report(`**GIDEON finished${verdict === "verified" ? "" : ` (${verdictLabel(verdict)})`}:** ${c.task}\n\n${c.summary || answerBefore(lines, at)}`);
+    const subs0 = c.subs, key0 = taskKey(c), start0 = c.startedAt, end0 = c.endedAt!, gea0 = c.gea;
     const base0 = c.base, task0 = c.task; // a new task may start during the await and reset base/capLevel
     updateTokens().then(() => {
       if (c.task === task0 && c.base === base0) checkTaskCap(c);
@@ -778,7 +801,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       writeRunLog(c, verdictLabel(verdict), byModel, verdict);
       // Phase 5: every 5th finished mission, EVOLVE's learning pass drafts proposals from the outcomes log (never approves; fails silently).
       void missionFinished(host.vault(), `${host.cwd}/.paddock/gideon-outcomes.jsonl`).catch(() => {});
-      appendOutcome(host.cwd, { kind: "mission", mission: c.id, role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500) });
+      logRuns(c, subs0, key0);
+      appendOutcome(host.cwd, { kind: "mission", mission: c.id, task: key0, ...(gea0 ? { gea: gea0.id } : {}), secs: Math.max(0, Math.round((end0 - start0) / 1000)), role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500), ...(geaNote || indepNote ? { warnings: [...(geaNote ? ["no-gea-backing: " + geaNote] : []), ...(indepNote ? ["not-independent: " + indepNote] : [])] } : {}) });
     });
     host.notify(c.masterId, "Mission done", c.summary || "Finished", true); // it rings, so you know…
     host.settle(c.masterId); // …but finishing isn't "needs you": settle after notify, which marks the card
@@ -909,7 +933,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (c.masterId && host.exists(c.masterId)) b("Console", () => host.focus(c.masterId!));
     if (active()) b("Stop", async () => {
       if (!(await ask("Stop this mission? The orchestrator console stays open.", { kind: "warning" }))) return;
-      c.status = "stopped"; c.endedAt = Date.now(); host.save(); render(); host.edges();
+      c.status = "stopped"; c.endedAt = Date.now(); logRuns(c); host.save(); render(); host.edges();
     });
     else b(c.capped ? "New session (confirm)" : c.chat || c.status === "stopped" ? "Restart orchestrator" : "New mission", () => void newSession(), "primary");
     box.append(head);

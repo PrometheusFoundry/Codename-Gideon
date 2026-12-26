@@ -10,19 +10,20 @@ const CODE_AGENTS = new Set(["coder", "quick-edit"]);
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs|rs|py|go|java|kt|cs|cpp|cc|c|h|hpp|rb|php|swift|vue|svelte|css|scss|html|sql|sh|ps1|toml|ya?ml|json)\b/i, ANYFILE = /\.[a-z0-9]{1,5}\b/i;
 /** Conservative: any editor run counts as a code change unless every file its reports name is a non-source file (e.g. check.txt). */
 const codeChangedBy = (r: string[]) => r.length > 0 && (!r.some((t) => ANYFILE.test(t)) || r.some((t) => SOURCE.test(t)));
+const OR = String.raw`(?!\s*(?:,|/|\bor\b)\s*(?:pass|fail|not-run)\b)`; // appended to a verdict pattern; // "pass or fail", "pass, fail or not-run": a copied format line, not a verdict
 const last = (subs: SubRecord[], type: string) => subs.filter((s) => s.type === type && s.status === "done" && s.result).at(-1)?.result;
 
 /** Tester prompt: "pass or fail" first, "status is pass, fail or not-run". The latest run wins (a rerun after a fix). */
 function testsOf(text?: string): Check {
   // Every line that leads with a verdict; "pass 160" / "fail 7" are node's summary counts, not verdicts. Any fail fails.
-  const all = [...(text ?? "").matchAll(/^\W*(?:status\W*)?(pass|fail|not-run)\b(?![ \t]*\d)(?![ \t]*:[ \t]*0\b)(?!-)/gim)].map((m) => m[1].toLowerCase());
+  const all = [...(text ?? "").matchAll(new RegExp(String.raw`^\W*(?:status\W*)?(pass|fail|not-run)\b(?![ \t]*\d)(?![ \t]*:[ \t]*0\b)(?!-)` + OR, "gim"))].map((m) => m[1].toLowerCase());
   return all.includes("fail") ? "fail" : all.at(-1) === "pass" ? "pass" : "none";
 }
 /** Reviewer prompt: "SPEC: pass or fail, QUALITY: pass or fail". Accepts "SPEC PASS" too. Any fail fails; pass needs SPEC pass. */
 function reviewOf(text?: string): Check {
   if (!text) return "none";
-  const spec = /\bSPEC\W{0,6}(pass|fail)/i.exec(text)?.[1].toLowerCase();
-  const qual = /\bQUALITY\W{0,6}(pass|fail)/i.exec(text)?.[1].toLowerCase();
+  const spec = new RegExp(String.raw`\bSPEC\W{0,6}(pass|fail)\b` + OR, "i").exec(text)?.[1].toLowerCase();
+  const qual = new RegExp(String.raw`\bQUALITY\W{0,6}(pass|fail)\b` + OR, "i").exec(text)?.[1].toLowerCase();
   return spec === "fail" || qual === "fail" ? "fail" : spec === "pass" ? "pass" : "none";
 }
 

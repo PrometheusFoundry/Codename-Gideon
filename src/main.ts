@@ -617,7 +617,12 @@ const branches = new Map<string, string>();
 // changed or after a minute. A hidden window skips the tick. A worktree has a .git file, not a folder: its HEAD read fails and git runs every tick.
 const branchState = new Map<string, { head: string; at: number; label: string }>();
 async function branchLabel(cwd: string) {
-  const head = await invoke<string>("read_text", { path: `${cwd}/.git/HEAD` }).catch(() => null);
+  const rd = (f: string) => invoke<string>("read_text", { path: `${cwd}/.git/${f}` }).catch(() => "");
+  let head: string | null = await invoke<string>("read_text", { path: `${cwd}/.git/HEAD` }).catch(() => null);
+  if (head !== null) { // a commit moves refs/heads/<branch>, a fetch or push moves refs/remotes/origin/<branch>: both change the ahead/behind label
+    const ref = head.match(/^ref: (refs\/heads\/.+)$/m)?.[1];
+    if (ref) head += (await Promise.all([rd(ref), rd(ref.replace("refs/heads/", "refs/remotes/origin/"))])).join("|");
+  }
   const prev = branchState.get(cwd);
   if (head !== null && prev && prev.head === head && Date.now() - prev.at < 60_000) return prev.label;
   const r = await invoke<{ code: number; stdout: string }>("run_cmd", { cwd, program: "git", args: ["--no-optional-locks", "status", "-sb", "-uno"], stdin: null })
@@ -636,6 +641,7 @@ async function updateBranch() {
   if (JSON.stringify([...branches]) !== before) renderSidebar(); // the sidebar is rebuilt only when a label changed
 }
 setInterval(updateBranch, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { void updateBranch(); void updatePorts(); } }); // catch up at once after a hidden spell
 
 function mountBoard(b: Board) {
   const w = document.createElement("div");

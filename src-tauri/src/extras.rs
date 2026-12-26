@@ -781,11 +781,12 @@ pub async fn claude_usage(dirs: Vec<String>, since: String) -> Vec<UsageRow> {
     }
     // Off the async worker: a cold scan reads transcripts for a while. Transcripts untouched since `since` are skipped and parsed ones are cached by (size, mtime).
     tauri::async_runtime::spawn_blocking(move || {
-        static CACHES: Mutex<Option<HashMap<String, gideon_core::claudeusage::Cache>>> = Mutex::new(None);
+        static CACHES: Mutex<Option<HashMap<String, Arc<Mutex<gideon_core::claudeusage::Cache>>>>> = Mutex::new(None);
         let key = roots.iter().map(|r| r.to_string_lossy().into_owned()).collect::<Vec<_>>().join("|");
-        let mut g = CACHES.lock().unwrap_or_else(|e| e.into_inner());
-        let cache = g.get_or_insert_with(HashMap::new).entry(key).or_default();
-        gideon_core::claudeusage::scan_cached(&roots, &since, cache).into_iter()
+        // The map lock is brief; each folder set has its own lock, so one slow cold scan does not hold up the others.
+        let cache = CACHES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).entry(key).or_default().clone();
+        let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+        gideon_core::claudeusage::scan_cached(&roots, &since, &mut cache).into_iter()
             .map(|r| UsageRow { day: r.day, project: r.project, input: r.input, output: r.output, cache_read: r.cache_read, cache_write: r.cache_write })
             .collect()
     }).await.unwrap_or_default()

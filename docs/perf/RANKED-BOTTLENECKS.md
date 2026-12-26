@@ -35,3 +35,20 @@ Both costs are process spawns (about 250 to 900 ms each on this machine, noisy),
 | `updatePorts` (netstat) | 1 spawn every 8 s = 450/h, always | 0 when the window is hidden or no console runs |
 
 Checks: `tsc --noEmit` clean; 490 JS tests pass. App behaviour NOT RUN (no build or launch). Worktree repos (a `.git` file, not a folder) fall back to git on every tick.
+
+## Review and evaluation before shipping (2026-12-26)
+
+Flame graphs (phase profiles from timers, not a sampling profiler; the BEFORE profile uses a leaner read loop than the old code, so it shows 2.3 s where the old call took 6.5 to 8.9 s):
+- claude-usage-before.svg: 1.6 GB, 782 transcripts. Reading lines from disk 54%, JSON parse 22%, opening files 9%.
+- claude-usage-after-cold.svg (empty cache, 1-day window): 663 ms, listing 199 ms plus parsing 36 in-window transcripts 445 ms.
+- claude-usage-after-warm.svg (every call after the first): 186 ms, directory listing 165 ms (89%). The next 10x would need a different way to find changed files, for example a directory watcher.
+
+Rerun on a frozen 2-day copy (146 MB, parity true for every variant): typed 3.2x, cached cold 155 ms, cached warm 6.2 ms (75x vs the old 467 ms). On the full 1.6 GB live data set: 8,865 ms before, 164 ms warm.
+
+Independent review (static read; one finding fixed each):
+1. Ahead/behind stayed stale up to 60 s after a commit, because HEAD does not change. FIXED: the change signature now also reads refs/heads/<branch> and refs/remotes/origin/<branch>.
+2. Nothing refreshed on return from a hidden window. FIXED: a visibilitychange handler runs both polls at once.
+3. One mutex was held for the whole scan, so a cold scan blocked other callers. FIXED: one lock per folder set; the map lock is brief.
+4. Cache keeps entries of files that later age out of the window (a few MB). Left as is.
+5. read_text may reject a project folder that was never granted; the code then runs git every tick (slower, never wrong). UNVERIFIED which projects are in scope.
+Data correctness: no bug found; parity checked by test and by reading the code against the old algorithm.

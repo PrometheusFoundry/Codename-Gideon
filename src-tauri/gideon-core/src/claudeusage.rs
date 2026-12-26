@@ -51,7 +51,8 @@ pub fn legacy_scan(roots: &[PathBuf], since: &str) -> Vec<UsageRow> {
 }
 
 /// Days since 1970-01-01 for a `YYYY-MM-DD` string. None when it does not parse.
-fn day_number(s: &str) -> Option<i64> {
+#[doc(hidden)]
+pub fn day_number(s: &str) -> Option<i64> {
     let (y, m, d) = (s.get(0..4)?.parse::<i64>().ok()?, s.get(5..7)?.parse::<i64>().ok()?, s.get(8..10)?.parse::<i64>().ok()?);
     let (yy, mm) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
     let era = yy.div_euclid(400);
@@ -62,7 +63,8 @@ fn day_number(s: &str) -> Option<i64> {
 
 /// True when a transcript last written before `since` (minus one day of clock-skew slack) cannot hold a line on or after it:
 /// a line is stamped before the write that stores it.
-fn too_old(mtime: std::time::SystemTime, since_day: Option<i64>) -> bool {
+#[doc(hidden)]
+pub fn too_old(mtime: std::time::SystemTime, since_day: Option<i64>) -> bool {
     let Some(sd) = since_day else { return false };
     let Ok(d) = mtime.duration_since(std::time::UNIX_EPOCH) else { return false };
     ((d.as_secs() / 86_400) as i64) < sd - 1
@@ -130,7 +132,8 @@ fn parse_line(line: &str) -> Option<Entry> {
 }
 
 /// Usage lines of one transcript. Stops at the first unreadable line, like the original `lines().map_while(Result::ok)`.
-fn parse_file(path: &Path) -> Vec<Entry> {
+#[doc(hidden)]
+pub fn parse_file(path: &Path) -> Vec<Entry> {
     let Ok(file) = std::fs::File::open(path) else { return vec![] };
     let mut r = BufReader::with_capacity(1 << 17, file);
     let (mut buf, mut out) = (String::new(), vec![]);
@@ -151,7 +154,8 @@ fn project_of(root: &Path, f: &Path) -> String {
 }
 
 /// `.jsonl` files with size and mtime, taken from the directory listing itself (no second stat per file on Windows).
-fn jsonl_meta(dir: &Path, out: &mut Vec<(PathBuf, u64, SystemTime)>) {
+#[doc(hidden)]
+pub fn jsonl_meta(dir: &Path, out: &mut Vec<(PathBuf, u64, SystemTime)>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let Ok(ft) = e.file_type() else { continue };
         if ft.is_symlink() { continue; }

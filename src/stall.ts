@@ -36,3 +36,8 @@ export function loopVerdict(sigs: string[]): "ok" | "warn" | "nudge" | "alert" {
 }
 
 export const NUDGE_TEXT = "You seem to be repeating the same steps. Report progress, the blocker, or verification evidence, then change approach.";
+
+export const QUIET_MS = 10 * 60_000; // a running sub-agent with no tool call for this long is flagged, never stopped
+/** A running sub-agent that has made no tool call for QUIET_MS and was not flagged yet. lastAt falls back to startedAt. */
+export const quietSub = (s: { status: string; startedAt: number; lastAt?: number; stalled?: boolean }, now: number, limit = QUIET_MS) =>
+  s.status === "running" && !s.stalled && now - (s.lastAt ?? s.startedAt) >= limit;

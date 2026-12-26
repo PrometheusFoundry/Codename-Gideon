@@ -9,7 +9,8 @@ import { openInBrowser } from "./nodes";
 import { nvidiaReady, ollamaHas } from "./router";
 import { CODE_EXT, buildGraph, vaultNoteFor, type NFile, type NGraph } from "./neural";
 import { mountNeural, type NeuralView } from "./neuralview";
-import { crewRecord } from "./agentstats";
+import { crewRecord, qualityStats, qualityTrend, type Quality, type Trend } from "./agentstats";
+import { scoreboardHtml } from "./scoreboard";
 import { workflowStore, workflowIo } from "./workflowio";
 import { startWorkflow, drive, stepPrompt, stepVerdict, verifyStep } from "./workflowexec";
 import { ready as wfReady } from "./workflow";
@@ -706,6 +707,11 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   }
   let recFor: typeof outcomes | null = null, rec: ReturnType<typeof crewRecord> = {};
   const record = () => (recFor === outcomes ? rec : (rec = crewRecord((recFor = outcomes))));  // outcomes is only ever reassigned, so the array identity is a safe cache key
+  let qFor: typeof outcomes | null = null, quality: Quality[] = [], trend: Record<string, Trend> = {};
+  function scoreboardPanel() { // same cache rule as record(): recompute only when the outcomes array was replaced
+    if (qFor !== outcomes) { quality = qualityStats(outcomes); trend = qualityTrend(outcomes, Date.now()); qFor = outcomes; }
+    return card("Agent scoreboard", `${quality.length} agent${quality.length === 1 ? "" : "s"}`, scoreboardHtml(quality, trend, esc));
+  }
   const pushCrew = () => matrix?.set(crewView(hives(), hiveProj, record()), ago);
   function flowPanel() {
     const sel = pickHive(hives());
@@ -913,7 +919,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return head ? `<i class="gdColDot"></i><h3>${col.title}</h3><span class="gdCount">${cs.length}</span>` : cs.length ? cs.map(cardHtml).join("") : `<div class="gdColEmpty">${svg(id === "done" ? "check" : id === "needs" ? "hand" : "agile", 18)}<span>${EMPTY[id]}</span></div>`;
   };
   const panel = (name: string) => name === "chips" ? chips() : name === "homeCards" ? homeCards() : name.startsWith("col:") ? colPanel(name.slice(4), false) : name.startsWith("colh:") ? colPanel(name.slice(5), true) : name === "sprint" ? sprint() : name === "agileBar" ? agileBar() : name === "agileTable" ? tablePanel() : name === "neuralBar" ? neuralBar() : name === "tasksBar" ? tasksBar() : name === "tasksList" ? tasksList() : name === "procBar" ? procBar() : name === "procList" ? procList() : name === "budget" ? budgetCard() : name === "providers" ? providerCards() : name === "knowHead" ? knowHead() : name === "memBar" ? memBar() : name === "memList" ? memList() : name === "activityBar" ? activityBar() : name === "activityList" ? activityList() : name === "insp" ? inspector() : panel2(name);
-  const panel2 = (name: string) => (({ projNav, shellNav, shellFoot, projHead, projArch, crumb, status: statusCells, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: () => chatLog(), dockLog: () => chatLog(""), dockApr, queue: () => queue(false), queueFull: () => queue(true), models, assurance: assurancePanel, usageClaude, usagePeriods, usageModels, usageDaily, workflows, wfRuns: () => wfRunsPanel(page === "project" ? projCwd : ""), roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
+  const panel2 = (name: string) => (({ projNav, shellNav, shellFoot, projHead, projArch, crumb, status: statusCells, pHead, pGideon, pOverview, pQueue, pThreads, pFilesPanel, pLangflow, pSettings, chatlog: () => chatLog(), dockLog: () => chatLog(""), dockApr, queue: () => queue(false), queueFull: () => queue(true), models, assurance: assurancePanel, scoreboard: scoreboardPanel, usageClaude, usagePeriods, usageModels, usageDaily, workflows, wfRuns: () => wfRunsPanel(page === "project" ? projCwd : ""), roster, audit: () => auditPanel(false), auditFull: () => auditPanel(true), hiveBar, flow: flowPanel, knowledge, approval, banner, topbar }) as Record<string, () => string>)[name]?.() ?? "";
 
   function projHead() {
     return `<div class="gdPHead"><small>Projects</small><span class="grow"></span><button data-act="pnew" title="New project">+</button><button data-act="popen" title="Open an existing folder">${svg("doc", 13)}</button></div>`;
@@ -1051,7 +1057,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (page === "assurance") return `${pageHead("Assurance", "Verification evidence from each project's .gea records: the latest verdict, what failed or did not run, and whether the evidence chain is intact. Read-only.")}<div class="gdFull"><section class="gdCard" data-panel="assurance"></section></div>`;
     if (page === "activity") return `${pageHead("Activity & Logs", "A timeline of events, alerts and handoffs, newest first.")}<div class="gdFull"><section class="gdCard"><div class="gdSegs gdSegsBar" data-panel="activityBar"></div><div data-panel="activityList"></div></section></div>`;
     if (page === "workflows") return `<h1 class="gdH1">Workflows</h1><div class="gdFull"><section class="gdCard gdMxSec"><header class="gdHead gdMxBar" data-panel="hiveBar"></header><div data-matrix></div>
-      <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("flow")}${P("wfRuns")}${P("workflows")}</div>`;
+      <div class="gdLegend">${(["running", "waiting", "queued", "failed", "done", "idle"] as const).map((s) => `<span class="s-${s}"><i></i>${{ running: "Working", waiting: "Needs you", queued: "Queued", failed: "Failed", done: "Done", idle: "Standby" }[s]}</span>`).join("")}<span class="mut">Hover an agent for its task and model · click to inspect</span></div></section>${P("scoreboard")}${P("flow")}${P("wfRuns")}${P("workflows")}</div>`;
     if (page === "knowledge") return `${pageHead("Knowledge", "Your vault and the project's code and docs, wired into one map. Click a neuron to read it.")}<div class="gdFull"><section class="gdCard gdVaultCard" data-panel="knowHead"></section><section class="gdCard gdNeuralCard"><header class="gdHead gdNeuralBar" data-panel="neuralBar"></header><div class="gdNeural" data-neural></div></section>${P("knowledge")}<section class="gdCard gdMemCard"><header class="gdHead"><h3>Memory</h3><span class="grow"></span><label class="gdSearch">${svg("search", 14)}<input id="gdMemQ" type="search" placeholder="Search memory" value="${esc(memQ)}" autocomplete="off" aria-label="Search memory" /></label><button class="gdBtn" data-mem="refresh">Refresh</button></header><div class="gdTBar" data-panel="memBar"></div><div data-panel="memList"></div></section></div>`;
     const one = ({ agents: P("roster"), workflows: P("workflows") } as Record<string, string>)[page];
     return `<h1 class="gdH1">${NAV.find((n) => n[0] === page)![1]}</h1><div class="gdFull">${one}</div>`;

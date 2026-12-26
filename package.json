@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "check": "node scripts/check.mjs",
     "impacted": "node scripts/impacted-tests.mjs",
+    "context": "node --experimental-strip-types scripts/contextpack.ts",
     "gate": "node scripts/gate.mjs",
     "lint": "oxlint src scripts tests",
     "board:audit": "node --experimental-strip-types scripts/board-audit.ts",

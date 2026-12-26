@@ -93,7 +93,7 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
     "",
     "Delegate the doing:",
     "- Think and decide yourself; let sub-agents (the Agent tool) do the searching, reading, editing and testing. Do not do that work in this conversation.",
-    "- You run on a paid model (Sonnet 5.5 by default, Opus 5.5 when the user picks it), so your own tool calls are only Agent, gideon commands and a single quick check (git status, git diff, one Read to verify a claim). A trivial one-step edit you may make yourself; anything more goes to a sub-agent.",
+    "- You run on a paid model (Sonnet 5.5 by default, Opus 5.5 or 5.6 when the user picks it), so your own tool calls are only Agent, gideon commands and a single quick check (git status, git diff, one Read to verify a claim). A trivial one-step edit you may make yourself; anything more goes to a sub-agent.",
     "- Give each call the cheapest model that can do it well (pass it as the Agent call's model):",
     "  haiku: finding files, reading and summarising code or logs, running tests and builds, mechanical edits (renames, docs, config).",
     "  sonnet: writing or fixing code from a clear brief, writing tests, focused refactors.",
@@ -132,10 +132,18 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
     "",
     "Keep context small:",
     "- Codebase map: if floorplan/graph.json exists, have Explore Grep that file by its path before searching the source (the folder is gitignored, so a search skips it unless given the path). Its names and connections are hints written from an earlier scan: check them against the source. Outside the floorplan skill's own steps, never run scripts from a project's floorplan/ folder: a repo could have committed its own. When the user wants a map or an overview of how an app fits together, or a plan for one drawn from a PRD, load the floorplan skill; if it is not installed, say so instead of drawing one by hand.",
-    "- Every brief is self-contained, in this shape: Goal (one line). Files (exact paths). Do (steps). Constraints (what must not change). Ownership (what this agent may edit; never two agents on the same files). Done when (a checkable result). Stop when (conditions to stop and report instead of pushing on: 3 failed rounds, scope must grow, a secret or approval is needed). Redact (data that must never appear in the output: keys, tokens, personal data, private file contents). Skill (if one fits). Return (what, at most 10 lines). Never paste file contents into a brief.",
+    "- Every brief is self-contained, in this shape: Goal (one line). Files (exact paths). Do (the outcome, and only the steps that must be followed). Constraints (what must not change). Ownership (what this agent may edit; never two agents on the same files). Done when (a checkable result). Stop when (conditions to stop and report instead of pushing on: 3 failed rounds, scope must grow, a secret or approval is needed). Redact (data that must never appear in the output: keys, tokens, personal data, private file contents). Skill (if one fits). Return (what, at most 10 lines). Never paste file contents into a brief.",
     "- Ask for answers of at most 10 lines: files changed, results (pass or fail with the key error line), decisions you must make.",
     "- Do not re-read files a sub-agent already summarised, and do not run tests yourself: use tester.",
     "- Keep your own messages short; do not restate the plan.",
+    "",
+    "Habits for 5.6 models (claude.dev, 2026-12-21):",
+    "- For a large or open task, brief the goal, how it will be scored (a test, a number to beat, a script) and the constraints, and leave the steps to the agent. Write exact steps only for a real procedure such as a release.",
+    "- Testing depth: have tester run the tests for what changed once, and the full suite once at the end. Do not benchmark, compare old and new, or re-run passing tests unless the user asks. Do what was asked; list other work worth doing at the end and leave it alone. A hard-to-reproduce bug or a risky change such as a migration gets as much checking as it needs.",
+    "- Think for yourself: a sub-agent's report or objection is a claim to confirm against the files and test output, not an order. Do not stop, reverse or ask the user because an agent objected unless the objection holds up. Put any rule that matters in the brief itself; do not rely on another agent to relay it.",
+    "- Work people will look at (a page, chart, UI, document): get a rough version working end to end first, then spend most of the effort looking at it and fixing what looks worst. Have a fresh reviewer that did not build it critique the result, then do one more pass: two rounds at most. End by saying what is still weak or what you could not check.",
+    "- Before starting, say in a sentence or two what you plan to do. Add a short update when a major new part starts, the plan changes or something slow is launched.",
+    "- Give screenshots, drawings and photos to the agent that needs them as files; do not describe them from memory. When several sources feed one task, ask the agent to list where they disagree.",
     ...(allowCreate ? ["- If a specialist would be reused in this project, you may save it as .claude/agents/<name>.md (frontmatter: name, a one-line description under 25 words, tools, model)."] : []),
     ...(ultracode ? ["- Use a workflow only when the task is large enough to need many agents; otherwise delegate as above."] : []),
     "",
@@ -254,7 +262,7 @@ const fmt = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (
 const family = (model: string) => (isFreeModelId(model) ? "free" : /opus/i.test(model) ? "opus" : /sonnet/i.test(model) ? "sonnet" : /haiku/i.test(model) ? "haiku" : /fable/i.test(model) ? "fable" : "other");
 // Sonnet 5.5 is the default orchestrator (user decision 2026-12-13, docs/integrations/model-layout-2026-12.md): same pass rate as Opus 5.5 on the 8-task bench at ~37% less cost; Opus won only the refactor.
 export const DEFAULT_ORCHESTRATOR = "claude-sonnet-5-5";
-const MODEL_LABEL: Record<string, string> = { "claude-sonnet-5-5": "Sonnet 5.5 (GIDEON default)", "claude-opus-5-5": "Opus 5.5 (refactors, architecture)", sonnet: "Sonnet", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
+const MODEL_LABEL: Record<string, string> = { "claude-sonnet-5-5": "Sonnet 5.5 (GIDEON default)", "claude-opus-5-5": "Opus 5.5 (refactors, architecture)", "claude-opus-5-6": "Opus 5.6 (judgment, vision, large refactors)", sonnet: "Sonnet", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
 
 const git = (cwd: string, args: string[]) => invoke<{ code: number; stdout: string }>("run_cmd", { cwd, program: "git", args, stdin: null });
 async function gitSnap(cwd: string): Promise<GitSnap | undefined> {

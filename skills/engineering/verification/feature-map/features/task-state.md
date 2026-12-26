@@ -1,8 +1,8 @@
 ---
 id: task-state
 name: Task state, evidence and records
-files: src/taskstate.ts, src/evidence.ts, src/geaevidence.ts, src/taskrecord.ts, src/taskio.ts, src/outcomes.ts, src/outlog.ts, src/checkpoint.ts, src/checkpointio.ts, src/modelout.ts, src/wscheckpoint.ts, src/runlogio.ts, src/floorcheckpoint.ts, src/floorcheckpointui.ts, src/agentcontracts.ts, src/handoffcheck.ts
-tests: tests/taskstate.test.ts, tests/evidence.test.ts, tests/geaevidence.test.ts, tests/taskrecord.test.ts, tests/taskcontinuity.test.ts, tests/outcomes.test.ts, tests/modelout.test.ts, tests/wscheckpoint.test.ts, tests/floorcheckpoint.test.ts, tests/agentcontracts.test.ts, tests/handoffcheck.test.ts, tests/geagap.test.ts
+files: src/taskstate.ts, src/evidence.ts, src/geaevidence.ts, src/taskrecord.ts, src/taskio.ts, src/outcomes.ts, src/outlog.ts, src/checkpoint.ts, src/checkpointio.ts, src/modelout.ts, src/wscheckpoint.ts, src/runlogio.ts, src/floorcheckpoint.ts, src/floorcheckpointui.ts, src/agentcontracts.ts, src/handoffcheck.ts, src/complexity.ts, src/runrows.ts
+tests: tests/taskstate.test.ts, tests/evidence.test.ts, tests/geaevidence.test.ts, tests/taskrecord.test.ts, tests/taskcontinuity.test.ts, tests/outcomes.test.ts, tests/modelout.test.ts, tests/wscheckpoint.test.ts, tests/floorcheckpoint.test.ts, tests/agentcontracts.test.ts, tests/handoffcheck.test.ts, tests/geagap.test.ts, tests/complexity.test.ts, tests/runrows.test.ts, tests/qualitystats.test.ts
 verify: node scripts/gea.mjs verify --profile quick --task task-state
 nav: tasks
 ---
@@ -30,6 +30,8 @@ One state vocabulary for workers, Missions and the pipeline; the rule that done 
 - `src/floorcheckpoint.ts`
 - `src/floorcheckpointui.ts`
 - `src/agentcontracts.ts` (the written contract of each agent; the drift test checks it against ROSTER, scope.ts, personas.ts and AGENTS.md)
+- `src/complexity.ts` (DISPATCH advice: a 0 to 10 score and the step-up from a roster model; logged, never acted on)
+- `src/runrows.ts` (one outcomes row per finished sub-agent run: own verdict, seconds, estimated cost)
 - `src/handoffcheck.ts` (flags a VERIFIED report with no GEA record id; `geaGap` in evidence.ts is the same rule for a whole task, enforced when the `requireGea` setting is on)
 
 ## How it works

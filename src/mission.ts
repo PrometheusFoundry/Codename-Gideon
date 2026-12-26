@@ -19,6 +19,8 @@ import { saveCheckpoint } from "./checkpointio";
 import { recordCorrection, missionFinished } from "./memoryio";
 import { reportProblems } from "./handoffcheck";
 import { personaFor } from "./personas";
+import { complexity, escalation } from "./complexity";
+import { runRow } from "./runrows";
 import { summarizeGea, type GeaRecord, type GeaSummary } from "./geaevidence";
 import { MAX_ACS, parseAcs, missingAcs, evidenceRows, missionVerdict, geaGap, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, blockedAt, blockedKey, type GitSnap } from "./evidence";
 
@@ -662,7 +664,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       const ti = b.tool_input ?? {};
       const dc = checkDispatch(ti, ROSTER);
       if (dc.warnings.length) c.warnings = (c.warnings ?? 0) + dc.warnings.length;
-      appendOutcome(host.cwd, { kind: "dispatch", mission: c.id, role: dc.role, persona: dc.persona, model: dc.model, warnings: dc.warnings });
+      const esc = escalation(ROSTER[dc.role]?.model, ti.model); // advice only: the score and the step-up are logged, nothing is changed
+      appendOutcome(host.cwd, { kind: "dispatch", mission: c.id, task: c.id, role: dc.role, persona: dc.persona, model: dc.model, warnings: dc.warnings, score: complexity(ti.prompt || ti.description).score, ...(esc ? { escalation: esc } : {}) });
       calls.push({ type: ti.subagent_type || "general-purpose", model: ti.model, description: String(ti.description || ti.prompt || "").slice(0, 160) });
       const acs = parseAcs(String(ti.prompt ?? "")); // Phase 4: criteria GIDEON numbered in its briefs; the first wording of each AC wins
       if (Object.keys(acs).length) { c.acs = Object.fromEntries(Object.entries({ ...acs, ...(c.acs ?? {}) }).slice(0, MAX_ACS)); host.save(); }
@@ -785,7 +788,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       writeRunLog(c, verdictLabel(verdict), byModel, verdict);
       // Phase 5: every 5th finished mission, EVOLVE's learning pass drafts proposals from the outcomes log (never approves; fails silently).
       void missionFinished(host.vault(), `${host.cwd}/.paddock/gideon-outcomes.jsonl`).catch(() => {});
-      appendOutcome(host.cwd, { kind: "mission", mission: c.id, role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500), ...(geaNote ? { warnings: ["no-gea-backing: " + geaNote] } : {}) });
+      for (const card of c.subs) if (card.status === "done") appendOutcome(host.cwd, runRow(card, c.id, (c.tokens ?? []).find((r) => card.file && r.file === card.file)?.by_model)); // one row per sub-agent run
+      appendOutcome(host.cwd, { kind: "mission", mission: c.id, task: c.id, ...(c.gea ? { gea: c.gea.id } : {}), secs: Math.max(0, Math.round((c.endedAt! - c.startedAt) / 1000)), role: "orchestrator", persona: "GIDEON", model: c.model, verdict, tokens: Object.values(byModel).reduce((a, v) => a + v, 0), note: (c.summary ?? "").slice(0, 500), ...(geaNote ? { warnings: ["no-gea-backing: " + geaNote] } : {}) });
     });
     host.notify(c.masterId, "Mission done", c.summary || "Finished", true); // it rings, so you know…
     host.settle(c.masterId); // …but finishing isn't "needs you": settle after notify, which marks the card

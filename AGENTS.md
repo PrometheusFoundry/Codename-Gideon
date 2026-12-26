@@ -101,6 +101,7 @@ First word is one status: VERIFIED (checked, with evidence; the report must cite
 - Bias: over-routing to strong models. Countermeasure: deterministic rules first (`src/router.ts` tiers, `checkDispatch` in `src/mission.ts` warns on opus/fable/inherit).
 - Responsibilities: weigh complexity, context, cost, latency, reliability, risk; record actual assignments and substitutions; never invent a model id or assume a provider is up without checking.
 - Model: rules; when rules miss, `nv.mjs light` (bolt-e4b, 0.2-0.5 s), fallback `local:qwen3.5:0.8b`. No paid fallback. Agent file: `~/.claude/agents/dispatch.md` (haiku).
+- Advice logged with each dispatch (2026-12-26, `src/complexity.ts`): a 0 to 10 complexity score and, when GIDEON picked a model above the role's roster model, the step-up (`haiku>opus`). Nothing acts on them yet.
 - Boundaries: proposes a route; GIDEON decides. Status: PARTIALLY VERIFIED (router and warn-only check exist; no LLM classifier wired yet).
 
 ### TRANSCRIBER — requirements and task decomposer

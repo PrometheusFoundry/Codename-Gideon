@@ -42,3 +42,35 @@ export function crewRecord(rows: OutcomeIn[]): Record<string, Record5> {
   for (const s of agentStats(rows.filter((r) => r.role).map((r) => ({ ...r, role: personaFor(r.role).id })))) out[s.role] = { health: s.health, runs: s.runs, failed: s.failed };
   return out;
 }
+
+// ----- Quality, not volume: how often an agent's work ends verified, what that costs, how often it is redone or moved up -----
+// Reads kind "run" rows (one per finished sub-agent), "mission" rows (the task verdict) and "dispatch" rows (escalation). An agent is never ranked by how many tasks it ran.
+export type Quality = {
+  id: string; tasks: number; verified: number; verifiedRate?: number; runs: number; failedRuns: number;
+  costUsd?: number; costPerVerified?: number; rework: number /* share of tasks where this agent ran twice or more */;
+  escalations: number; avgSecs?: number; enough: boolean;
+};
+export const MIN_TASKS = 5; // below this the numbers are shown as "not enough data" and sorted last
+
+export function qualityStats(rows: OutcomeIn[]): Quality[] {
+  const verdictOf = new Map<string, string>();
+  for (const r of [...rows].sort((a, b) => a.at - b.at)) if (r.kind === "mission" && r.mission) verdictOf.set(r.mission, r.verdict);
+  const id = (role: string) => personaFor(role).id;
+  const by = new Map<string, { runs: OutcomeIn[]; esc: number }>();
+  const slot = (k: string) => by.get(k) ?? by.set(k, { runs: [], esc: 0 }).get(k)!;
+  for (const r of rows) {
+    if (r.kind === "run" && r.role) slot(id(r.role)).runs.push(r);
+    else if (r.kind === "dispatch" && r.role && r.escalation) slot(id(r.role)).esc++;
+  }
+  return [...by.entries()].map(([pid, { runs, esc }]) => {
+    const perTask = new Map<string, OutcomeIn[]>();
+    for (const r of runs) { const k = r.mission ?? r.task ?? `?${r.at}`; (perTask.get(k) ?? perTask.set(k, []).get(k)!).push(r); }
+    const judged = [...perTask.keys()].filter((k) => verdictOf.has(k)), verified = judged.filter((k) => verdictOf.get(k) === "verified").length;
+    const priced = runs.filter((r) => r.cost !== undefined), costUsd = priced.length === runs.length && runs.length ? priced.reduce((a, r) => a + (r.cost ?? 0), 0) : undefined;
+    const timed = runs.filter((r) => r.secs !== undefined);
+    return { id: pid, tasks: perTask.size, verified, verifiedRate: judged.length ? verified / judged.length : undefined, runs: runs.length, failedRuns: runs.filter((r) => BAD.test(r.verdict)).length,
+      costUsd, costPerVerified: costUsd !== undefined && verified ? costUsd / verified : undefined,
+      rework: perTask.size ? [...perTask.values()].filter((l) => l.length > 1).length / perTask.size : 0, escalations: esc,
+      avgSecs: timed.length ? timed.reduce((a, r) => a + (r.secs ?? 0), 0) / timed.length : undefined, enough: perTask.size >= MIN_TASKS };
+  }).sort((a, b) => Number(b.enough) - Number(a.enough) || (b.verifiedRate ?? -1) - (a.verifiedRate ?? -1) || (a.costPerVerified ?? Infinity) - (b.costPerVerified ?? Infinity) || a.id.localeCompare(b.id));
+}

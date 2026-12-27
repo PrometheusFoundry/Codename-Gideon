@@ -9,7 +9,7 @@ import { gatherProbes, listModels } from "./modelavail.ts";
 import { makeProbeDeps } from "./composerprobes.ts";
 import type { MissionRequest, ModelItem, Seg } from "./mentions.ts";
 import { CONTRACT } from "./agentcontracts.ts";
-import { PERSONAS, personaFor } from "./personas.ts";
+import { PERSONAS } from "./personas.ts";
 import { ROSTER } from "./mission.ts";
 import { circuits } from "./router.ts";
 import { routeHints } from "./agentstats.ts";
@@ -45,8 +45,8 @@ export function mountBox(host: HTMLElement, o: BoxOptions): Composer {
 }
 
 async function adviceFor(repo: string) {
-  const rows = await readOutcomes(repo);
-  return routeHints(rows, Object.fromEntries(agents().map((a) => [a.id, a.model])), (role) => personaFor(role).id);
+  const hints = routeHints(await readOutcomes(repo), Object.fromEntries(Object.entries(ROSTER).map(([k, a]) => [k, a.model])));
+  return Object.fromEntries(PERSONAS.flatMap((p) => (p.roster && hints[p.roster] ? [[p.id, hints[p.roster]]] : []))); // a persona gets its own roster role's record only
 }
 
 let seq = 0;

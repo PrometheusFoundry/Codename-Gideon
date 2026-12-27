@@ -45,6 +45,13 @@ pub async fn outcome_append(app: AppHandle, repo: String, row: Value) -> Result<
     .await
 }
 
+/// Read-only: the run log's chain status and its unfinished effects (runlog::scan, tested in gideon-core). Used once at start by PHOENIX (src/phoenix.ts); it writes nothing.
+#[tauri::command]
+pub async fn runlog_scan(app: AppHandle, repo: String) -> Result<Value, String> {
+    let roots = crate::extras::allowed_roots(&app);
+    tauri::async_runtime::spawn_blocking(move || runlog::scan(&mut ScopedIo(roots), &repo)).await.map_err(|e| e.to_string())?
+}
+
 /// Appends one row to the run log (runlog.rs). Paths go through ScopedIo, the same allowed-roots check as outcome_append; the row logic is tested in gideon-core (append_value). Like outcome_append this thin command has no test of its own: it needs a Tauri AppHandle. Best effort like the outcomes log: a failure is logged, never returned, so a floor action never stops on it.
 #[tauri::command]
 pub async fn runlog_append(app: AppHandle, repo: String, row: Value) -> Result<(), String> {

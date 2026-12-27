@@ -23,6 +23,7 @@ import { Ink } from "./ink";
 import { mountGraphify } from "./graphify";
 import { mountFloorplan } from "./floorplan";
 import { appendRun, effectId } from "./runlogio";
+import { phoenixScan, describe as phoenixDescribe, closeRow, notice as phoenixNotice, type Found } from "./phoenix";
 import { floorCheckpoint } from "./floorcheckpointui";
 import { mountAgents } from "./agents";
 import { mountOrchestrator, type OrchHost } from "./orchestrator";
@@ -919,6 +920,7 @@ function openQuick() {
     cmd("Tidy the board", "grid", tidy),
     cmd("Fit everything in view", "Ctrl+Shift+F", fitAll),
     cmd("Resume all stopped consoles", "", resumeAll),
+    cmd("Review interrupted actions", "run log", phoenixReview),
     cmd("New workspace", "Ctrl+Shift+T", () => newWorkspace(b.cwd)),
     cmd("New project", "", newProjectDialog),
     cmd("Open GIDEON command center", "", () => gideon?.show()),
@@ -3888,6 +3890,34 @@ async function closeFloor0(b: Board, deleteBranch: boolean): Promise<string[]> {
   save();
   return fails;
 }
+// ---------- PHOENIX step 1: actions the run log shows as started and never finished (read-only scan; a person closes each entry, nothing is retried) ----------
+let phoenixFound: Found[] = [];
+const appStartedAt = new Date().toISOString(); // an action that began after this is running now, not interrupted
+const phoenixScanNow = async () => { phoenixFound = await phoenixScan((c, a) => invoke(c, a), state.boards.flatMap((b) => [b.cwd, b.floor ? floorRepo(b) : ""]), appStartedAt); return phoenixFound; };
+async function phoenixCheck() {
+  const n = phoenixNotice(await phoenixScanNow());
+  if (!n) return;
+  logEvent("Interrupted actions or an untrusted run log found", undefined, "warn");
+  if (phoenixFound.some((f) => f.scan.interrupted.length)) await message(n, { kind: "warning" }); // a damaged log alone is only logged, so it does not pop up on every start
+}
+async function phoenixReview() {
+  await phoenixScanNow();
+  if (!phoenixFound.length) return void (await message("No interrupted actions in the run logs of your open projects.", { kind: "info" }));
+  const closed: [string, string][] = [];
+  for (const f of phoenixFound) {
+    if (!f.scan.chainOk) { await message(`The run log in ${f.repo} cannot be trusted (${f.scan.error}), so nothing can be closed there. Look at .paddock/gideon-runlog.jsonl first.`, { kind: "error" }); continue; }
+    for (const o of f.scan.interrupted) {
+      if (!(await ask(`${phoenixDescribe(o)}\n\nCheck the project yourself first. Marking it reviewed only closes the entry; nothing is run.`, { title: "Interrupted action", kind: "warning", okLabel: "Mark reviewed", cancelLabel: "Leave it" }))) continue;
+      await appendRun(f.repo, closeRow(o));
+      closed.push([f.repo, o.id]);
+    }
+  }
+  // appendRun never reports a failure, so read the logs again to see what really closed
+  const left = new Set((await phoenixScanNow()).flatMap((f) => f.scan.interrupted.map((o) => `${f.repo}\0${o.id}`)));
+  const failed = closed.filter(([r, id]) => left.has(`${r}\0${id}`));
+  if (closed.length > failed.length) logEvent(`Reviewed ${closed.length - failed.length} interrupted action(s)`);
+  if (failed.length) await message(`${failed.length} entr${failed.length === 1 ? "y" : "ies"} could not be closed (the run log may be full or damaged). They will be listed again at the next start.`, { kind: "error" });
+}
 const gitIn = (cwd: string, args: string[]) => invoke<{ code: number; stdout: string; stderr: string }>("run_cmd", { cwd, program: "git", args, stdin: null })
   .catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
 
@@ -4045,6 +4075,7 @@ document.addEventListener("keydown", (e) => {
   state.boards.forEach((b) => b.nodes.forEach((n) => n.loop && (n.loop.on = false)));
   // No console survives a restart, so no sub-agent is still running: both copies (card and mission) are ended.
   state.boards.forEach((b) => b.nodes.forEach((n) => { if (n.kind === "subagent" && n.data) endStaleSubs([n.data]); if (n.kind === "mission" && n.data?.current?.subs) endStaleSubs(n.data.current.subs); }));
+  setTimeout(() => void phoenixCheck().catch((e) => console.warn("phoenix check failed:", e)), 4000); // after the boards draw
   // GIDEON consoles of replaced sessions (before 0.9.38 they stayed on the board); their sessions stay on disk for the Code tab.
   for (const b of state.boards) {
     const masters = new Set(b.nodes.filter((n) => n.kind === "mission").map((n) => n.data?.current?.masterId));

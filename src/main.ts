@@ -26,6 +26,7 @@ import { appendRun, effectId } from "./runlogio";
 import { readFeed, missionRow, type Feed } from "./runfeed";
 import { phoenixScan, describe as phoenixDescribe, closeRow, notice as phoenixNotice, type Found } from "./phoenix";
 import { floorCheckpoint } from "./floorcheckpointui";
+import { floorRestore, type Invoke as GitInvoke } from "./floorcheckpoint";
 import { mountAgents } from "./agents";
 import { mountOrchestrator, type OrchHost } from "./orchestrator";
 import { mountMission, mountSubagent, missionControl, type MissionHost } from "./mission";
@@ -916,6 +917,7 @@ function openQuick() {
     cmd("Inspector", "selected node settings", () => showInspector()),
     cmd("Focus mode", "Ctrl+Shift+Enter", () => focused ? focusMode(focused) : (cmdOut.textContent = "Click into a console first.")),
     cmd("New floor (isolated branch)", "git worktree", () => newFloor(b)),
+    cmd("Restore floor checkpoint", "asks first", () => restoreFloor(b)),
     cmd("Undo", "Ctrl+Z", () => undo()),
     cmd("Redo", "Ctrl+Shift+Z", () => undo(true)),
     cmd("Tidy the board", "grid", tidy),
@@ -3904,6 +3906,17 @@ async function closeFloor0(b: Board, deleteBranch: boolean): Promise<string[]> {
   switchTo(home?.id ?? "");
   save();
   return fails;
+}
+/** Put a floor's files back to one of its saved checkpoints. Shows what changes and asks first; the steps run through the narrow git_restore command (floors only). */
+async function restoreFloor(b: Board) {
+  if (!b.floor || !b.root) return void (await message("Open a floor first. Checkpoints belong to floors (isolated branches).", { kind: "info" }));
+  const name = b.floor.branch.replace(/^floor\//, "");
+  const r = await floorRestore(invoke as unknown as GitInvoke, appendRun, {
+    pick: async (cps) => { const t = await askText(`Checkpoints of this floor: ${cps.map((c) => `${c.n} ${c.kind}`).join(", ")}. Number to restore:`, String(cps[cps.length - 1].n)); return cps.find((c) => String(c.n) === t) ?? null; },
+    confirm: (text) => ask(text, { title: "Restore checkpoint", kind: "warning", okLabel: "Restore", cancelLabel: "Cancel" }),
+  }, floorRepo(b), b.root, name);
+  logEvent(r.ok ? `Floor ${name}: ${r.message}` : `Floor ${name} restore: ${r.message}`, undefined, r.ok ? "info" : "warn");
+  await message(r.message, { kind: r.ok ? "info" : "warning" });
 }
 // ---------- PHOENIX step 1: actions the run log shows as started and never finished (read-only scan; a person closes each entry, nothing is retried) ----------
 let phoenixFound: Found[] = [];

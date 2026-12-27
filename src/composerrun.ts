@@ -63,7 +63,7 @@ export interface AssignmentBrief {
 /** What GIDEON is told about the user's typed assignments, built from a plan that can run. Null when nothing was assigned. */
 export function assignmentBrief(plan: Plan, contracts: Record<string, { roster: string[] }>): AssignmentBrief | null {
   const rows = plan.rows.filter((r) => r.included);
-  if (!rows.length) return null;
+  if (!rows.length && !plan.missionModel) return null;
   const models: Record<string, string> = {};
   const lines = rows.map((r) => {
     const keys = contracts[r.agent]?.roster ?? [];
@@ -72,6 +72,10 @@ export function assignmentBrief(plan: Plan, contracts: Record<string, { roster: 
     if (r.modelSource === "override") { if (r.model.startsWith("claude-")) for (const k of keys) models[k] = r.model; return `- ${r.name}${via}: run on ${r.model} for this task only; the user asked for it.`; }
     return `- ${r.name}${via}: ${r.source === "explicit" ? "the user asked for this agent" : "the user accepted this suggestion"}; its saved model stays.`;
   });
+  if (plan.missionModel) {
+    models["*"] = plan.missionModel;
+    lines.push(`- Every sub-agent you start for this task: run it on ${plan.missionModel}; the user asked for it. Delegate the work, do not make the edit yourself: your own model is not changed. If the Agent call only takes a family name, pass that family and report the version that ran.`);
+  }
   return {
     models,
     block: ["User assignments, checked by the composer before Run (you still decide the plan and the order):", ...lines,

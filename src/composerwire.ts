@@ -103,7 +103,8 @@ export async function handleTyped(box: Composer, o: TypedOptions): Promise<boole
       note("GIDEON did not take the task (see its answer in the chat). Your text is still in the box; nothing was changed.");
       return true;
     }
-    o.preview.replaceChildren();
+    // a mission-wide tag does not move GIDEON itself: say so after Run too, not only in the Plan preview
+    o.preview.replaceChildren(...r.plan.issues.filter((i) => r.plan.missionModel && i.model === r.plan.missionModel).map((i) => Object.assign(document.createElement("p"), { className: "mpIssue warn", textContent: i.text })));
     inc(box).clear();
     if (box.text() === before) box.clear(); // text typed while GIDEON was answering stays
     return true;

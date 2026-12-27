@@ -9,7 +9,7 @@
 **One objective. One orchestrator. A coordinated crew. Real tools. Verifiable outcomes.**
 
 <p>
-  <img src="https://img.shields.io/badge/version-0.9.62-0a84ff?style=flat-square" alt="Version 0.9.62" />
+  <img src="https://img.shields.io/badge/version-0.9.64-0a84ff?style=flat-square" alt="Version 0.9.64" />
   <img src="https://img.shields.io/badge/platform-Windows-777777?style=flat-square&logo=windows" alt="Windows" />
   <img src="https://img.shields.io/badge/Tauri-2-777777?style=flat-square&logo=tauri" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/core-Rust-777777?style=flat-square&logo=rust" alt="Rust" />
@@ -113,7 +113,9 @@ A persistent workspace built around real consoles and project-level tools.
 - Real CLI consoles for tools installed on your machine.
 - Project tabs for Overview, Chat, Code, Git, Board, Threads, Tasks, Files, Instructions, Memory, Vault, Workflows and Settings.
 - Saved boards, session resume and console scrollback.
-- A Mission node for project-level work.
+- A Mission node for project-level work, with a structured composer for assigning agents and models.
+- A typed `@` mention menu for selecting multiple agents and model choices in Chat, the dock and mission composition; saved mentions remain structured tokens rather than plain-text guesses.
+- Workflow runs with visible steps, user-only approval points, start/resume controls and a real step runner.
 - Quick Open with `Ctrl+Shift+P`.
 - A local `gideon` command interface for interacting with the running application.
 
@@ -125,7 +127,7 @@ A persistent workspace built around real consoles and project-level tools.
 
 </div>
 
-GIDEON can route work across configured providers and local tools:
+GIDEON can route work across configured providers and local tools. Provider adapters declare capabilities such as streaming, terminal access, checkpoints and tool use. Routing selects from the caller's approved candidate order based on the capabilities required by the task; it does not silently reach for an unlisted provider.
 
 | Provider / tool | Intended role |
 |---|---|
@@ -159,6 +161,43 @@ Routing considers task tier, provider availability and configured policy. Free a
 - Stop and interruption controls.
 
 Voice is an interface to the workspace, not a replacement for its permission and approval boundaries.
+
+### Structured mission composition
+
+The mission composer supports typed mentions instead of relying on free-form prompt parsing:
+
+- Type `@` to open a searchable menu of available agents and models.
+- Select multiple agent and model mentions in one mission request.
+- Keep mentions as structured document tokens when editing and restoring a saved composer.
+- Review token state and the execution preview before submitting.
+- Use the same composer workflow in Chat, the dock and the mission surface.
+
+A mention does not bypass the agent roster, tool permissions, provider capabilities or mission approval gates.
+
+### Workflow runs
+
+GIDEON now has a workflow definition and execution path:
+
+- Workflow specifications define ordered steps, dependencies, conditional execution, retry limits and failure behaviour.
+- Each run stores a snapshot of its specification and step state.
+- Steps are checked against the enabled skill registry before a run starts.
+- The Workflows surface lists runs and exposes approval for steps that require it.
+- The executor drives ready steps, records results and can resume saved runs.
+- Verification commands are explicit and require user consent for the exact command list in the current session.
+
+Workflow execution remains bounded by the workflow's configured skills and checks. An agent's own claim is not equivalent to independent verification; steps without a verification command are labelled unverified.
+
+### Run history and recovery
+
+GIDEON records command and event activity in a local append-only run log. The Rust core validates and redacts records and maintains a SHA-256 hash chain. Command receipts support idempotent retries, while effect-start and effect-completion records make interrupted actions visible.
+
+The PHOENIX recovery scan checks for actions that started but did not finish. It does not replay them automatically: unfinished actions are presented for human review, and destructive actions are never retried by the recovery scan. Git workspace checkpoints are stored under hidden Git refs so checkpoint capture does not add commits to the user's working branch.
+
+### Engineering assurance
+
+The Engineering Assurance view reports verification records per project, including the latest verdict, checks that passed or failed, checks not run and evidence-chain status. Evidence is tied to the relevant Git commit and, where available, the working-tree fingerprint so a report can be recognised as stale after code changes.
+
+Assurance is evidence for the orchestrator and operator, not an automatic acceptance decision. A passing record does not replace the required review or human approval.
 
 
 ## The system, mapped
@@ -420,11 +459,13 @@ GIDEON is part of a wider engineering-tooling ecosystem. These public projects f
 
 ## Project status
 
-<sub>Repository version at the time of this README update: **0.9.62**. Check [package.json](package.json) for the current version.</sub>
+<sub>Repository version at the time of this README update: **0.9.64**. Check [package.json](package.json) for the current version.</sub>
 
-- **Implemented:** desktop board, project workspaces, real CLI consoles, orchestration, task management, model routing, free and hybrid modes, review pipeline, voice, memory, Obsidian integration, Graphify, Langflow, CLI and local verification gate.
-- **Partially implemented:** some routing and workflow improvements remain deterministic or require manual configuration.
-- **Proposed / experimental:** further GAIL workflow capabilities, additional agent runtime roles and macOS packaging experiments.
+- **Implemented in stages:** desktop board and project workspaces, real CLI consoles, mission orchestration, task management, model routing, free and hybrid modes, review pipeline, voice, memory, Obsidian integration, Graphify, Langflow, CLI and local verification gate.
+- **Implemented in stages:** structured multi-agent and model mentions; workflow definitions, run storage, execution and approval UI; append-only run history and command receipts; PHOENIX interrupted-action review; Git-based workspace checkpoints; Engineering Assurance evidence reporting; and provider capability contracts.
+- **Guardrail scope:** permission tiers define and test the expected tool level for each roster role, and provider contracts normalise capabilities. These controls complement rather than replace the underlying CLI permissions, command guard, review process or human approval.
+- **Partially implemented:** some workflow templates, deeper automation, provider integrations and multi-machine behaviour still require further work and validation.
+- **Proposed / experimental:** additional agent runtime roles and macOS packaging experiments.
 - **Future direction:** a more expressive 3D GIDEON interface. This is a design direction, not a shipped feature.
 
 For the latest engineering handoff, see [HANDOFF.md](HANDOFF.md). For visual design rules, see [DESIGN.md](DESIGN.md). For the agent contracts, see [AGENTS.md](AGENTS.md).

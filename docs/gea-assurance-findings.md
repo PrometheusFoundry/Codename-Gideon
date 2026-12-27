@@ -24,3 +24,8 @@ So the CLI checks and the evidence chain do block and detect real problems.
 
 ## Needs the user's decision (security boundary)
 Turning 1 to 3 into real blocks changes how missions end. Not done here.
+
+## Update: user approved enforcement (2026-12-27)
+- `requireGea` and `requireIndependent` now default to `true` (`src/types.ts`). Saved user settings keep their own value.
+- A finished code change that these rules call unverified is now held: status `needs-you`, one notice per report (`heldForUser` in `src/evidence.ts`, used in `src/mission.ts`). Before, it closed with a warning.
+- Checks: `tests/geagap.test.ts` passes (5). Full suite: 1051 of 1056 pass; the 5 failures are missing `@tauri-apps/api` and similar packages (no `node_modules` in this worktree). `tsc --noEmit` NOT RUN for the same reason. The hold inside the running app is NOT RUN.

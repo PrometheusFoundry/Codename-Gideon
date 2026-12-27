@@ -131,6 +131,21 @@ pub fn replay(rows: &[Value]) -> BTreeMap<String, TaskView> {
     out
 }
 
+/// Read-only check at app start (PHOENIX): is the chain intact, and which effects never finished? A missing file is an empty log.
+/// A broken chain still lists the effects it can read, but appends (so closing an effect) are refused until a person looks at the file.
+pub fn scan(io: &mut dyn FileIo, repo: &str) -> Result<Value, String> {
+    let path = format!("{repo}/.paddock/gideon-runlog.jsonl");
+    let text = match io.read(&path) { Ok(t) => t, Err(e) if os_error_2(&e) => String::new(), Err(e) => return Err(format!("could not read the run log: {e}")) };
+    let text = repair_tail(&text);
+    let (rows, error) = match parse(&text) { Ok(r) => { let e = verify(&r).err(); (r, e) } Err(e) => (vec![], Some(e)) };
+    let open: Vec<Value> = interrupted(&rows).into_iter().map(|i| {
+        let start = find(&rows, "effect_start", &i.task, &i.id);
+        serde_json::json!({ "task": i.task, "id": i.id, "type": i.typ, "destructive": i.destructive, "action": i.action,
+            "ts": start.map_or("", |r| s(r, "ts")), "payload": start.map_or(Value::Null, |r| r["payload"].clone()) })
+    }).collect();
+    Ok(serde_json::json!({ "rows": rows.len(), "chainOk": error.is_none(), "error": error, "interrupted": open }))
+}
+
 /// Appends a row given as JSON ({kind, task, id, type, payload, destructive}) to <repo>/.paddock/gideon-runlog.jsonl. Used by the app's `runlog_append` command.
 /// A missing field is an error, never a default; the caller runs one append at a time.
 pub fn append_value(io: &mut dyn FileIo, repo: &str, row: &Value, now: &dyn Fn() -> String) -> Result<Appended, String> {
@@ -247,6 +262,34 @@ mod tests {
         assert_eq!(i.iter().map(|x| (x.id.as_str(), x.action)).collect::<Vec<_>>(), vec![("e1", "needs-review"), ("e2", "may-retry")]);
         // a start that is repeated after a restart does not add a second row
         assert!(matches!(put(&mut m, &row("effect_start", "e1", "delete-branch")), Ok(Appended::Duplicate { .. })));
+    }
+
+    #[test]
+    fn scan_lists_open_effects_reports_a_broken_chain_and_treats_a_missing_file_as_empty() {
+        let mut m = Mem::default();
+        let empty = scan(&mut m, "R").unwrap();
+        assert_eq!((empty["rows"].clone(), empty["chainOk"].clone(), empty["interrupted"].as_array().unwrap().len()), (json!(0), json!(true), 0));
+        let p = "R/.paddock/gideon-runlog.jsonl";
+        let put_r = |m: &mut Mem, n: &NewRow| append(m, p, n, &now).unwrap();
+        put_r(&mut m, &NewRow { destructive: true, payload: json!({"branch": "floor/x"}), ..row("effect_start", "land-1", "floor.land") });
+        put_r(&mut m, &row("effect_start", "ok-1", "lint"));
+        put_r(&mut m, &row("effect_done", "ok-1", "lint"));
+        let r = scan(&mut m, "R").unwrap();
+        assert_eq!(r["chainOk"], json!(true));
+        assert_eq!(r["interrupted"], json!([{ "task": "t1", "id": "land-1", "type": "floor.land", "destructive": true, "action": "needs-review", "ts": "2026-12-24T00:00:00.000Z", "payload": {"branch": "floor/x"} }]));
+        // closing it (the review step) removes it from the next scan
+        put_r(&mut m, &row("effect_done", "land-1", "floor.land"));
+        assert_eq!(scan(&mut m, "R").unwrap()["interrupted"], json!([]));
+        // an edited row is reported, not hidden, and the scan changes nothing
+        let broken = m.0[p].replacen("floor.land", "floor.xxxx", 1);
+        m.0.insert(p.into(), broken.clone());
+        let b = scan(&mut m, "R").unwrap();
+        assert_eq!(b["chainOk"], json!(false));
+        assert!(b["error"].as_str().unwrap().contains("hash mismatch"));
+        assert_eq!(m.0[p], broken);
+        // an unreadable file is an error, not an empty log
+        struct Bad; impl FileIo for Bad { fn read(&mut self, _: &str) -> Result<String, String> { Err("access denied".into()) } fn write(&mut self, _: &str, _: &str) -> Result<(), String> { panic!("must not write") } }
+        assert!(scan(&mut Bad, "R").is_err());
     }
 
     #[test]

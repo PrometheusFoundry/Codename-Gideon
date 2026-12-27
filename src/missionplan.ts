@@ -51,6 +51,8 @@ export interface PlanContext {
   models: ModelItem[];
   /** Observed ranges per agent from the outcomes log, when there is enough data. Absent means unknown, and the plan says so. */
   usual?: Record<string, Usual>;
+  /** Track-record advice per agent (routeHints). Shown as a note; it changes no model. */
+  advice?: Record<string, string>;
   /** Recommended agents the user switched on in the preview. Explicit rows are always on. */
   include?: string[];
 }
@@ -198,6 +200,8 @@ export function buildPlan(req: MissionRequest, ctx: PlanContext): Plan {
       row.modelWhy = scope === "agent" ? `you typed ${label} right after @${row.name}` : `you typed ${label} apart from any agent, so it applies to every agent you named`; row.notes.push(`model override for this task only; ${a?.name}'s saved model stays ${a?.model || "unchanged"}. ${c.item.priceNote ?? ""}`.trim()); }
     events.push(evt(ctx.task, "model.override.accepted", key, spec, { scope, price: c.item.priceNote ?? "unknown" }));
   }
+
+  for (const r of rows.values()) if (r.modelSource === "default" && ctx.advice?.[r.agent]) r.notes.push(`track record: ${ctx.advice[r.agent]}`);
 
   // Default models must be usable too; an unusable default is shown, never swapped.
   for (const r of rows.values()) {

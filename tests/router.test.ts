@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test, beforeEach } from "node:test";
 import { classifyError, askTier, askChat, claudeDown, circuits } from "../src/router.ts";
 beforeEach(() => circuits.reset()); // the default circuit is shared module state
@@ -140,4 +141,15 @@ test("providerFor: an external call still goes through its circuit (3 failures o
   for (let i = 0; i < 3; i++) await assert.rejects(p.ask("x"), /timed out/);
   await assert.rejects(p.ask("x"), /circuit open/);
   assert.equal(calls, 3);
+});
+
+test("pipeline stages go through providerFor: no private path around the circuit breaker", () => {
+  const src = readFileSync(new URL("../src/pipeline.ts", import.meta.url), "utf8");
+  assert.ok(src.includes("providerFor(host.settings(), model, cli).ask(prompt)") && !src.includes("askExternal"));
+});
+
+test("pipeline: a review that could not run stops the run before any round is used or sent to the builder", () => {
+  const src = readFileSync(new URL("../src/pipeline.ts", import.meta.url), "utf8");
+  const stop = src.indexOf("if (errors.length) return fail("), round = src.indexOf("run.rounds.push(results)");
+  assert.ok(stop > 0 && stop < round && src.includes("errors.push(") && !src.includes("issues: [`Review failed to run"));
 });

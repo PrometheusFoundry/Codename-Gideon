@@ -134,7 +134,7 @@ async function guarded(cb: Circuits, ext: NonNullable<TierDeps["external"]>, s: 
   }
 }
 
-/** Turns a spec ("nv:", "local:", "agy:" or Claude) into a Provider (provider.ts). askTier uses it for every model; askChat for external models only (Claude keeps its direct call).
+/** Turns a spec ("nv:", "local:", "agy:" or Claude) into a Provider (provider.ts). askTier, askChat and the pipeline stages use it for every model.
  *  External calls keep their circuit breaker. Free models declare no tools; Antigravity is a paid cloud CLI with no capabilities, typed "claude" only because the contract has no third kind. */
 export function providerFor(s: Settings, model: string, claude: (model: string, prompt: string) => Promise<string>, ext: NonNullable<TierDeps["external"]> = askExternal, cb: Circuits = circuits): Provider {
   if (!isExternal(model)) return claudeProvider(model, claude);
@@ -179,7 +179,8 @@ export async function askChat(s: Settings, prompt: string, claude: (model: strin
       // A chat or voice turn must not wait 15 min on one model: each gets 120 s, then the next in the order (non-Claude models only). The abandoned call is not cancelled (no handle), only no longer awaited.
       let timer: ReturnType<typeof setTimeout> | undefined;
       // Claude calls keep their old timing: an abandoned `claude -p` can't be killed (double spend) and a long Opus answer may pass 120 s.
-      const text = await (!isExternal(m) ? claude(m, prompt) : Promise.race([providerFor(s, m, claude, ext, deps?.circuits ?? circuits).ask(prompt).then((r) => r.text), new Promise<never>((_, rej) => { timer = setTimeout(() => { (deps?.circuits ?? circuits).record(m, false); rej(new Error(`no answer in ${Math.round((deps?.capMs ?? 120_000) / 1000)}s`)); }, deps?.capMs ?? 120_000); })]).finally(() => clearTimeout(timer)));
+      const call = providerFor(s, m, claude, ext, deps?.circuits ?? circuits).ask(prompt).then((r) => r.text);
+      const text = await (!isExternal(m) ? call : Promise.race([call, new Promise<never>((_, rej) => { timer = setTimeout(() => { (deps?.circuits ?? circuits).record(m, false); rej(new Error(`no answer in ${Math.round((deps?.capMs ?? 120_000) / 1000)}s`)); }, deps?.capMs ?? 120_000); })]).finally(() => clearTimeout(timer)));
       const down = isExternal(m) ? "" : claudeDown(text.split(/\r?\n/));
       if (down) throw new Error(down);
       if (!text.trim()) throw new Error("empty answer");

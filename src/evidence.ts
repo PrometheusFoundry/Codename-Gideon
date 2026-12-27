@@ -156,3 +156,8 @@ export function blockedAt(lines: string[], mark: string | undefined, handled: st
   if (mark && lines.findLastIndex((l) => l.replace(/\s+/g, " ").includes(mark)) >= at) return -1;
   return handled?.endsWith(blockedKey(lines)!) ? -1 : at; // endsWith: as the block scrolls up, less of the text before it is left
 }
+
+/** A finished code change that the enabled assurance rules refuse to call verified is held for the user instead of closing. */
+export function heldForUser(verdict: Verdict, geaNote: string | undefined, indepNote: string | undefined, enforceGea: boolean, enforceIndep: boolean): boolean {
+  return verdict === "unverified" && ((enforceGea && !!geaNote) || (enforceIndep && !!indepNote));
+}

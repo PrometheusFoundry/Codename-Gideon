@@ -5,7 +5,8 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { type Node, el } from "./types";
 import { checkDispatch } from "./outcomes";
 import { checkCommand } from "./cmdguard";
-import { appendOutcome } from "./outlog";
+import { appendOutcome, readOutcomes } from "./outlog";
+import { hintBlock, routeHints } from "./agentstats";
 import { cleanPatterns, projectFolder, vaultProjectDir } from "./patterns";
 import { family, independenceGap } from "./independence";
 import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, countsAsWork, interruptedByRestart } from "./liveness";
@@ -341,7 +342,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       const text = await invoke<string>("read_text", { path: `${home}/.claude/skills/${name}/SKILL.md` }).catch(() => "");
       if (text) always.push({ name, body: text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "") });
     }
-    await invoke("write_file", { path: contractFile, text: contract(d.allowCreate, d.ultracode, d.skills !== false, always) + (host.freeReason() ? freeNote(host.routes()) : "") });
+    await invoke("write_file", { path: contractFile, text: contract(d.allowCreate, d.ultracode, d.skills !== false, always)
+      + hintBlock(routeHints(await readOutcomes(host.cwd), Object.fromEntries(Object.entries(ROSTER).map(([k, a]) => [k, a.model])))) + (host.freeReason() ? freeNote(host.routes()) : "") });
     const roster = JSON.parse(JSON.stringify(ROSTER)) as typeof ROSTER;
     for (const { name } of always) for (const a of SUB_RULES[name]?.agents ?? []) roster[a].prompt += " " + SUB_RULES[name].text;
     const flags = [

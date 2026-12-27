@@ -96,3 +96,31 @@ export function qualityTrend(rows: OutcomeIn[], now: number, days = 14): Record<
   }
   return out;
 }
+
+// ----- Routing advice from the same log. Advice only: nothing here picks or changes a model. -----
+const WEAK = 0.6, STRONG = 0.8; // verified rate below WEAK: step up; a cheaper model at STRONG or better: step down
+/** One line per agent whose record argues for another model than its default, from MIN_TASKS judged tasks. Opus is never suggested (no Opus sub-agents).
+ *  The verdict belongs to the whole task, so agents that worked on it share it. */
+export function routeHints(rows: OutcomeIn[], defaults: Record<string, string>, idOf: (role: string) => string = (r) => r): Record<string, string> {
+  const verdict = new Map<string, string>();
+  for (const r of [...rows].sort((a, b) => a.at - b.at)) if (r.kind === "mission") verdict.set(key(r), r.verdict);
+  const tally = new Map<string, Map<string, boolean>>(); // "agent|family" -> judged task -> verified
+  for (const r of rows) {
+    const f = /haiku|sonnet/i.exec(r.model)?.[0].toLowerCase(), v = verdict.get(key(r));
+    if (r.kind !== "run" || !r.role || !f || v === undefined) continue;
+    const k = `${idOf(r.role)}|${f}`;
+    (tally.get(k) ?? tally.set(k, new Map()).get(k)!).set(key(r), v === "verified");
+  }
+  const rec = (id: string, f: string) => { const m = tally.get(`${id}|${f}`); if (!m || m.size < MIN_TASKS) return; const ok = [...m.values()].filter(Boolean).length; return { rate: ok / m.size, text: `${ok} of ${m.size} tasks verified on ${f}` }; };
+  const out: Record<string, string> = {};
+  for (const [id, model] of Object.entries(defaults)) {
+    const h = rec(id, "haiku"), s = rec(id, "sonnet");
+    if (/haiku/i.test(model) && h && h.rate < WEAK && (!s || s.rate > h.rate)) out[id] = `${h.text}${s ? `, ${s.text}` : ""}: try sonnet`;
+    else if (/sonnet/i.test(model) && h && s && h.rate >= STRONG && h.rate >= s.rate) out[id] = `${h.text}, ${s.text}: haiku does as well and is cheaper`;
+  }
+  return out;
+}
+export const hintBlock = (hints: Record<string, string>) => {
+  const l = Object.entries(hints).map(([id, t]) => `- ${id}: ${t}`);
+  return l.length ? `\n\n## Track record in this project\nAdvice only, from past runs. A model the user asked for always wins.\n${l.join("\n")}\n` : "";
+};

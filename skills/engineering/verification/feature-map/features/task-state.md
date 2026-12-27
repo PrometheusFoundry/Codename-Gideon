@@ -1,7 +1,7 @@
 ---
 id: task-state
 name: Task state, evidence and records
-files: src/taskstate.ts, src/evidence.ts, src/geaevidence.ts, src/taskrecord.ts, src/taskio.ts, src/outcomes.ts, src/outlog.ts, src/checkpoint.ts, src/checkpointio.ts, src/modelout.ts, src/wscheckpoint.ts, src/runlogio.ts, src/floorcheckpoint.ts, src/floorcheckpointui.ts, src/agentcontracts.ts, src/handoffcheck.ts, src/complexity.ts, src/runrows.ts, src/scoreboard.ts, src/independence.ts
+files: src/taskstate.ts, src/evidence.ts, src/geaevidence.ts, src/taskrecord.ts, src/taskio.ts, src/outcomes.ts, src/outlog.ts, src/checkpoint.ts, src/checkpointio.ts, src/modelout.ts, src/wscheckpoint.ts, src/runlogio.ts, src/phoenix.ts, src/floorcheckpoint.ts, src/floorcheckpointui.ts, src/agentcontracts.ts, src/handoffcheck.ts, src/complexity.ts, src/runrows.ts, src/scoreboard.ts, src/independence.ts
 tests: tests/taskstate.test.ts, tests/evidence.test.ts, tests/geaevidence.test.ts, tests/taskrecord.test.ts, tests/taskcontinuity.test.ts, tests/outcomes.test.ts, tests/modelout.test.ts, tests/wscheckpoint.test.ts, tests/floorcheckpoint.test.ts, tests/agentcontracts.test.ts, tests/handoffcheck.test.ts, tests/geagap.test.ts, tests/complexity.test.ts, tests/runrows.test.ts, tests/qualitystats.test.ts, tests/scoreboard.test.ts, tests/independence.test.ts
 verify: node scripts/gea.mjs verify --profile quick --task task-state
 nav: tasks
@@ -27,6 +27,7 @@ One state vocabulary for workers, Missions and the pipeline; the rule that done 
 - `src/checkpointio.ts`
 - `src/modelout.ts`
 - `src/runlogio.ts`
+- `src/phoenix.ts`
 - `src/floorcheckpoint.ts`
 - `src/floorcheckpointui.ts`
 - `src/agentcontracts.ts` (the written contract of each agent; the drift test checks it against ROSTER, scope.ts, personas.ts and AGENTS.md)

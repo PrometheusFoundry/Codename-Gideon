@@ -24,3 +24,12 @@ test("requireGea does not touch tasks that changed no code, and a failed record 
   assert.equal(missionVerdict(subs, false, [], rec({ verdict: "FAILED" }), true), "failed");
 });
 test("an untrusted chain is reported as a gap", () => assert.equal(geaGap(subs, false, rec({ trusted: false })), "the GEA evidence chain is not intact"));
+
+test("heldForUser: only an unverified result that an enabled rule refuses is held", async () => {
+  const { heldForUser } = await import("../src/evidence.ts");
+  assert.equal(heldForUser("unverified", "no record", undefined, true, false), true);
+  assert.equal(heldForUser("unverified", undefined, "same family", false, true), true);
+  assert.equal(heldForUser("unverified", "no record", "same family", false, false), false);
+  assert.equal(heldForUser("verified", "no record", undefined, true, true), false);
+  assert.equal(heldForUser("failed", "no record", undefined, true, true), false);
+});

@@ -117,3 +117,27 @@ test("router skips an open model for the free fallback; config errors do not tri
   await assert.rejects(askTier(S({ routeFallback: "claude-opus" }), "light", "hi", cl.fn, { external: async () => "x", circuits: c3 }), /refused/);
   assert.equal(cl.calls.length, 0);
 });
+
+test("providerFor: every spec becomes a conformant Provider; free and agy never get tools; model name is the spec asked for", async () => {
+  const { providerFor } = await import("../src/router.ts");
+  const { conformance } = await import("../src/provider.ts");
+  const { makeCircuits } = await import("../src/router.ts");
+  const claude = async (m: string) => `c:${m}`, ext = async (_s: any, m: string) => `e:${m}`;
+  for (const spec of ["claude-sonnet-5-5", "nv:a/b", "local:q", "agy:gemini-3.8-flash-low"]) {
+    const p = providerFor({} as any, spec, claude, ext, makeCircuits());
+    assert.deepEqual(await conformance(p), [], spec);
+    assert.deepEqual(await p.ask("hi"), { model: spec, text: `${spec.startsWith("claude") ? "c" : "e"}:${spec}` }, spec);
+  }
+  assert.equal(providerFor({} as any, "claude-sonnet-5-5", claude).capabilities.tools, true);
+  for (const spec of ["nv:a/b", "local:q", "agy:x"]) assert.equal(providerFor({} as any, spec, claude, ext).capabilities.tools, false, spec);
+  assert.equal(providerFor({} as any, "nv:a/b", claude, ext).kind, "free");
+});
+
+test("providerFor: an external call still goes through its circuit (3 failures open it, no call is made while open)", async () => {
+  const { providerFor, makeCircuits } = await import("../src/router.ts");
+  const cb = makeCircuits(() => 0); let calls = 0;
+  const p = providerFor({} as any, "nv:a/b", async () => "", async () => { calls++; throw new Error("NVIDIA a/b timed out"); }, cb);
+  for (let i = 0; i < 3; i++) await assert.rejects(p.ask("x"), /timed out/);
+  await assert.rejects(p.ask("x"), /circuit open/);
+  assert.equal(calls, 3);
+});

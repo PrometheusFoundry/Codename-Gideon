@@ -9,7 +9,7 @@
 **One objective. One orchestrator. A coordinated crew. Real tools. Verifiable outcomes.**
 
 <p>
-  <img src="https://img.shields.io/badge/version-0.9.64-0a84ff?style=flat-square" alt="Version 0.9.62" />
+  <img src="https://img.shields.io/badge/version-0.9.64-0a84ff?style=flat-square" alt="Version 0.9.64" />
   <img src="https://img.shields.io/badge/platform-Windows-777777?style=flat-square&logo=windows" alt="Windows" />
   <img src="https://img.shields.io/badge/Tauri-2-777777?style=flat-square&logo=tauri" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/core-Rust-777777?style=flat-square&logo=rust" alt="Rust" />

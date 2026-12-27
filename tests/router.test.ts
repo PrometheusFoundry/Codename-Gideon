@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test, beforeEach } from "node:test";
-import { classifyError, askTier, askChat, claudeDown, circuits } from "../src/router.ts";
+import { classifyError, askTier, askChat, claudeDown, circuits, makeCircuits, providerFor, retryCircuitOpen } from "../src/router.ts";
 beforeEach(() => circuits.reset()); // the default circuit is shared module state
 
 const S = (o: Record<string, string> = {}) => ({ routeLight: "nv:a/b", routeGeneral: "claude-sonnet", routeStrong: "claude-opus", routeFallback: "local:qwen", nvidiaModels: "a/b", ...o }) as never;
@@ -150,6 +150,33 @@ test("pipeline stages go through providerFor: no private path around the circuit
 
 test("pipeline: a review that could not run stops the run before any round is used or sent to the builder", () => {
   const src = readFileSync(new URL("../src/pipeline.ts", import.meta.url), "utf8");
-  const stop = src.indexOf("if (errors.length) return fail("), round = src.indexOf("run.rounds.push(results)");
-  assert.ok(stop > 0 && stop < round && src.includes("errors.push(") && !src.includes("issues: [`Review failed to run"));
+  const stop = src.indexOf("if (unrun.length) return fail("), round = src.indexOf("run.rounds.push(results)");
+  assert.ok(stop > 0 && stop < round && src.includes("await retryCircuitOpen(REVIEWS,") && !src.includes("issues: [`Review failed to run"));
+});
+
+test("half-open circuit: the reviews refused during the probe run once it has succeeded", async () => {
+  let t = 0, calls = 0;
+  const cb = makeCircuits(() => t);
+  for (let i = 0; i < 3; i++) cb.record("local:q", false);
+  t = 60_000;
+  const ext = async () => { calls++; await new Promise((r) => setTimeout(r, 5)); return "ok"; };
+  const run = async () => { await providerFor(S(), "local:q", claudeSpy().fn, ext, cb).ask("p"); };
+  assert.deepEqual(await retryCircuitOpen([1, 2, 3, 4], run), []);
+  assert.equal(calls, 4);
+});
+
+test("half-open circuit: a failed probe leaves the others uncalled; other errors are not retried", async () => {
+  let t = 0, calls = 0;
+  const cb = makeCircuits(() => t);
+  for (let i = 0; i < 3; i++) cb.record("local:q", false);
+  t = 60_000;
+  const run = async () => { await providerFor(S(), "local:q", claudeSpy().fn, async () => { calls++; throw new Error("HTTP 503"); }, cb).ask("p"); };
+  assert.equal((await retryCircuitOpen([1, 2, 3, 4], run)).length, 4);
+  assert.equal(calls, 1);
+});
+
+test("retryCircuitOpen: a failure that is not a refusal runs each key only once", async () => {
+  let runs = 0;
+  assert.equal((await retryCircuitOpen([1, 2, 3, 4], async () => { runs++; throw new Error("HTTP 503"); })).length, 4);
+  assert.equal(runs, 4);
 });

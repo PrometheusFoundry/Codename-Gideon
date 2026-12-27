@@ -12,6 +12,8 @@ import { CONTRACT } from "./agentcontracts.ts";
 import { PERSONAS } from "./personas.ts";
 import { ROSTER } from "./mission.ts";
 import { circuits } from "./router.ts";
+import { routeHints } from "./agentstats.ts";
+import { readOutcomes } from "./outlog.ts";
 
 const MAX_AGE = 60_000;
 let models: ModelItem[] = listModels({});
@@ -42,6 +44,11 @@ export function mountBox(host: HTMLElement, o: BoxOptions): Composer {
   return c;
 }
 
+async function adviceFor(repo: string) {
+  const hints = routeHints(await readOutcomes(repo), Object.fromEntries(Object.entries(ROSTER).map(([k, a]) => [k, a.model])));
+  return Object.fromEntries(PERSONAS.flatMap((p) => (p.roster && hints[p.roster] ? [[p.id, hints[p.roster]]] : []))); // a persona gets its own roster role's record only
+}
+
 let seq = 0;
 const newId = () => `mc-${Date.now().toString(36)}-${(++seq).toString(36)}`;
 const includes = new WeakMap<Composer, Set<string>>(); // one set of ticked suggestions per box
@@ -69,7 +76,8 @@ export async function handleTyped(box: Composer, o: TypedOptions): Promise<boole
     renderPlan(o.preview, plan, { onRun: () => void handleTyped(box, { ...o, planFirst: false }), onToggle: (a, on) => { const set = inc(box); if (on) set.add(a); else set.delete(a); void handleTyped(box, { ...o, planFirst: true }); } });
   };
   await refreshModels();
-  const base = { agents: agents(), models, include: [...inc(box)] };
+  const advice = await adviceFor(o.repo);
+  const base = { agents: agents(), models, include: [...inc(box)], advice };
   if (o.planFirst) { show(buildPlan(req, { task: "preview", ...base })); return true; }
   const note = (t: string) => o.preview.replaceChildren(Object.assign(document.createElement("p"), { className: "mpIssue block", textContent: t }));
   if (!o.repo) { note("Open a project first: the audit log of a mission lives in its folder, and Run is refused without one."); return true; }
@@ -77,7 +85,7 @@ export async function handleTyped(box: Composer, o: TypedOptions): Promise<boole
   pressing = true;
   try {
     await refreshModels(true); // availability is re-checked at Run, not taken from up to a minute ago
-    const live = { agents: agents(), models, include: [...inc(box)] };
+    const live = { agents: agents(), models, include: [...inc(box)], advice };
     const path = `${o.repo}/.paddock/gideon-runlog.jsonl`;
     const gate = createRunGate({
       append: (row) => invoke<void>("runlog_append", { repo: o.repo, row }), // the native side only logs a failed write, so verify() reads the log back

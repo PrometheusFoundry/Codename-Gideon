@@ -71,3 +71,5 @@ Not re-checked (still UNVERIFIED): every "Implemented, unverified" row elsewhere
 
 - 2026-12-27, 1A-1 built on `claude/phoenix-recovery`: read-only run log scan at start (`runlog::scan`, `runlog_scan`, `src/phoenix.ts`), palette command "Review interrupted actions". Gate PASS, GEA standard VERIFIED. Independent review (CRITIC, sonnet) found 7 issues; all fixed. NOT RUN in the real app yet (needs the PC).
 - You approved the narrow restore command (1A-3) on 2026-12-27. Not built yet.
+- 2026-12-27, 1A-3 built on `claude/phoenix-restore`: narrow `git_restore` command (floor worktrees only, four fixed git steps, only a saved checkpoint tree), restore flow with an approval dialog, palette command "Restore floor checkpoint". Security review (AEGIS) found a floor-check escape and two other issues; fixed. Known limits: the approval is enforced by the UI, not by the command; repo smudge filters still run; the floor should have no agent writing during a restore. NOT RUN in the real app.
+- Found while verifying: two GEA runs at the same time break the evidence chain order (records are named by start time, chained by write order).

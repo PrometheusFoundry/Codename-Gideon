@@ -1,6 +1,6 @@
 // Provider adapter contract (T3 Code plan, unit T4). Pure: no imports, erasable TS only.
 // A provider says what it can do; the caller asks for capabilities, never for a provider name.
-// router.ts providerFor() builds askTier calls and askChat's external calls from this contract. codesession.ts and pipeline.ts (local models) still call their own paths.
+// router.ts providerFor() builds the askTier, askChat and pipeline stage calls from this contract. codesession.ts (a streaming session with tools, not one text turn) still has its own path.
 // Invariant 5: a free provider (kind "free") never has tools, a terminal or checkpoints (all three write files), and the contract cannot say otherwise: pick() hands back a copy with the flags normalised.
 // Invariant 6: no silent fallback. pick() returns the first match in the caller's own order and reports why others were skipped; it never reaches for a provider the caller did not list.
 export type ProviderKind = "claude" | "free";

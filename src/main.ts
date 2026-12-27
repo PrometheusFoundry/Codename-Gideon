@@ -3615,7 +3615,7 @@ function logEvent(text: string, node?: string, kind: Ev["kind"] = "info") {
   events.unshift({ at: Date.now(), text: text.replace(/\s+/g, " ").slice(0, 240), node, kind });
   events.splice(300);
   if (!$("#activity").hidden) renderActivity(false);
-  // Warnings and errors of a console join the run log (T3 Code). Plain info lines stay out: each append re-reads the whole log and the log has no rotation. Best effort, never blocks.
+  // Warnings and errors of a console join the run log (T3 Code). Plain info lines stay out: each append re-reads the whole log. Best effort, never blocks.
   const b = node && kind !== "info" ? state.boards.find((x) => x.nodes.some((n) => n.id === node)) : undefined;
   if (b) void appendRun(b.cwd, missionRow(node!, text, kind));
 }

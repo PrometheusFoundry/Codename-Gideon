@@ -133,7 +133,7 @@ fn rotate(io: &mut dyn FileIo, path: &str, text: &str, rows: &[Value], n: &NewRo
         .find(|a| io.read(a).is_err()).ok_or("run log is full: no free archive name")?; // never overwrite an earlier archive
     let name = archive.rsplit('/').next().unwrap_or(&archive).to_string();
     let mut ids = carried(rows);
-    ids.extend(rows.iter().filter(|r| s(r, "kind") != "event").map(|r| format!("{}|{}|{}", s(r, "kind"), s(r, "task"), s(r, "id"))));
+    ids.extend(rows.iter().filter(|r| s(r, "kind") != "event" && !s(r, "task").starts_with("wf.")).map(|r| format!("{}|{}|{}", s(r, "kind"), s(r, "task"), s(r, "id")))); // workflow step ids are new on every attempt, so none is carried
     ids.sort(); ids.dedup();
     let payload = serde_json::json!({ "archive": name, "rows": rows.len(), "lastHash": rows.last().map_or("", |r| s(r, "hash")), "ids": ids });
     if canon(&payload).len() > MAX_PAYLOAD { return Err("run log is full: too many ids to carry over".into()); }

@@ -80,11 +80,13 @@ pub fn dispatch(io: &mut dyn MemoryIo, read_file: &dyn Fn(&str) -> Result<String
             if vault.is_empty() || js_trim(&task).is_empty() { return Ok(Value::String(String::new())); }
             let project = s(a, "project");
             let pack = memorycli::memory_all(io, &vault).map(|(notes, _)| recall::pack_text(&recall::recall(&notes, &RecallQuery { task: task.clone(), project: project.clone(), now: now.to_string() }, &Opts::default()))).unwrap_or_default();
-            // Only this project's own folder, never the whole vault. Newest names first (task notes start with the date).
+            // Only this project's own folder, never the whole vault. By file name, descending: undated documents first, then the newest task notes.
             let root = format!("{vault}/{}", gideon_core::patterns::vault_project_dir(&project));
+            let started = std::time::Instant::now();
             let mut names = io.list(&root).unwrap_or_default();
-            names.sort_by(|a, b| b.cmp(a));
-            let docs: Vec<(String, String)> = names.into_iter().take(200).filter_map(|n| io.read(&format!("{root}/{n}")).ok().map(|t| (n, t))).collect();
+            names.sort_by(|a, b| b.rsplit('/').next().cmp(&a.rsplit('/').next()));
+            let docs: Vec<(String, String)> = names.into_iter().take(200).take_while(|_| started.elapsed().as_secs() < 1) // the UI drops the whole pack after 3 s
+                .filter_map(|n| io.read(&format!("{root}/{n}")).ok().map(|t| (n, t))).collect();
             Ok(Value::String(recall::with_docs(pack, &docs, &task)))
         }
         "recordCorrection" => learningio::record_correction(io, &vault, &s(a, "text"), &s(a, "task"), &s(a, "session"), now, rand).map(|_| Value::Null),

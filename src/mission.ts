@@ -5,7 +5,8 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { type Node, el } from "./types";
 import { checkDispatch } from "./outcomes";
 import { checkCommand } from "./cmdguard";
-import { appendOutcome } from "./outlog";
+import { appendOutcome, readOutcomes } from "./outlog";
+import { hintBlock, routeHints } from "./agentstats";
 import { cleanPatterns, projectFolder, vaultProjectDir } from "./patterns";
 import { family, independenceGap } from "./independence";
 import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, countsAsWork, interruptedByRestart } from "./liveness";
@@ -178,7 +179,7 @@ const freeNote = (routes: string) => `${FREE_MARK} you are NOT running on Claude
 // ---------- types ----------
 export interface SubCard {
   id: string; nodeId?: string; type: string; model: string; description: string; status: "running" | "done";
-  startedAt: number; endedAt?: number; tools: Record<string, number>; result?: string; file?: string; tokens?: number; logged?: boolean /* its run row is written */; lastAt?: number /* last tool call */; stalled?: boolean /* flagged quiet: advice only, nothing was stopped */;
+  startedAt: number; endedAt?: number; tools: Record<string, number>; result?: string; file?: string; tokens?: number; logged?: boolean /* its run row is written */; lastAt?: number /* last tool call */; free?: boolean /* started while the session ran on free models */; stalled?: boolean /* flagged quiet: advice only, nothing was stopped */;
 }
 interface TokenRow { file: string; by_model: Record<string, { input: number; output: number; cache_read: number; cache_write: number }> }
 interface Mission {
@@ -342,7 +343,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       const text = await invoke<string>("read_text", { path: `${home}/.claude/skills/${name}/SKILL.md` }).catch(() => "");
       if (text) always.push({ name, body: text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "") });
     }
-    await invoke("write_file", { path: contractFile, text: contract(d.allowCreate, d.ultracode, d.skills !== false, always) + (host.freeReason() ? freeNote(host.routes()) : "") });
+    await invoke("write_file", { path: contractFile, text: contract(d.allowCreate, d.ultracode, d.skills !== false, always)
+      + hintBlock(routeHints(await readOutcomes(host.cwd), Object.fromEntries(Object.entries(ROSTER).map(([k, a]) => [k, a.model])))) + (host.freeReason() ? freeNote(host.routes()) : "") });
     const roster = JSON.parse(JSON.stringify(ROSTER)) as typeof ROSTER;
     for (const { name } of always) for (const a of SUB_RULES[name]?.agents ?? []) roster[a].prompt += " " + SUB_RULES[name].text;
     const flags = [
@@ -636,7 +638,8 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
   /** One run row per sub-agent, once each. A run that never finished is written as stopped, so failed attempts and their cost stay in the scoreboard. */
   function logRuns(c: Mission, subs = c.subs, key = taskKey(c)) { // task end passes what it captured before the token scan: a new task may have reset c by then
     if (!host.cwd) return;
-    for (const card of subs) if (!card.logged) { card.logged = true; appendOutcome(host.cwd, runRow(card, c.id, key, (c.tokens ?? []).find((r) => card.file && r.file === card.file)?.by_model)); }
+    for (const card of subs) if (!card.logged) { card.logged = true; appendOutcome(host.cwd, runRow(card.free ? { ...card, model: "free" } : card, c.id, key, // a free model's result must not count for or against haiku or sonnet
+      (c.tokens ?? []).find((r) => card.file && r.file === card.file)?.by_model)); }
   }
   async function writeRunLog(c: Mission, outcome: string, byModel: Record<string, number> = {}, verdict?: string) {
     void writeTaskRecord(c, verdict ?? outcome, c.status === "ready" ? "done" : undefined); // a standing session is back to "ready" once a task ends
@@ -701,7 +704,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       if (i < 0) return;
       const call = calls.splice(i, 1)[0];
       const card: SubCard = { id: b.agent_id, type: b.agent_type, model: call.model || ROSTER[b.agent_type]?.model || "inherits", description: call.description,
-        status: "running", startedAt: Date.now(), tools: {} };
+        status: "running", startedAt: Date.now(), tools: {}, ...(onFree ? { free: true } : {}) };
       c.subs.push(card);
       card.nodeId = host.spawnCard(card, c.subs.length - 1)?.id;
       host.save(); render(); host.edges();

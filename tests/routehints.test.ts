@@ -20,9 +20,10 @@ test("haiku doing as well as the sonnet default is suggested as the cheaper choi
   assert.match(routeHints(rows, defs).coder, /haiku.*cheaper/);
   assert.deepEqual(routeHints(many(6, "coder", "sonnet", "failed"), defs), {});
 });
-test("sonnet with a bad record of its own is not suggested, and roles can be folded onto another key", () => {
+test("sonnet with a bad record of its own is not suggested; another role's record and free-model runs do not count", () => {
   const rows = [...many(5, "quick-edit", "haiku", "failed"), ...many(5, "quick-edit", "sonnet", "failed")];
   assert.deepEqual(routeHints(rows, defs), {});
-  assert.ok(routeHints(many(5, "quick-edit", "haiku", "failed"), { forge: "haiku" }, () => "forge").forge);
+  assert.deepEqual(routeHints([...many(5, "coder", "sonnet", "failed"), ...many(5, "quick-edit", "haiku", "verified")], defs), {});
+  assert.deepEqual(routeHints(many(5, "quick-edit", "free", "failed"), defs), {});
   assert.equal(hintBlock({}), "");
 });

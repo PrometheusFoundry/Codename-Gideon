@@ -101,14 +101,14 @@ export function qualityTrend(rows: OutcomeIn[], now: number, days = 14): Record<
 const WEAK = 0.6, STRONG = 0.8; // verified rate below WEAK: step up; a cheaper model at STRONG or better: step down
 /** One line per agent whose record argues for another model than its default, from MIN_TASKS judged tasks. Opus is never suggested (no Opus sub-agents).
  *  The verdict belongs to the whole task, so agents that worked on it share it. */
-export function routeHints(rows: OutcomeIn[], defaults: Record<string, string>, idOf: (role: string) => string = (r) => r): Record<string, string> {
+export function routeHints(rows: OutcomeIn[], defaults: Record<string, string>): Record<string, string> {
   const verdict = new Map<string, string>();
   for (const r of [...rows].sort((a, b) => a.at - b.at)) if (r.kind === "mission") verdict.set(key(r), r.verdict);
   const tally = new Map<string, Map<string, boolean>>(); // "agent|family" -> judged task -> verified
   for (const r of rows) {
     const f = /haiku|sonnet/i.exec(r.model)?.[0].toLowerCase(), v = verdict.get(key(r));
     if (r.kind !== "run" || !r.role || !f || v === undefined) continue;
-    const k = `${idOf(r.role)}|${f}`;
+    const k = `${r.role}|${f}`; // by roster role: coder and quick-edit share a persona but do different jobs
     (tally.get(k) ?? tally.set(k, new Map()).get(k)!).set(key(r), v === "verified");
   }
   const rec = (id: string, f: string) => { const m = tally.get(`${id}|${f}`); if (!m || m.size < MIN_TASKS) return; const ok = [...m.values()].filter(Boolean).length; return { rate: ok / m.size, text: `${ok} of ${m.size} tasks verified on ${f}` }; };

@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Settings } from "./types";
 import { isFree } from "./models.ts";
+import { fromAsk, type Provider } from "./provider.ts";
+import { claudeProvider, freeProvider } from "./providers.ts";
 
 // Gideon's model router: light / general / strong work goes to the model Settings names for that tier.
 // Models are "nv:<NVIDIA Build id>" (free endpoints, key read by the Rust core only), "local:<Ollama name>", or a Claude
@@ -132,13 +134,21 @@ async function guarded(cb: Circuits, ext: NonNullable<TierDeps["external"]>, s: 
   }
 }
 
+/** Turns a spec ("nv:", "local:", "agy:" or Claude) into a Provider (provider.ts). askTier uses it for every model; askChat for external models only (Claude keeps its direct call).
+ *  External calls keep their circuit breaker. Free models declare no tools; Antigravity is a paid cloud CLI with no capabilities, typed "claude" only because the contract has no third kind. */
+export function providerFor(s: Settings, model: string, claude: (model: string, prompt: string) => Promise<string>, ext: NonNullable<TierDeps["external"]> = askExternal, cb: Circuits = circuits): Provider {
+  if (!isExternal(model)) return claudeProvider(model, claude);
+  const call = (m: string, prompt: string) => guarded(cb, ext, s, m, prompt);
+  return model.startsWith("agy:") ? fromAsk(`agy:${model.slice(4)}`, "claude", {}, async (prompt) => ({ text: await call(model, prompt), model })) : freeProvider(model, call);
+}
+
 /** A tier's model, then the free fallback (Settings) once, only on transient/rate-limit/unknown errors. Auth and bad-model errors surface (a fallback would hide a config error). A Claude route runs `claude -p` and uses the plan; a Claude fallback is never used. */
 export async function askTier(s: Settings, tier: Tier | string, prompt: string, claude: (model: string, prompt: string) => Promise<string>, deps?: TierDeps) {
   const want = TIERS.includes(tier as Tier) ? routeFor(s, tier as Tier) : tier;
   if (!want) throw new Error(`No model set for ${tier} (Settings → Model router).`);
   const ext = deps?.external ?? askExternal;
   const cb = deps?.circuits ?? circuits;
-  const run = (m: string) => (isExternal(m) ? guarded(cb, ext, s, m, prompt) : claude(m, prompt));
+  const run = async (m: string) => (await providerFor(s, m, claude, ext, cb).ask(prompt)).text;
   try { return { model: want, text: await run(want) }; } catch (e) {
     const err = String((e as Error)?.message ?? e).slice(0, 400);
     const kind = classifyError(err);
@@ -169,7 +179,7 @@ export async function askChat(s: Settings, prompt: string, claude: (model: strin
       // A chat or voice turn must not wait 15 min on one model: each gets 120 s, then the next in the order (non-Claude models only). The abandoned call is not cancelled (no handle), only no longer awaited.
       let timer: ReturnType<typeof setTimeout> | undefined;
       // Claude calls keep their old timing: an abandoned `claude -p` can't be killed (double spend) and a long Opus answer may pass 120 s.
-      const text = await (!isExternal(m) ? claude(m, prompt) : Promise.race([guarded(deps?.circuits ?? circuits, ext, s, m, prompt), new Promise<never>((_, rej) => { timer = setTimeout(() => { (deps?.circuits ?? circuits).record(m, false); rej(new Error(`no answer in ${Math.round((deps?.capMs ?? 120_000) / 1000)}s`)); }, deps?.capMs ?? 120_000); })]).finally(() => clearTimeout(timer)));
+      const text = await (!isExternal(m) ? claude(m, prompt) : Promise.race([providerFor(s, m, claude, ext, deps?.circuits ?? circuits).ask(prompt).then((r) => r.text), new Promise<never>((_, rej) => { timer = setTimeout(() => { (deps?.circuits ?? circuits).record(m, false); rej(new Error(`no answer in ${Math.round((deps?.capMs ?? 120_000) / 1000)}s`)); }, deps?.capMs ?? 120_000); })]).finally(() => clearTimeout(timer)));
       const down = isExternal(m) ? "" : claudeDown(text.split(/\r?\n/));
       if (down) throw new Error(down);
       if (!text.trim()) throw new Error("empty answer");

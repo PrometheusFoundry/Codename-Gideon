@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 
 const KINDS: [&str; 4] = ["command", "event", "effect_start", "effect_done"];
 const MAX_PAYLOAD: usize = 4096;
+/// Event rows (mission notes) stop at three quarters of the file, so they can never crowd out the commands and effect rows PHOENIX depends on.
+const EVENT_LIMIT: usize = MAX_LOG_BYTES / 4 * 3;
 
 #[derive(Debug)]
 pub enum Appended { Written { seq: u64 }, Duplicate { seq: u64, done: bool } }
@@ -103,6 +105,7 @@ pub fn append(io: &mut dyn FileIo, path: &str, n: &NewRow, now: &dyn Fn() -> Str
     let seq = rows.len() as u64;
     let line = build(n, seq, &now(), rows.last().map_or("", |r| s(r, "hash")))?;
     if text.len() + line.len() + 1 > MAX_LOG_BYTES { return Err("run log is full".into()); }
+    if n.kind == "event" && text.len() + line.len() + 1 > EVENT_LIMIT { return Err("run log is nearly full: only commands and effects are added now".into()); }
     io.write(path, &format!("{text}{line}\n"))?; // the FileIo must write atomically (temp file and rename)
     Ok(Appended::Written { seq })
 }
@@ -144,6 +147,18 @@ pub fn scan(io: &mut dyn FileIo, repo: &str) -> Result<Value, String> {
             "ts": start.map_or("", |r| s(r, "ts")), "payload": start.map_or(Value::Null, |r| r["payload"].clone()) })
     }).collect();
     Ok(serde_json::json!({ "rows": rows.len(), "chainOk": error.is_none(), "error": error, "interrupted": open }))
+}
+
+/// Read-only view for the app (T5 feed): the last `limit` rows (at most 500) and the chain status. A missing file is an empty log; a damaged one
+/// reports why and returns no rows, so the feed never shows lines it cannot vouch for. Writes nothing.
+pub fn read_tail(io: &mut dyn FileIo, repo: &str, limit: usize) -> Result<Value, String> {
+    let path = format!("{repo}/.paddock/gideon-runlog.jsonl");
+    let text = match io.read(&path) { Ok(t) => t, Err(e) if os_error_2(&e) => String::new(), Err(e) => return Err(format!("could not read the run log: {e}")) };
+    let (rows, error) = match parse(&repair_tail(&text)) { Ok(r) => { let e = verify(&r).err(); (r, e) } Err(e) => (vec![], Some(e)) };
+    let shown: Vec<Value> = if error.is_some() { vec![] } else { rows[rows.len().saturating_sub(limit.clamp(1, 500))..].iter().map(|r| {
+        serde_json::json!({ "seq": r["seq"], "ts": s(r, "ts"), "kind": s(r, "kind"), "task": s(r, "task"), "id": s(r, "id"), "type": s(r, "type"), "payload": r["payload"], "destructive": r["destructive"] })
+    }).collect() };
+    Ok(serde_json::json!({ "total": rows.len(), "chainOk": error.is_none(), "error": error, "rows": shown }))
 }
 
 /// Appends a row given as JSON ({kind, task, id, type, payload, destructive}) to <repo>/.paddock/gideon-runlog.jsonl. Used by the app's `runlog_append` command.
@@ -323,5 +338,32 @@ mod tests {
         assert!(append_value(&mut m, "R", &json!({ "kind": "bogus", "task": "t", "type": "x" }), &now).is_err());
         assert!(append_value(&mut m, "R", &json!({ "kind": "effect_start", "task": "t", "type": "x", "id": "e", "destructive": "true" }), &now).is_err());
         assert!(append_value(&mut m, "R", &json!({ "kind": "effect_start", "task": "t", "type": "x", "id": 5 }), &now).is_err());
+    }
+
+    #[test]
+    fn read_tail_returns_the_last_rows_and_nothing_from_a_damaged_or_missing_log() {
+        let mut m = Mem::default();
+        assert_eq!(read_tail(&mut m, "r", 10).unwrap()["total"], 0);
+        let path = "r/.paddock/gideon-runlog.jsonl";
+        for i in 0..5 { append(&mut m, path, &row("command", &format!("c{i}"), "go"), &now).unwrap(); }
+        let v = read_tail(&mut m, "r", 2).unwrap();
+        assert_eq!((v["total"].as_u64(), v["chainOk"].as_bool(), v["rows"].as_array().unwrap().len()), (Some(5), Some(true), 2));
+        assert_eq!(v["rows"][1]["id"], "c4");
+        let bad = m.0[path].replacen("\"go\"", "\"xx\"", 1);
+        m.0.insert(path.into(), bad);
+        let v = read_tail(&mut m, "r", 10).unwrap();
+        assert_eq!((v["chainOk"].as_bool(), v["rows"].as_array().unwrap().len()), (Some(false), 0));
+    }
+
+    #[test]
+    fn events_stop_before_the_file_is_full_but_commands_and_effects_still_fit() {
+        let mut m = Mem::default();
+        let big = json!({ "t": "y".repeat(3000) });
+        let mut n = NewRow { kind: "event", task: "t1", id: "", typ: "note", payload: big, destructive: false };
+        let mut last = Ok(Appended::Written { seq: 0 });
+        for _ in 0..400 { last = put(&mut m, &n); if last.is_err() { break; } }
+        assert!(last.unwrap_err().contains("nearly full"));
+        n.kind = "effect_start"; n.id = "e1";
+        assert!(put(&mut m, &n).is_ok());
     }
 }

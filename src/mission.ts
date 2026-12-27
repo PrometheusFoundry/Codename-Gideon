@@ -683,7 +683,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       const ti = b.tool_input ?? {};
       const dc = checkDispatch(ti, ROSTER);
       if (dc.warnings.length) c.warnings = (c.warnings ?? 0) + dc.warnings.length;
-      const asked = c.assign?.[dc.role]; // a model the user asked for this task: report a different one, never change or block it
+      const asked = c.assign?.[dc.role] ?? c.assign?.["*"]; // a model the user asked for this task: report a different one, never change or block it
       if (asked && !modelMatches(asked, dc.model)) host.notify(c.masterId, "Model assignment", `You asked for ${asked} on ${dc.role}; GIDEON dispatched it on ${dc.model}. Nothing was changed.`, true);
       const esc = escalation(ROSTER[dc.role]?.model, ti.model); // advice only: the score and the step-up are logged, nothing is changed
       appendOutcome(host.cwd, { kind: "dispatch", mission: c.id, task: taskKey(c), role: dc.role, persona: dc.persona, model: dc.model, warnings: dc.warnings, score: complexity(ti.prompt || ti.description).score, ...(esc ? { escalation: esc } : {}) });

@@ -58,6 +58,17 @@ test("assignment brief: names each agent with its roster key, pins only override
   assert.match(b.block, /do not swap in another model/);
 });
 
+test("a model tag with no agent is delivered to GIDEON, never dropped", () => {
+  const plan = buildPlan(toRequest([M("claude-sonnet-5-5"), T(" fix a typo")]), { task: "r1", ...ctx() });
+  assert.equal(plan.canRun, true, JSON.stringify(plan.issues));
+  assert.equal(plan.missionModel, "claude-sonnet-5-5");
+  assert.ok(plan.issues.some((i) => i.level === "warn" && /GIDEON itself/.test(i.text)));
+  const b = assignmentBrief(plan, CONTRACT)!;
+  assert.deepEqual(b.models, { "*": "claude-sonnet-5-5" });
+  assert.match(b.block, /claude-sonnet-5-5/);
+  assert.match(b.block, /do not make the edit yourself/);
+});
+
 test("modelMatches: exact id, or a family alias of it; a different family does not match", () => {
   assert.ok(modelMatches("claude-sonnet-5-6", "claude-sonnet-5-6"));
   assert.ok(modelMatches("claude-sonnet-5-6", "sonnet"));

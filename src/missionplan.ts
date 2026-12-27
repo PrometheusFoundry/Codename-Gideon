@@ -82,6 +82,8 @@ export interface Plan {
   limitations: string[];
   canRun: boolean;
   events: RunRowLike[];
+  /** A model tagged with no agent: it covers the sub-agents GIDEON starts for this task. */
+  missionModel?: string;
 }
 
 const nameOf = (a: AgentFacts) => a.name;
@@ -169,6 +171,7 @@ export function buildPlan(req: MissionRequest, ctx: PlanContext): Plan {
 
   const explicitCount = [...rows.values()].filter((r) => r.source === "explicit").length;
   for (const p of missionModels) if (explicitCount > 1) issues.push({ level: "warn", model: (p.mention as { spec: string }).spec, text: `${p.mention.label} is not next to one agent, so it applies to all ${explicitCount} agents you named. To give one agent its own model, type the model right after that agent.` });
+  let missionModel: string | undefined;
   for (const [key, { p, scope }] of wanted) {
     const spec = (p.mention as { spec: string }).spec;
     const label = p.mention.label;
@@ -198,6 +201,10 @@ export function buildPlan(req: MissionRequest, ctx: PlanContext): Plan {
     if (c.item.status === "unconfirmed") issues.push({ level: "warn", agent: a?.id, model: spec, text: `${label} is not confirmed: ${c.item.reason ?? "only its provider was checked"}. If it fails, the task pauses and asks you; nothing switches on its own.` });
     if (row) { row.model = spec; row.modelSource = "override"; row.overrideScope = scope;
       row.modelWhy = scope === "agent" ? `you typed ${label} right after @${row.name}` : `you typed ${label} apart from any agent, so it applies to every agent you named`; row.notes.push(`model override for this task only; ${a?.name}'s saved model stays ${a?.model || "unchanged"}. ${c.item.priceNote ?? ""}`.trim()); }
+    if (key === "*") {
+      missionModel = spec;
+      issues.push({ level: "warn", model: spec, text: `${label} is for the sub-agents GIDEON starts for this task. GIDEON itself stays on its own model; to change that, pick the Orchestrator model before the mission starts. Sub-agent calls pick a model family, so the exact version may differ.` });
+    }
     events.push(evt(ctx.task, "model.override.accepted", key, spec, { scope, price: c.item.priceNote ?? "unknown" }));
   }
 
@@ -247,7 +254,7 @@ export function buildPlan(req: MissionRequest, ctx: PlanContext): Plan {
   return {
     objective: req.text, rows: [...rows.values()], steps, issues, permissions, approvals,
     estimate: { cost: sum((r) => r.cost), seconds: sum((r) => r.seconds) }, limitations,
-    canRun: !issues.some((i) => i.level === "block"), events,
+    canRun: !issues.some((i) => i.level === "block"), events, missionModel,
   };
 }
 

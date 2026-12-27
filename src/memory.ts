@@ -10,6 +10,8 @@ export type Memory = {
   id: string; type: MemType; scope: string; subject: string; claim: string; status: MemStatus; confidence: Confidence;
   sources: Source[]; created: string; updated: string; last_verified?: string; supersedes: string[]; superseded_by?: string;
   conflicts_with: string[]; approved_by?: string;
+  /** When the fact was true (YYYY-MM-DD). */
+  valid_from?: string; valid_to?: string;
 };
 export type Proposal = { type: MemType; scope: string; subject: string; claim: string; source: Omit<Source, "at">; confidence?: Confidence; approved_by?: string };
 export type MemOp = "create" | "merge" | "supersede" | "conflict" | "retract" | "resolve" | "reject" | "approve" | "undo" | "keep-both";
@@ -53,7 +55,7 @@ export function verifyChain(lines: string[]): { ok: boolean; badAt?: number } {
   return { ok: true };
 }
 
-const FIELDS = ["id", "type", "scope", "subject", "claim", "status", "confidence", "sources", "created", "updated", "last_verified", "supersedes", "superseded_by", "conflicts_with", "approved_by"] as const;
+const FIELDS = ["id", "type", "scope", "subject", "claim", "status", "confidence", "sources", "created", "updated", "last_verified", "supersedes", "superseded_by", "conflicts_with", "approved_by", "valid_from", "valid_to"] as const;
 const link = (id: string) => `[[${id}]]`;
 
 export function serialize(m: Memory): string {

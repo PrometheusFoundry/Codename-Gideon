@@ -13,7 +13,7 @@ import { parseVerdictLine } from "./modelout";
 import { overLimit, startOrNow } from "./sessionclock";
 import { isAsking } from "./stall";
 import { clipDiff, diffNeedsHuman } from "./taskstate";
-import { askExternal, isExternal, loadNvidiaModels, nvidiaModels } from "./router";
+import { isExternal, loadNvidiaModels, nvidiaModels, providerFor } from "./router";
 import type { Settings } from "./types";
 
 // A review pipeline: spec → build → four parallel reviews → approve or loop back (max 2 rounds) → merge or a human.
@@ -115,8 +115,8 @@ export function mountPipeline(body: HTMLElement, n: Node, host: PipelineHost) {
 
   /** Run one headless stage on Claude or a local model. */
   async function ask1(model: string, cwd: string, prompt: string, tools = "Read Grep Glob") {
-    if (isLocal(model)) return askExternal(host.settings(), model, prompt);
-    return host.runCli(cwd, `claude -p --model ${model} --allowedTools ${tools} "Bash(git diff:*)" "Bash(git log:*)" --strict-mcp-config`, prompt);
+    const cli = (m: string, p: string) => host.runCli(cwd, `claude -p --model ${m} --allowedTools ${tools} "Bash(git diff:*)" "Bash(git log:*)" --strict-mcp-config`, p);
+    return (await providerFor(host.settings(), model, cli).ask(prompt)).text;
   }
 
   async function start() {
@@ -276,6 +276,7 @@ ${d.request.trim()}${pack ? `\n\n${pack}\nCarry what matters from these notes in
       host.notify("Pipeline needs you", "The diff is too large for the free reviewer.");
       return;
     }
+    const errors: string[] = []; // reviews that never ran (provider down, circuit open)
     await Promise.all(REVIEWS.map(async (k) => {
       const model = d.models[k];
       const prompt = `You are the ${LABEL[k]} reviewer in a code review pipeline. Focus only on: ${FOCUS[k]}
@@ -293,11 +294,13 @@ ${stat}${isLocal(model) ? `\n\n# Diff\n${clipped.text}` : ""}`;
         const j = parseVerdictLine(out, { labels: ["pass", "changes"], keys: ["verdict", "issues"] });
         results[k] = j.ok ? { verdict: j.value.verdict === "pass" ? "pass" : "changes", issues: (j.value.issues as string[] | undefined) ?? [], model, raw: out.slice(-1500) }
           : { verdict: "changes", issues: [`Reviewer verdict refused (${j.reason}); treat as needing a look.`], model, raw: out.slice(-1500) };
-      } catch (e) { results[k] = { verdict: "changes", issues: [`Review failed to run: ${String(e).slice(0, 200)}`], model }; }
+      } catch (e) { errors.push(`${LABEL[k]} (${model}): ${String(e).slice(0, 200)}`); return; }
       const rv = results[k];
       appendOutcome(run.repo, { kind: "review", mission: run.id, role: k, persona: k === "security" ? "CRITIC" : "SENTINEL", model, verdict: rv.verdict, findings: rv.verdict === "changes" ? { blocking: rv.issues.length, important: 0, minor: 0 } : { blocking: 0, important: 0, minor: rv.issues.length }, review_rounds: run.round + 1 });
       render();
     }));
+    // Not a review result: the builder must not be asked to "fix" it, and no round is used.
+    if (errors.length) return fail(`Review failed to run; press Re-review when the model answers again. ${errors.join("; ")}`);
     run.rounds.push(results);
     const failing = REVIEWS.filter((k) => results[k].verdict !== "pass");
     log(`Round ${run.round + 1} reviews: ${REVIEWS.map((k) => `${k} ${results[k].verdict}`).join(", ")}.`);

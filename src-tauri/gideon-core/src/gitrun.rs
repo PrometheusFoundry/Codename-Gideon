@@ -47,6 +47,27 @@ pub fn check_index(path: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The restore steps, for `git_restore` only (never for `git_run`, which still refuses them). Exact shapes, no index file, run on the real index of a floor.
+/// They are the steps wscheckpoint.ts `restore` uses: read the staged-change list, put a saved tree back, remove files the tree does not hold (.gea stays), reset the index to HEAD.
+pub fn check_restore_args(args: &[String]) -> Result<(), String> {
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    match a.as_slice() {
+        ["diff", "--cached", "--name-only"] | ["clean", "-fdq", "-e", ".gea"] | ["reset", "-q", "--mixed", "HEAD"] => Ok(()),
+        ["read-tree", "--reset", "-u", tree] if is_oid(tree) => Ok(()),
+        _ => Err(format!("restore command not allowed: {}", a.first().copied().unwrap_or(""))),
+    }
+}
+
+/// Restore may only run inside a floor, the git worktree under <repo>/.paddock/floors/<name>, never in the project's own checkout.
+pub fn check_restore_cwd(cwd: &str) -> Result<(), String> {
+    let p = cwd.replace('\\', "/");
+    let ok = !p.split('/').any(|c| c == "..") && p.rsplit_once("/.paddock/floors/").is_some_and(|(_, name)| !name.is_empty() && !name.contains('/') && name != ".");
+    if ok { Ok(()) } else { Err("restore runs only in a floor (<repo>/.paddock/floors/<name>)".into()) }
+}
+
+/// The tree a restore puts back must be one a Gideon checkpoint holds. `trees` is the output of `for-each-ref --format=%(tree) refs/gideon/checkpoints/`.
+pub fn is_checkpoint_tree(trees: &str, tree: &str) -> bool { trees.lines().any(|l| l.trim() == tree) }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,5 +117,28 @@ mod tests {
         for p in ["C:\\proj\\.git\\index", "C:\\proj\\.paddock\\sub\\gideon-index", "C:\\proj\\.paddock\\..\\gideon-index", "C:\\proj\\.paddock\\other", "gideon-index", "C:\\proj\\.paddock\\gideon-index x", "C:\\x\\.paddock-evil\\gideon-index"] {
             assert!(check_index(p).is_err(), "{p}");
         }
+    }
+    #[test]
+    fn restore_accepts_only_its_four_shapes_and_only_in_a_floor() {
+        for a in [vec!["diff", "--cached", "--name-only"], vec!["clean", "-fdq", "-e", ".gea"], vec!["reset", "-q", "--mixed", "HEAD"], vec!["read-tree", "--reset", "-u", OID]] { assert!(check_restore_args(&v(&a)).is_ok(), "{a:?}"); }
+        for a in [vec!["reset", "--hard", "HEAD"], vec!["reset", "-q", "--mixed", "main"], vec!["clean", "-fdx"], vec!["clean", "-fdq"], vec!["read-tree", "--reset", "-u", "HEAD"], vec!["read-tree", "-u", OID],
+                  vec!["diff", "--cached"], vec!["checkout", "."], vec!["push"], vec!["update-ref", "-d", "refs/heads/main"], vec![]] { assert!(check_restore_args(&v(&a)).is_err(), "{a:?}"); }
+        // git_run still refuses every restore step
+        for a in [vec!["read-tree", "--reset", "-u", OID], vec!["clean", "-fdq", "-e", ".gea"], vec!["reset", "-q", "--mixed", "HEAD"]] { assert!(check_args(&v(&a), false).is_err() && check_args(&v(&a), true).is_err(), "{a:?}"); }
+    }
+
+    #[test]
+    fn only_a_checkpoint_tree_can_be_put_back() {
+        let listed = format!("{OID}\n{}\n", "a".repeat(40));
+        assert!(is_checkpoint_tree(&listed, OID));
+        assert!(!is_checkpoint_tree(&listed, &"b".repeat(40)));
+        assert!(!is_checkpoint_tree("", OID));
+    }
+
+    #[test]
+    fn restore_runs_only_inside_a_floor_folder() {
+        assert!(check_restore_cwd("C:\\proj\\.paddock\\floors\\try1").is_ok());
+        assert!(check_restore_cwd("C:/proj/.paddock/floors/try1").is_ok());
+        for bad in ["C:/proj", "C:/proj/.paddock", "C:/proj/.paddock/floors", "C:/proj/.paddock/floors/", "C:/proj/.paddock/floors/a/b", "C:/proj/.paddock/floors/../..", "C:/proj/.paddock/floors/.", "C:/proj/floors/x"] { assert!(check_restore_cwd(bad).is_err(), "{bad}"); }
     }
 }

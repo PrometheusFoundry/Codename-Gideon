@@ -15,11 +15,12 @@ import { mountNeural, type NeuralView } from "./neuralview";
 import { crewRecord, qualityStats, qualityTrend, type Quality, type Trend } from "./agentstats";
 import { scoreboardHtml } from "./scoreboard";
 import { workflowStore, workflowIo } from "./workflowio";
-import { startWorkflow, drive, stepPrompt, stepVerdict, verifyStep, makeGuard } from "./workflowexec";
+import { startWorkflow, drive, recoverRuns, stepPrompt, stepVerdict, verifyStep, makeGuard } from "./workflowexec";
+import { appendRun } from "./runlogio";
 import { ready as wfReady } from "./workflow";
 import { inventory } from "./agents";
 import { runCli, runShell } from "./studios";
-import { describeRun, type RunFile } from "./workflowstore";
+import { describeRun, type RunFile, checkSkills } from "./workflowstore";
 import { approve as wfApprove } from "./workflow";
 import { appendOutcome } from "./outlog";
 import { NODE_W, NODE_H, crewView, deriveFlow, deriveHives, toLangflow, type Hive } from "./hive";
@@ -200,7 +201,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     }
     outcomes = rows;
     const runs: { cwd: string; f: RunFile }[] = [], specs: { cwd: string; name: string }[] = []; let bad = 0; // built locally and assigned once, so overlapping loads cannot duplicate rows
-    for (const cwd of seen) { if (!wfResumed.has(cwd) && !wfGuard.isDriving(cwd)) { wfResumed.add(cwd); await workflowStore.resumeAll(cwd).catch(() => {}); } const l = await workflowStore.list(cwd).catch(() => ({ runs: [], bad: [] })); runs.push(...l.runs.map((f) => ({ cwd, f }))); bad += l.bad.length; specs.push(...(await workflowStore.specs(cwd)).map((name) => ({ cwd, name }))); }
+    for (const cwd of seen) { if (!wfResumed.has(cwd) && !wfGuard.isDriving(cwd)) { wfResumed.add(cwd); await recoverAndResume(cwd); } const l = await workflowStore.list(cwd).catch(() => ({ runs: [], bad: [] })); runs.push(...l.runs.map((f) => ({ cwd, f }))); bad += l.bad.length; specs.push(...(await workflowStore.specs(cwd)).map((name) => ({ cwd, name }))); }
     wfRuns = runs; wfBad = bad; wfSpecs = specs;
     // Work running outside Gideon (Claude project threads) that the agents list in ~/.paddock/gideon-work.json.
     const home = await invoke<string>("home_dir").catch(() => "");
@@ -653,8 +654,25 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     });
     return card("Models", `${rows.length} providers`, `<div class="gdTable"><div class="gdTr gdTh gdModels"><span>Provider</span><span>Available</span><span>Current use</span><span>Cost</span></div>${rows.join("")}</div>`);
   }
+  const headOf = (cwd: string) => runShell(cwd, "git rev-parse HEAD").then((t) => t.trim(), () => "");
+  const recovering = new Map<string, Promise<string>>(); // one recovery per project; a drive waits for it
+  /** After a restart: settle steps the run log shows as finished, then put the rest back to pending. Returns why it could not check, and then changes nothing more. */
+  function recoverAndResume(cwd: string): Promise<string> {
+    let job = recovering.get(cwd);
+    if (!job) recovering.set(cwd, (job = (async () => {
+      try {
+        const log = await invoke<{ chainOk: boolean; error: string | null; rows: Parameters<typeof recoverRuns>[2] }>("runlog_read", { repo: cwd, limit: 500 });
+        if (!log.chainOk) return `the run log cannot be trusted (${log.error})`;
+        await recoverRuns(workflowStore, cwd, log.rows, (row) => appendRun(cwd, row));
+      } catch (e) { return String(e).slice(0, 200); }
+      await workflowStore.resumeAll(cwd).catch(() => {});
+      return "";
+    })().finally(() => recovering.delete(cwd))));
+    return job;
+  }
   /** Drive a run one step at a time. Each step is one read-only `claude -p` call that gets the skill text and the earlier results; each is logged as a dispatch row, so the Matrix record counts it. */
   async function runWorkflow(cwd: string, id: string) {
+    await recovering.get(cwd);
     if (!wfGuard.begin(cwd)) return; // the active drive re-reads the run after every step, so an Approve is picked up by it
     try {
       const run0 = (await workflowStore.load(cwd, id)).file;
@@ -677,7 +695,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
           await appendOutcome(cwd, { kind: "dispatch", role: "workflow", model: "sonnet", mission: f.spec.name, verdict: v.ok ? "ok" : "failed", note: `run ${id} step ${step.id} (${step.do}) attempt ${info.attempt}` });
           await loadOutcomes(); refresh();
           return v;
-        });
+        }, (row) => appendRun(cwd, row));
         if (end === "interrupted") { ctx.showText("Workflow", "A step was stuck as running. Press Resume to run it again."); break; }
         const f = (await workflowStore.load(cwd, id)).file; // an Approve may have landed just as drive was finishing
         if (!f || !wfReady(f.spec, f.run).length) break;
@@ -1382,7 +1400,17 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     if (wfr) { // Resume: a run left as running (for example after a restart) is picked up again
       const cwd = wfr.dataset.wfcwd!, rid = wfr.dataset.wfresume!;
       if (wfGuard.isDriving(cwd)) return;
-      await workflowStore.resumeAll(cwd).catch(() => {});
+      const why = await recoverAndResume(cwd);
+      if (why) {
+        if (!(await ask(`Gideon cannot check which steps already finished: ${why}\n\nResume anyway? A finished step may run again.`, { title: "Workflow", kind: "warning" }))) return;
+        await workflowStore.resumeAll(cwd).catch(() => {});
+      }
+      const f = (await workflowStore.load(cwd, rid)).file;
+      if (f) { // check the saved state against the project before carrying on
+        const bad = checkSkills(f.spec, (await inventory(cwd)).registry);
+        if (bad.length) return void ctx.showText("Workflow", `Cannot resume:\n${bad.join("\n")}`);
+        if (f.head && (await headOf(cwd)) !== f.head && !(await ask(`The project has changed since "${f.spec.name}" started (different commit). Results from earlier steps may be out of date.\n\nResume anyway?`, { title: "Workflow", kind: "warning" }))) return;
+      }
       await loadOutcomes(); refresh();
       void runWorkflow(cwd, rid);
       return;
@@ -1394,7 +1422,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       wfBusy.add(key);
       try {
         const inv = await inventory(cwd);
-        const r = await startWorkflow(workflowIo, workflowStore, cwd, name, inv.registry);
+        const r = await startWorkflow(workflowIo, workflowStore, cwd, name, inv.registry, new Date(), await headOf(cwd));
         if (!r.id) return void ctx.showText("Workflow", `Cannot start "${name}":\n${r.errors.join("\n")}`);
         await loadOutcomes(); refresh();
         void runWorkflow(cwd, r.id);

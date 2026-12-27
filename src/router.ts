@@ -122,6 +122,14 @@ export function makeCircuits(now: () => number = Date.now, k = 3, base = 30_000,
 export type Circuits = ReturnType<typeof makeCircuits>;
 export const circuits = makeCircuits();
 
+/** Runs every key in parallel. A half-open circuit lets one call through and refuses the others, so those refused get one more go after all have settled
+ *  (the probe has then closed or reopened the circuit; after an outage it is open and refuses them again without a model call; after an auth or bad-model error it is closed and they call once more). Returns what still failed. */
+export async function retryCircuitOpen<K>(keys: readonly K[], run: (key: K) => Promise<void>) {
+  const attempt = async (list: readonly K[]) => (await Promise.allSettled(list.map(run))).flatMap((r, i) => (r.status === "rejected" ? [{ key: list[i], error: String(r.reason) }] : []));
+  const failed = await attempt(keys), refused = failed.filter((f) => f.error.includes("circuit open for ")).map((f) => f.key);
+  return [...failed.filter((f) => !refused.includes(f.key)), ...(await attempt(refused))];
+}
+
 /** Optional transport override (tests); defaults to the real NVIDIA / Ollama calls. */
 export interface TierDeps { external?: (s: Settings, model: string, prompt: string) => Promise<string>; capMs?: number; circuits?: Circuits }
 

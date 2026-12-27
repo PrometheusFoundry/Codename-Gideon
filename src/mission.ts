@@ -24,7 +24,7 @@ import { personaFor } from "./personas";
 import { complexity, escalation } from "./complexity";
 import { runRow } from "./runrows";
 import { summarizeGea, type GeaRecord, type GeaSummary } from "./geaevidence";
-import { MAX_ACS, parseAcs, missingAcs, evidenceRows, missionVerdict, geaGap, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, blockedAt, blockedKey, type GitSnap } from "./evidence";
+import { MAX_ACS, parseAcs, missingAcs, evidenceRows, missionVerdict, geaGap, heldForUser, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, blockedAt, blockedKey, type GitSnap } from "./evidence";
 
 // A mission: one Claude Code session is the orchestrator. It plans, delegates to sub-agents it spawns itself on the
 // cheapest model that can do each job, reviews, and reports. Gideon launches it with a lean team, rules that keep
@@ -184,6 +184,7 @@ interface TokenRow { file: string; by_model: Record<string, { input: number; out
 interface Mission {
   id: string; sessionId: string; task: string; model: string; startedAt: number; endedAt?: number;
   status: "starting" | "running" | "needs-you" | "done" | "stopped" | "ready"; summary?: string; masterId?: string; subs: SubCard[];
+  heldFor?: string; // the report the assurance rules held for the user
   chat?: boolean /* a standing orchestrator console: tasks are messages to it; it goes back to "ready" after each */;
   base?: { fresh: number; cached?: number; byFamily: Record<string, number> } /* token totals when the current task was sent */;
   tokens?: TokenRow[]; pending?: string; trusted?: boolean; trustedAt?: number; trustNotified?: boolean; sentAt?: number; capLevel?: "warn" | "stop" /* per-task token cap: highest level already announced */; wrote?: boolean /* the orchestrator itself used Edit/Write/MultiEdit/NotebookEdit this task */; lastRaw?: string /* the last accepted @@DONE report, unprefixed: to tell a stale one on screen */; lastBlocked?: string /* blockedKey of the last @@BLOCKED handled, or on screen at the last send: that one is never reported again */; mark?: string /* first words of the last send, to find its echo */; gitBefore?: GitSnap /* repo state when the task was first sent: catches edits made through shell commands */; acked?: boolean; gates?: string /* engineering layer: one-line completion gates result, information only */; gea?: GeaSummary /* newest GEA evidence record for this task window, loaded in the background */; geaAt?: number; sends?: number; checkedAt?: number;
@@ -789,6 +790,11 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     c.gates = host.engineering?.() ? gateLine(missionGates({ task: c.task, subs: c.subs, wrote: c.wrote, covered: !!c.gitBefore, acIds })) : undefined; // information only: the verdict above is not changed
     const missing = verdict === "unverified" && acIds.length ? missingAcs(c.subs, acIds) : []; // no sub-agents: a plain answer unless the orchestrator itself wrote files
     if (verdict !== "verified" || geaNote || indepNote) c.summary = `${verdictLabel(verdict)}${missing.length ? ` (no verifier PASS for ${missing.join(", ")})` : ""}${geaNote ? ` (${geaNote}${enforceGea ? "" : "; warning only"})` : ""}${indepNote ? ` (${indepNote}${enforceIndep ? "" : "; warning only"})` : ""}: ${c.summary || answerBefore(lines, at)}`;
+    if (heldForUser(verdict, geaNote, indepNote, enforceGea, enforceIndep)) { // a real stop: the user decides, the mission does not close
+      c.status = "needs-you";
+      if (c.heldFor !== summary) { c.heldFor = summary; host.notify(c.masterId, "Mission held", `${c.summary} Review it before accepting.`, true); host.save(); render(); } // once per report, not every poll
+      return;
+    }
     c.status = c.chat ? "ready" : "done";
     c.endedAt = Date.now();
     if (c.task) host.report(`**GIDEON finished${verdict === "verified" ? "" : ` (${verdictLabel(verdict)})`}:** ${c.task}\n\n${c.summary || answerBefore(lines, at)}`);

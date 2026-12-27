@@ -1,7 +1,7 @@
 // Tests for src/workflowexec.ts. Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startWorkflow, drive } from "../src/workflowexec.ts";
+import { startWorkflow, drive, recoverRuns } from "../src/workflowexec.ts";
 import { makeStore, specPath, type WorkflowIo } from "../src/workflowstore.ts";
 import { approve } from "../src/workflow.ts";
 import { parseSkill, buildRegistry } from "../src/skillcontract.ts";
@@ -148,4 +148,28 @@ test("guard: separators in cwd or id cannot make two runs share consent", () => 
   const g = makeGuard(), spec = { steps: [{ id: "a", do: "x", verify: "npm test" }] };
   g.grant("a|b", "c", spec);
   assert.deepEqual(g.needsConsent("a", "b|c", spec), ["a: npm test"]);
+});
+
+test("recovery: a step whose outcome is in the run log is not run again; an unfinished one is closed and rerun", async () => {
+  const { files, io, store } = setup({ steps: [A, B] });
+  const { id } = await startWorkflow(io, store, "r", "wf", reg, new Date(), "abc");
+  const log: any[] = [], journal = async (row: any) => void log.push(row);
+  // crash after step a finished but before the run file was saved: keep the file as it was mid-step
+  let midA = "";
+  const path = [...files.keys()].find((k) => k.includes("/runs/"))!;
+  await drive(store, "r", id!, async (s) => { if (s.id === "a") midA = files.get(path)!; return { ok: true, result: "fine " + s.id }; }, journal);
+  files.set(path, midA);
+  await recoverRuns(store, "r", log, journal);
+  const f = (await store.load("r", id!)).file!;
+  assert.equal(f.run.steps.a.state, "ok");
+  assert.equal(f.head, "abc"); // survives an update
+  const seen: string[] = [];
+  await drive(store, "r", id!, async (s) => { seen.push(s.id); return { ok: true }; }, journal);
+  assert.deepEqual(seen, ["b"]);
+  // crash in the middle of step a: only the start is logged
+  files.set(path, midA);
+  const half = [log[0]], added: any[] = [];
+  await recoverRuns(store, "r", half, async (row) => void added.push(row));
+  assert.equal(added[0].payload.result, "interrupted");
+  assert.deepEqual((await store.resumeAll("r")).resumed, [id]);
 });

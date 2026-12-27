@@ -3,7 +3,7 @@
 import { validateSpec, resume, settle, type Run, type Spec, type StepState } from "./workflow.ts";
 import type { Registry } from "./skillcontract.ts";
 
-export type RunFile = { id: string; spec: Spec; run: Run; saved: string };
+export type RunFile = { id: string; spec: Spec; run: Run; saved: string; head?: string /* repo commit when the run started */ };
 export interface WorkflowIo { read(path: string): Promise<string>; write(path: string, text: string): Promise<void>; list(dir: string): Promise<string[]> }
 
 const MAX_RUN_FILES = 100;
@@ -71,7 +71,7 @@ export function makeStore(io: WorkflowIo, now: () => Date = () => new Date()) {
     const path = runPath(repo, id), job = (queues.get(path) ?? Promise.resolve()).catch(() => {}).then(async () => {
       const r = parseRunFile(await io.read(path).catch(() => ""));
       if (!r.file) throw new Error(r.error ?? "run file cannot be read");
-      const f = { id: r.file.id, spec: r.file.spec, run: fn(r.file), saved: now().toISOString() };
+      const f = { ...r.file, run: fn(r.file), saved: now().toISOString() };
       await io.write(path, JSON.stringify(f, null, 1) + "\n");
       return f;
     });
@@ -96,7 +96,7 @@ export function makeStore(io: WorkflowIo, now: () => Date = () => new Date()) {
       if (f.run.status !== "running") continue;
       const run = resume(f.spec, f.run);
       if (JSON.stringify(run) === JSON.stringify(f.run)) continue;
-      try { await save(repo, { id: f.id, spec: f.spec, run }); resumed.push(f.id); } catch { failed.push(f.id); }
+      try { await update(repo, f.id, (x) => resume(x.spec, x.run)); resumed.push(f.id); } catch { failed.push(f.id); } // from the fresh file, so an Approve made meanwhile survives
     }
     return { resumed, failed };
   };

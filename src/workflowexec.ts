@@ -3,12 +3,13 @@
 import { startRun, ready, begin, finish, MAX_STEPS, MAX_RETRY, type Run, type Step } from "./workflow.ts";
 import { parseSpec, checkSkills, specPath, runPath, newRunId, type WorkflowIo, type makeStore } from "./workflowstore.ts";
 import type { Registry } from "./skillcontract.ts";
+import type { RunRow } from "./runlogio.ts";
 
 export type StepRunner = (step: Step, info: { runId: string; attempt: number }) => Promise<{ ok: boolean; result?: string }>;
 type Store = ReturnType<typeof makeStore>;
 
 /** Check the saved spec and its skills, then write the first run file. Nothing runs yet. */
-export async function startWorkflow(io: WorkflowIo, store: Store, repo: string, name: string, reg: Registry, now = new Date()): Promise<{ id?: string; errors: string[] }> {
+export async function startWorkflow(io: WorkflowIo, store: Store, repo: string, name: string, reg: Registry, now = new Date(), head = ""): Promise<{ id?: string; errors: string[] }> {
   let text: string;
   try { text = await io.read(specPath(repo, name)); } catch { return { errors: [`no workflow named "${name}"`] }; }
   const { spec, errors } = parseSpec(text);
@@ -17,15 +18,36 @@ export async function startWorkflow(io: WorkflowIo, store: Store, repo: string, 
   if (bad.length) return { errors: bad };
   const id = newRunId(spec.name, now);
   if (await io.read(runPath(repo, id)).then(() => true, () => false)) return { errors: ["a run with this id already exists; try again"] };
-  await store.save(repo, { id, spec, run: startRun(spec) });
+  await store.save(repo, { id, spec, run: startRun(spec), ...(head ? { head } : {}) });
   return { id, errors: [] };
 }
 
 const active = new Set<string>();
 
+export type Journal = (row: RunRow) => Promise<void>;
+// Hyphens become dots so a name such as "task-review-..." never looks like an "sk-" secret, which the run log would refuse.
+const dots = (t: string) => t.replace(/-/g, ".");
+const stepRow = (kind: "effect_start" | "effect_done", runId: string, stepId: string, attempt: number, rest: Partial<RunRow> = {}): RunRow => ({ kind, task: `wf.${dots(runId).slice(-117)}`, id: `${dots(stepId).slice(-110)}.${attempt}`, type: "workflow.step", ...rest });
+
+/** After a restart, before resumeAll: a step saved as running whose outcome is already in the run log is settled from the log, so it does not run twice.
+ *  A step with a start and no outcome is closed as interrupted, unless it has a check command: that one stays listed for a person (PHOENIX). */
+export async function recoverRuns(store: Store, repo: string, rows: { kind: string; task: string; id: string; payload?: unknown }[], append: Journal): Promise<void> {
+  for (const f of (await store.list(repo)).runs) {
+    for (const s of f.spec.steps) {
+      const st = f.run.steps[s.id];
+      if (st.state !== "running") continue;
+      const want = stepRow("effect_done", f.id, s.id, st.attempts);
+      const mine = rows.filter((r) => r.task === want.task && r.id === want.id);
+      const out = mine.find((r) => r.kind === "effect_done")?.payload as { ok?: unknown; result?: unknown } | undefined;
+      if (typeof out?.ok === "boolean") await store.update(repo, f.id, (x) => finish(x.spec, x.run, s.id, out.ok as boolean, String(out.result ?? "")));
+      else if (!out && !s.verify && mine.length) await append({ ...want, payload: { result: "interrupted" } });
+    }
+  }
+}
+
 /** Run every ready step in order until the run is done, failed, or waiting for approval. A second call for the same run while one is active returns at once.
  *  A step is at-least-once: if the save after a step fails, the file still says running and a restart runs the step again. "interrupted" means a step is stuck as running (call resumeAll first). */
-export async function drive(store: Store, repo: string, id: string, runner: StepRunner): Promise<Run["status"] | "busy" | "unreadable" | "interrupted"> {
+export async function drive(store: Store, repo: string, id: string, runner: StepRunner, journal?: Journal): Promise<Run["status"] | "busy" | "unreadable" | "interrupted"> {
   const key = `${repo}\0${id}`;
   if (active.has(key)) return "busy";
   active.add(key);
@@ -38,9 +60,11 @@ export async function drive(store: Store, repo: string, id: string, runner: Step
       let attempt = 0, step: Step | undefined;
       try { await store.update(repo, id, (f) => { const r = begin(f.spec, f.run, next); attempt = r.steps[next].attempts; step = f.spec.steps.find((s) => s.id === next); return r; }); }
       catch { continue; } // the run changed under us (not ready any more); look again
+      await journal?.(stepRow("effect_start", id, next, attempt, { destructive: !!step!.verify }));
       let out: { ok: boolean; result?: string };
       try { out = await runner(step!, { runId: id, attempt }); }
       catch (e) { out = { ok: false, result: e instanceof Error ? e.message : String(e) }; } // a throwing runner is a failed attempt, not a crashed run
+      await journal?.(stepRow("effect_done", id, next, attempt, { payload: { ok: out.ok, result: (out.result ?? "").slice(0, 500) } })); // before the save: the log is what a restart trusts
       try { await store.update(repo, id, (f) => finish(f.spec, f.run, next, out.ok, out.result ?? "")); } // applied to the freshly loaded run, so a concurrent approval survives
       catch { return "unreadable"; }
     }

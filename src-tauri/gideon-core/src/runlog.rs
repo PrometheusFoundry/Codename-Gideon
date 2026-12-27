@@ -2,7 +2,7 @@
 //! A command row records intent. An event row records an accepted state change. An effect_start / effect_done pair brackets one outside action.
 //! Retries are idempotent: a command or effect id that is already in the log returns Duplicate and writes nothing.
 //! After a crash, `interrupted` lists effects that started and never finished. A destructive one is never retried by itself.
-//! ponytail: one file, no rotation (a full log refuses the append); the caller serialises appends. Rotation like outcomes.rs if volume ever needs it.
+//! ponytail: one file at a time; a full log with no open effect moves to an archive file and starts again (`rotate`). With an open effect it refuses the append. The caller serialises appends.
 use crate::outcomes::{line_hash, os_error_2, redact, FileIo, MAX_LOG_BYTES};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -97,17 +97,58 @@ pub fn append(io: &mut dyn FileIo, path: &str, n: &NewRow, now: &dyn Fn() -> Str
     verify(&rows).map_err(|e| format!("run log chain broken: {e}"))?;
     let (task, id) = (clean(n.task, 120), clean(n.id, 120));
     if task != n.task || id != n.id { return Err("task and id must be plain printable text, at most 120 characters, with no secrets".into()); }
+    let old = carried(&rows); // ids that moved to an archive: a retry must still be a duplicate, never a second run of a destructive effect
+    let was = |k: &str| old.iter().any(|c| c == &format!("{k}|{task}|{id}"));
     if let Some(r) = (n.kind != "event").then(|| find(&rows, n.kind, &task, &id)).flatten() {
-        let done = n.kind == "effect_start" && find(&rows, "effect_done", &task, &id).is_some();
+        let done = n.kind == "effect_start" && (find(&rows, "effect_done", &task, &id).is_some() || was("effect_done"));
         return Ok(Appended::Duplicate { seq: r["seq"].as_u64().unwrap_or(0), done });
     }
-    if n.kind == "effect_done" && find(&rows, "effect_start", &task, &id).is_none() { return Err("effect_done without effect_start".into()); }
+    if n.kind != "event" && was(n.kind) { return Ok(Appended::Duplicate { seq: 0, done: n.kind == "effect_start" && was("effect_done") }); }
+    if n.kind == "effect_done" && find(&rows, "effect_start", &task, &id).is_none() && !was("effect_start") { return Err("effect_done without effect_start".into()); }
     let seq = rows.len() as u64;
     let line = build(n, seq, &now(), rows.last().map_or("", |r| s(r, "hash")))?;
-    if text.len() + line.len() + 1 > MAX_LOG_BYTES { return Err("run log is full".into()); }
-    if n.kind == "event" && text.len() + line.len() + 1 > EVENT_LIMIT { return Err("run log is nearly full: only commands and effects are added now".into()); }
+    let limit = if n.kind == "event" { EVENT_LIMIT } else { MAX_LOG_BYTES };
+    if text.len() + line.len() + 1 > limit {
+        // Full: start a new file when no effect is open (PHOENIX must still see every open effect in the current file). Otherwise refuse as before.
+        if !interrupted(&rows).is_empty() { return Err(if n.kind == "event" { "run log is nearly full: only commands and effects are added now" } else { "run log is full" }.into()); }
+        return rotate(io, path, &text, &rows, n, now);
+    }
     io.write(path, &format!("{text}{line}\n"))?; // the FileIo must write atomically (temp file and rename)
     Ok(Appended::Written { seq })
+}
+
+/// Moves a full log to an archive file next to it and starts a new one. The archive is written first, so a failure there changes nothing.
+/// The new file opens with a `log.rotated` event that names the archive and holds the hash of its last row, so a later edit of the archive can be found
+/// (`archive_intact`). The new file has its own chain, so `verify` and the PHOENIX scan read it unchanged. Ids from the archive are not remembered: a retry that reuses one writes again.
+/// Ids carried over from earlier archives, as "kind|task|id", read from the `log.rotated` row that opens the current file.
+fn carried(rows: &[Value]) -> Vec<String> {
+    rows.first().filter(|r| s(r, "type") == "log.rotated").and_then(|r| r["payload"]["ids"].as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default()
+}
+
+fn rotate(io: &mut dyn FileIo, path: &str, text: &str, rows: &[Value], n: &NewRow, now: &dyn Fn() -> String) -> Result<Appended, String> {
+    let stamp: String = now().chars().filter(char::is_ascii_digit).collect();
+    let archive = path.strip_suffix(".jsonl").map_or_else(|| format!("{path}.{stamp}"), |b| format!("{b}.{stamp}.jsonl"));
+    let archive = (0..10).map(|i| if i == 0 { archive.clone() } else { archive.replacen(".jsonl", &format!("-{i}.jsonl"), 1) })
+        .find(|a| io.read(a).is_err()).ok_or("run log is full: no free archive name")?; // never overwrite an earlier archive
+    let name = archive.rsplit('/').next().unwrap_or(&archive).to_string();
+    let mut ids = carried(rows);
+    ids.extend(rows.iter().filter(|r| s(r, "kind") != "event").map(|r| format!("{}|{}|{}", s(r, "kind"), s(r, "task"), s(r, "id"))));
+    ids.sort(); ids.dedup();
+    let payload = serde_json::json!({ "archive": name, "rows": rows.len(), "lastHash": rows.last().map_or("", |r| s(r, "hash")), "ids": ids });
+    if canon(&payload).len() > MAX_PAYLOAD { return Err("run log is full: too many ids to carry over".into()); }
+    io.write(&archive, text)?;
+    let head = build(&NewRow { kind: "event", task: "log", id: "", typ: "log.rotated", payload, destructive: false }, 0, &now(), "")?;
+    let head_hash = serde_json::from_str::<Value>(&head).ok().map(|v| s(&v, "hash").to_string()).unwrap_or_default();
+    let line = build(n, 1, &now(), &head_hash)?;
+    io.write(path, &format!("{head}\n{line}\n"))?;
+    Ok(Appended::Written { seq: 1 })
+}
+
+/// Does the archive named by a `log.rotated` row still end in the hash recorded when it was archived, and is its own chain intact? Read-only.
+pub fn archive_intact(archive_text: &str, rotated_row: &Value) -> bool {
+    parse(&repair_tail(archive_text)).ok().is_some_and(|rows| verify(&rows).is_ok() && rows.len() as u64 == rotated_row["payload"]["rows"].as_u64().unwrap_or(u64::MAX)
+        && rows.last().map_or("", |r| s(r, "hash")) == rotated_row["payload"]["lastHash"].as_str().unwrap_or("?"))
 }
 
 /// Effects that started and never finished. Destructive ones need a person; others may be tried again. Nothing here runs anything.
@@ -356,14 +397,40 @@ mod tests {
     }
 
     #[test]
-    fn events_stop_before_the_file_is_full_but_commands_and_effects_still_fit() {
+    fn a_full_log_rotates_when_no_effect_is_open_and_refuses_when_one_is() {
         let mut m = Mem::default();
-        let big = json!({ "t": "y".repeat(3000) });
-        let mut n = NewRow { kind: "event", task: "t1", id: "", typ: "note", payload: big, destructive: false };
+        let mut n = NewRow { kind: "event", task: "t1", id: "", typ: "note", payload: json!({ "t": "y".repeat(3000) }), destructive: false };
+        for _ in 0..400 { put(&mut m, &n).unwrap(); } // would pass the 3/4 cap many times over without rotation
+        let archives: Vec<&String> = m.0.keys().filter(|k| k.starts_with("run.") && k.as_str() != P).collect();
+        assert!(!archives.is_empty());
+        let cur = rows(&m);
+        verify(&cur).unwrap();
+        assert_eq!(s(&cur[0], "type"), "log.rotated");
+        assert!(archive_intact(&m.0[archives[0]], &cur[0]));
+        let edited = m.0[archives[0]].replacen("note", "nope", 1);
+        assert!(!archive_intact(&edited, &cur[0]));
+        // a destructive effect that finished before the rotation is still a duplicate after it
+        let mut m = Mem::default();
+        let fx = |k: &'static str| NewRow { kind: k, task: "t1", id: "e1", typ: "x", payload: json!({}), destructive: k == "effect_start" };
+        put(&mut m, &fx("effect_start")).unwrap();
+        put(&mut m, &fx("effect_done")).unwrap();
+        for _ in 0..400 { put(&mut m, &n).unwrap(); }
+        assert!(m.0.len() > 1);
+        assert!(matches!(put(&mut m, &fx("effect_start")), Ok(Appended::Duplicate { done: true, .. })));
+        assert!(matches!(put(&mut m, &fx("effect_done")), Ok(Appended::Duplicate { .. })));
+        assert!(!rows(&m).iter().any(|r| s(r, "kind") == "effect_start"));
+        // a second rotation in the same millisecond does not overwrite the first archive
+        let before = m.0.keys().filter(|k| k.as_str() != P).count();
+        for _ in 0..800 { put(&mut m, &n).unwrap(); }
+        assert!(m.0.keys().filter(|k| k.as_str() != P).count() > before);
+        // an open effect keeps the old rule: events refuse, nothing rotates away from PHOENIX
+        let mut m = Mem::default();
+        put(&mut m, &NewRow { kind: "effect_start", task: "t1", id: "e1", typ: "x", payload: json!({}), destructive: true }).unwrap();
         let mut last = Ok(Appended::Written { seq: 0 });
         for _ in 0..400 { last = put(&mut m, &n); if last.is_err() { break; } }
         assert!(last.unwrap_err().contains("nearly full"));
-        n.kind = "effect_start"; n.id = "e1";
+        assert_eq!(m.0.len(), 1);
+        n.kind = "effect_done"; n.id = "e1";
         assert!(put(&mut m, &n).is_ok());
     }
 }

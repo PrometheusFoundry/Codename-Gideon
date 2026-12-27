@@ -52,6 +52,13 @@ pub async fn runlog_scan(app: AppHandle, repo: String) -> Result<Value, String> 
     tauri::async_runtime::spawn_blocking(move || runlog::scan(&mut ScopedIo(roots), &repo)).await.map_err(|e| e.to_string())?
 }
 
+/// Read-only: the last rows of the run log and its chain status, for the Run log tab (runlog::read_tail, tested in gideon-core). Writes nothing.
+#[tauri::command]
+pub async fn runlog_read(app: AppHandle, repo: String, limit: Option<usize>) -> Result<Value, String> {
+    let roots = crate::extras::allowed_roots(&app);
+    tauri::async_runtime::spawn_blocking(move || runlog::read_tail(&mut ScopedIo(roots), &repo, limit.unwrap_or(200))).await.map_err(|e| e.to_string())?
+}
+
 /// Appends one row to the run log (runlog.rs). Paths go through ScopedIo, the same allowed-roots check as outcome_append; the row logic is tested in gideon-core (append_value). Like outcome_append this thin command has no test of its own: it needs a Tauri AppHandle. Best effort like the outcomes log: a failure is logged, never returned, so a floor action never stops on it.
 #[tauri::command]
 pub async fn runlog_append(app: AppHandle, repo: String, row: Value) -> Result<(), String> {

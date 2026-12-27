@@ -23,6 +23,7 @@ import { Ink } from "./ink";
 import { mountGraphify } from "./graphify";
 import { mountFloorplan } from "./floorplan";
 import { appendRun, effectId } from "./runlogio";
+import { readFeed, missionRow, type Feed } from "./runfeed";
 import { phoenixScan, describe as phoenixDescribe, closeRow, notice as phoenixNotice, type Found } from "./phoenix";
 import { floorCheckpoint } from "./floorcheckpointui";
 import { mountAgents } from "./agents";
@@ -3611,16 +3612,29 @@ const events: Ev[] = [];
 function logEvent(text: string, node?: string, kind: Ev["kind"] = "info") {
   events.unshift({ at: Date.now(), text: text.replace(/\s+/g, " ").slice(0, 240), node, kind });
   events.splice(300);
-  if (!$("#activity").hidden) renderActivity();
+  if (!$("#activity").hidden) renderActivity(false);
+  // Warnings and errors of a console join the run log (T3 Code). Plain info lines stay out: each append re-reads the whole log and the log has no rotation. Best effort, never blocks.
+  const b = node && kind !== "info" ? state.boards.find((x) => x.nodes.some((n) => n.id === node)) : undefined;
+  if (b) void appendRun(b.cwd, missionRow(node!, text, kind));
 }
-let actTab: "activity" | "notifications" = "activity";
-function renderActivity() {
+let actTab: "activity" | "notifications" | "runlog" = "activity";
+let runFeed: Feed | null = null, runFeedTimer = 0;
+/** Run log tab: reads the log of the open project (and its floor) now and every 2 s while the tab is showing. Read-only. */
+async function refreshRunFeed() {
+  const b = active();
+  runFeed = b ? await readFeed((c, a) => invoke(c, a), [b.cwd, b.floor ? floorRepo(b) : ""]) : null;
+  if (actTab === "runlog" && !$("#activity").hidden) renderActivity(false);
+}
+function renderActivity(reload = true) {
   const p = $("#activity");
-  const tabs = (["activity", "notifications"] as const).map((k) => `<button class="chip${actTab === k ? " on" : ""}" data-tab="${k}">${k === "activity" ? "Activity" : "Notifications"}</button>`).join("");
-  const rows = actTab === "activity" ? events.map((e) => ({ at: e.at, text: e.text, node: e.node, cls: e.kind }))
+  const tabs = (["activity", "notifications", "runlog"] as const).map((k) => `<button class="chip${actTab === k ? " on" : ""}" data-tab="${k}">${k === "activity" ? "Activity" : k === "runlog" ? "Run log" : "Notifications"}</button>`).join("");
+  clearInterval(runFeedTimer);
+  if (actTab === "runlog") { runFeedTimer = window.setInterval(() => void refreshRunFeed(), 2000); if (reload) void refreshRunFeed(); }
+  const rows = actTab === "runlog" ? (runFeed?.lines ?? []).map((l) => ({ at: Date.parse(l.ts) || 0, text: l.text, node: undefined as string | undefined, cls: l.tone as string }))
+    : actTab === "activity" ? events.map((e) => ({ at: e.at, text: e.text, node: e.node, cls: e.kind }))
     : notifs.map((x) => ({ at: x.at, text: `${x.title}: ${x.body}`, node: x.node, cls: x.read ? "read" : "unread" }));
   p.innerHTML = `<div class="actHead">${tabs}<span class="grow"></span><button data-close title="Hide (Ctrl+Shift+A)">${ic("x")}</button></div>` +
-    `<div class="actList">${rows.length ? rows.map((r) => `<button class="actRow ${r.cls}" ${r.node ? `data-node="${r.node}"` : "disabled"}><time>${clock(r.at, true)}</time><span>${esc(r.text)}</span></button>`).join("") : `<p class="hint">Nothing yet. Agent starts, finishes, questions and errors show up here.</p>`}</div>`;
+    `<div class="actList">${actTab === "runlog" ? (runFeed?.problems ?? []).map((x) => `<p class="hint">The run log in ${esc(x.repo)} cannot be shown: ${esc(x.why)}</p>`).join("") : ""}${rows.length ? rows.map((r) => `<button class="actRow ${r.cls}" ${r.node ? `data-node="${r.node}"` : "disabled"}><time>${clock(r.at, true)}</time><span>${esc(r.text)}</span></button>`).join("") : `<p class="hint">${actTab === "runlog" ? "The run log of this project is empty." : "Nothing yet. Agent starts, finishes, questions and errors show up here."}</p>`}</div>`;
   paint(p);
   p.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => (b.onclick = () => { actTab = b.dataset.tab as typeof actTab; renderActivity(); }));
   p.querySelector<HTMLButtonElement>("[data-close]")!.onclick = () => toggleActivity(false);
@@ -3630,6 +3644,7 @@ function renderActivity() {
 const clock = (at: number, secs = false) => { const d = new Date(at), p = (x: number) => String(x).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}${secs ? ":" + p(d.getSeconds()) : ""}`; };
 function toggleActivity(show = !!$("#activity").hidden) {
   $("#activity").hidden = !show;
+  if (!show) clearInterval(runFeedTimer);
   document.body.classList.toggle("withActivity", show);
   $("#activityBtn").classList.toggle("on", show);
   (state.ui ??= {}).activity = show;

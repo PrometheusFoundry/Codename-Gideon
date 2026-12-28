@@ -66,8 +66,7 @@ pub fn recall(notes: &[Memory], q: &RecallQuery, opts: &Opts) -> Recalled {
         if m.scope != "global" && m.scope != proj { return false; }
         if !["verified", "inferred", "conflicted"].contains(&m.status.as_str()) { return false; }
         // Valid time: a fact that is over, or not true yet, is kept on disk but not served.
-        let today = q.now.get(..10).unwrap_or("");
-        if m.valid_to.as_deref().is_some_and(|d| d < today) || m.valid_from.as_deref().is_some_and(|d| d > today) { return false; }
+        if !crate::memory::in_dates(m, &q.now) { return false; }
         !(is_rule(m) && !truthy(&m.approved_by))
     }).collect();
     let overlap = |m: &Memory| {

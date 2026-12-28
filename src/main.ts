@@ -2820,7 +2820,7 @@ function parseArgs(args: string[]) {
     const a = args[i];
     if (!a.startsWith("--")) { pos.push(a); continue; }
     const k = a.slice(2);
-    flags[k] = ["lines", "count", "team", "role", "profile", "title", "model", "wait", "type", "subject", "kind", "ref", "confidence", "task"].includes(k) ? args[++i] ?? "" : "1";
+    flags[k] = ["lines", "count", "team", "role", "profile", "title", "model", "wait", "type", "subject", "kind", "ref", "confidence", "task", "from", "to"].includes(k) ? args[++i] ?? "" : "1";
   }
   return { pos, flags };
 }

@@ -169,8 +169,8 @@ pub fn memory_yaml(notes: &[Memory], scopes: &[String], now: &str) -> String {
     for scope in scopes {
         let mut mine: Vec<&Memory> = notes.iter().filter(|m| &m.scope == scope).collect();
         mine.sort_by(|a, b| locale_compare(&a.subject, &b.subject).then_with(|| locale_compare(&a.id, &b.id)));
-        let rules: Vec<&Memory> = mine.iter().copied().filter(|m| rule_type(m) && m.status == "verified" && truthy(&m.approved_by)).collect();
-        let served: Vec<&Memory> = mine.iter().copied().filter(|m| !rule_type(m) && ["verified", "inferred", "conflicted"].contains(&m.status.as_str())).collect();
+        let rules: Vec<&Memory> = mine.iter().copied().filter(|m| rule_type(m) && m.status == "verified" && truthy(&m.approved_by) && crate::memory::in_dates(m, now)).collect();
+        let served: Vec<&Memory> = mine.iter().copied().filter(|m| !rule_type(m) && ["verified", "inferred", "conflicted"].contains(&m.status.as_str()) && crate::memory::in_dates(m, now)).collect();
         let mut counts = Map::new();
         counts.insert("rules".into(), json!(rules.len()));
         counts.insert("notes".into(), json!(served.len()));

@@ -196,6 +196,11 @@ pub struct Memory {
     pub conflicts_with: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approved_by: Option<String>,
+    /// When the fact was true (YYYY-MM-DD, both optional). Written only when set, so older notes stay byte-identical.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub valid_from: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub valid_to: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -223,6 +228,10 @@ pub struct Proposal {
     pub confidence: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approved_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub valid_from: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub valid_to: Option<String>,
 }
 
 /// Field order is the construction order of mkEvent (this is what gets hashed).
@@ -336,6 +345,28 @@ fn sanitize(s: &str) -> String {
 // --- proposals -------------------------------------------------------------------------------------------------------
 fn one_of(list: &[&str], v: Option<&Value>) -> Option<String> { v.and_then(Value::as_str).filter(|s| list.contains(s)).map(String::from) }
 
+fn is_day(d: &str) -> bool {
+    let b = d.as_bytes();
+    b.len() == 10 && b.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
+        && d[8..].parse().is_ok_and(|day: u32| (1..=days_in(d[..4].parse().unwrap_or(0), d[5..7].parse().unwrap_or(0))).contains(&day))
+}
+
+fn days_in(y: u32, m: u32) -> u32 {
+    match m { 1 | 3 | 5 | 7 | 8 | 10 | 12 => 31, 4 | 6 | 9 | 11 => 30, 2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29, 2 => 28, _ => 0 }
+}
+
+/// The day before a date that passed `is_day`.
+fn prev_day(d: &str) -> String {
+    let n = |r: std::ops::Range<usize>| d[r].parse::<u32>().unwrap_or(1);
+    let (mut y, mut m, mut day) = (n(0..4), n(5..7), n(8..10));
+    if day > 1 { day -= 1; } else { if m > 1 { m -= 1; } else { m = 12; y = y.saturating_sub(1); } day = days_in(y, m); }
+    format!("{y:04}-{m:02}-{day:02}")
+}
+
+/// Valid time against the UTC day of `now`; both ends are inclusive.
+pub fn expired(m: &Memory, now: &str) -> bool { m.valid_to.as_deref().is_some_and(|d| d < now.get(..10).unwrap_or("")) }
+pub fn in_dates(m: &Memory, now: &str) -> bool { !expired(m, now) && !m.valid_from.as_deref().is_some_and(|d| d > now.get(..10).unwrap_or("")) }
+
 pub fn validate_proposal(input: &Value) -> Result<Proposal, String> {
     let bad = |e: &str| Err::<Proposal, String>(e.to_string());
     let Value::Object(o) = input else { return bad("proposal must be an object") };
@@ -367,7 +398,7 @@ pub fn validate_proposal(input: &Value) -> Result<Proposal, String> {
         if c.is_empty() { continue; }
         match k { "agent" => source.agent = Some(c), "model" => source.model = Some(c), "task" => source.task = Some(c), _ => source.session = Some(c) }
     }
-    let mut p = Proposal { r#type: ty, scope, subject, claim, source, confidence: None, approved_by: None };
+    let mut p = Proposal { r#type: ty, scope, subject, claim, source, confidence: None, approved_by: None, valid_from: None, valid_to: None };
     if let Some(c) = o.get("confidence") {
         let Some(c) = one_of(&CONFS, Some(c)) else { return bad("confidence must be high|medium|low") };
         p.confidence = Some(c);
@@ -378,6 +409,12 @@ pub fn validate_proposal(input: &Value) -> Result<Proposal, String> {
         if a.is_empty() || u16len(&a) > 100 { return bad("approved_by must be 1..100 characters"); }
         p.approved_by = Some(a);
     }
+    for (k, slot) in [("valid_from", &mut p.valid_from), ("valid_to", &mut p.valid_to)] {
+        let Some(v) = o.get(k) else { continue };
+        let Some(d) = v.as_str().filter(|d| is_day(d)) else { return bad(&format!("{k} must be a date like 2026-03-01")) };
+        *slot = Some(d.to_string());
+    }
+    if matches!((&p.valid_from, &p.valid_to), (Some(a), Some(b)) if a > b) { return bad("valid_to must not be before valid_from"); }
     Ok(p)
 }
 
@@ -443,7 +480,7 @@ pub fn decide(p: &Proposal, existing: &[Memory], now: &str, new_id: impl FnOnce(
         let mut m = Memory {
             id, r#type: p.r#type.clone(), scope: p.scope.clone(), subject: p.subject.clone(), claim: p.claim.clone(), status: status.into(),
             confidence: confidence.or(p.confidence.clone()).unwrap_or_else(|| conf_for(status).into()),
-            sources: vec![source.clone()], created: now.into(), updated: now.into(), last_verified: None, supersedes, superseded_by: None, conflicts_with, approved_by: None,
+            sources: vec![source.clone()], created: now.into(), updated: now.into(), last_verified: None, supersedes, superseded_by: None, conflicts_with, approved_by: None, valid_from: p.valid_from.clone(), valid_to: p.valid_to.clone(),
         };
         if status == "verified" { m.last_verified = Some(now.into()); }
         if has(&p.approved_by) { m.approved_by = p.approved_by.clone(); }
@@ -451,38 +488,64 @@ pub fn decide(p: &Proposal, existing: &[Memory], now: &str, new_id: impl FnOnce(
     };
     let status = initial_status(p);
 
-    if active.is_empty() {
+    // A note that is over no longer disagrees with anything; proposing the same claim again still finds it.
+    let current: Vec<&Memory> = active.iter().copied().filter(|m| !expired(m, now)).collect();
+    let norm = normalize_claim(&p.claim);
+    let same = current.iter().chain(&active).find(|m| normalize_claim(&m.claim) == norm);
+
+    if same.is_none() && current.is_empty() {
         let m = fresh(new_id(), status, None, vec![], vec![]);
         return Decision { action: "create".into(), event: mk_event("create", &m, by, now, prev_hash, task, None), message: format!("Created {} ({}).", m.id, m.status), writes: vec![m] };
     }
 
-    let norm = normalize_claim(&p.claim);
-    if let Some(same) = active.iter().find(|m| normalize_claim(&m.claim) == norm) {
+    if let Some(same) = same {
         let dup = same.sources.iter().any(|s| (s.kind == source.kind && s.r#ref == source.r#ref) || (has(&source.session) && s.session == source.session));
         let upgrade = (same.status == "inferred" && status == "verified") || (same.status == "proposed" && !has(&same.approved_by) && has(&p.approved_by));
-        if dup && !upgrade {
-            return Decision { action: "merge".into(), writes: vec![], event: mk_event("merge", same, by, now, prev_hash, task, Some("already known")), message: format!("Already known as {}; nothing added.", same.id) };
+        // Dates narrow when a note is served: on an approved note only the user changes them, elsewhere only an equal or stronger source.
+        let (from, to) = (p.valid_from.as_ref().or(same.valid_from.as_ref()), p.valid_to.as_ref().or(same.valid_to.as_ref()));
+        let asked = (from, to) != (same.valid_from.as_ref(), same.valid_to.as_ref());
+        let redate = asked && !matches!((from, to), (Some(a), Some(b)) if a > b)
+            && (has(&p.approved_by) || (!has(&same.approved_by) && strength(&p.source.kind, false) >= best(same)));
+        let said = |m: &Memory| {
+            let ignored = if asked && !redate { " Dates ignored: they need your approval, or would end before they start." } else { "" };
+            let hidden = if in_dates(m, now) { "" } else { " It is outside its valid dates, so it is not served; retract it to propose it again." };
+            format!("{ignored}{hidden}")
+        };
+        if dup && !upgrade && !redate {
+            return Decision { action: "merge".into(), writes: vec![], event: mk_event("merge", same, by, now, prev_hash, task, Some("already known")), message: format!("Already known as {}; nothing added.{}", same.id, said(same)) };
         }
         let mut next = (*same).clone();
         if !dup { next.sources.push(source.clone()); }
         next.updated = now.into();
+        if redate {
+            next.valid_from = from.cloned();
+            next.valid_to = to.cloned();
+        }
         if upgrade {
             next.status = "verified".into();
             next.last_verified = Some(now.into());
             if has(&p.approved_by) && !has(&same.approved_by) { next.approved_by = p.approved_by.clone(); }
         }
-        return Decision { action: "merge".into(), event: mk_event("merge", &next, by, now, prev_hash, task, None), message: format!("Merged into {} ({}).", next.id, next.status), writes: vec![next] };
+        let dates = redate.then(|| format!("valid {} to {}", next.valid_from.as_deref().unwrap_or("any"), next.valid_to.as_deref().unwrap_or("any")));
+        return Decision { action: "merge".into(), event: mk_event("merge", &next, by, now, prev_hash, task, dates.as_deref()), message: format!("Merged into {} ({}).{}", next.id, next.status, said(&next)), writes: vec![next] };
     }
 
-    let top = active.iter().map(|m| best(m)).max().unwrap();
+    let top = current.iter().map(|m| best(m)).max().unwrap();
     // Only the user's approval replaces something the user approved, and an unapproved rule never pushes another memory aside.
     let rule_unapproved = (p.r#type == "instruction" || p.r#type == "preference" || p.scope == "global") && !has(&p.approved_by);
-    let guarded = active.iter().any(|o| has(&o.approved_by));
-    let ids: Vec<String> = active.iter().map(|o| o.id.clone()).collect();
+    let guarded = current.iter().any(|o| has(&o.approved_by));
+    let ids: Vec<String> = current.iter().map(|o| o.id.clone()).collect();
     if has(&p.approved_by) || (!rule_unapproved && !guarded && strength(&p.source.kind, false) > top) {
-        let m = fresh(new_id(), status, None, ids.clone(), vec![]);
-        let olds = active.iter().map(|o| Memory { status: "superseded".into(), superseded_by: Some(m.id.clone()), updated: now.into(), ..(*o).clone() });
-        let joined = m.supersedes.join(", ");
+        // A replacement that starts later leaves the old fact served until the day before.
+        let last = p.valid_from.as_deref().filter(|f| *f > now.get(..10).unwrap_or("")).map(prev_day);
+        let stays = |o: &Memory| last.as_ref().is_some_and(|d| ["verified", "inferred"].contains(&o.status.as_str()) && o.valid_from.as_ref().is_none_or(|f| f <= d));
+        let m = fresh(new_id(), status, None, current.iter().filter(|o| !stays(o)).map(|o| o.id.clone()).collect(), vec![]);
+        let olds = current.iter().map(|o| if stays(o) {
+            Memory { valid_to: o.valid_to.iter().chain(&last).min().cloned(), updated: now.into(), ..(*o).clone() }
+        } else {
+            Memory { status: "superseded".into(), superseded_by: Some(m.id.clone()), updated: now.into(), ..(*o).clone() }
+        });
+        let joined = ids.join(", ");
         let event = mk_event("supersede", &m, by, now, prev_hash, task, Some(&format!("supersedes {joined}")));
         let message = format!("Created {}, which supersedes {joined}.", m.id);
         return Decision { action: "supersede".into(), writes: std::iter::once(m.clone()).chain(olds).collect(), event, message };
@@ -490,7 +553,7 @@ pub fn decide(p: &Proposal, existing: &[Memory], now: &str, new_id: impl FnOnce(
 
     let m = fresh(new_id(), "conflicted", Some(p.confidence.clone().unwrap_or("low".into())), vec![], ids);
     // A user-approved note is never rewritten by an agent's proposal: the new note carries the conflict on its own.
-    let olds = active.iter().filter(|o| !has(&o.approved_by)).map(|o| Memory {
+    let olds = current.iter().filter(|o| !has(&o.approved_by)).map(|o| Memory {
         status: "conflicted".into(), conflicts_with: uniq(o.conflicts_with.iter().cloned().chain([m.id.clone()])), updated: now.into(), ..(*o).clone()
     });
     let joined = m.conflicts_with.join(", ");
@@ -550,7 +613,7 @@ pub fn undo_supersede(newer: &Memory, olds: &[Memory], by: &str, now: &str, prev
 }
 
 // --- notes -----------------------------------------------------------------------------------------------------------
-const FIELDS: [&str; 15] = ["id", "type", "scope", "subject", "claim", "status", "confidence", "sources", "created", "updated", "last_verified", "supersedes", "superseded_by", "conflicts_with", "approved_by"];
+const FIELDS: [&str; 17] = ["id", "type", "scope", "subject", "claim", "status", "confidence", "sources", "created", "updated", "last_verified", "supersedes", "superseded_by", "conflicts_with", "approved_by", "valid_from", "valid_to"];
 fn link(id: &String) -> String { format!("[[{id}]]") }
 fn links(ids: &[String]) -> String { ids.iter().map(link).collect::<Vec<_>>().join(", ") }
 
@@ -615,10 +678,11 @@ pub fn parse(text: &str) -> Option<Memory> {
         id, r#type: one_of(&TYPES, raw.get("type"))?, scope, subject: st("subject")?, claim: st("claim")?,
         status: one_of(&STATUSES, raw.get("status"))?, confidence: one_of(&CONFS, raw.get("confidence"))?,
         sources: raw.get("sources")?.as_array()?.iter().map(parse_source).collect::<Option<Vec<_>>>()?,
-        created: st("created")?, updated: st("updated")?, last_verified: None, supersedes: strs(raw.get("supersedes"))?, superseded_by: None, conflicts_with: strs(raw.get("conflicts_with"))?, approved_by: None,
+        created: st("created")?, updated: st("updated")?, last_verified: None, supersedes: strs(raw.get("supersedes"))?, superseded_by: None, conflicts_with: strs(raw.get("conflicts_with"))?, approved_by: None, valid_from: None, valid_to: None,
     };
     let opt = |k: &str| match raw.get(k) { None => Some(None), Some(Value::String(s)) => Some(Some(s.clone())), Some(_) => None };
-    Some(Memory { last_verified: opt("last_verified")?, superseded_by: opt("superseded_by")?, approved_by: opt("approved_by")?, ..m })
+    let day = |k: &str| opt(k).filter(|d| d.as_deref().is_none_or(is_day));
+    Some(Memory { last_verified: opt("last_verified")?, superseded_by: opt("superseded_by")?, approved_by: opt("approved_by")?, valid_from: day("valid_from")?, valid_to: day("valid_to")?, ..m })
 }
 
 /// projectFolder from src/patterns.ts: one safe Windows folder name, "Unsorted" if nothing is left or it is a device name.
@@ -642,5 +706,36 @@ pub fn note_path(m: &Memory) -> String {
     match m.scope.strip_prefix("project:") {
         Some(p) => format!("Gideon/Memory/Projects/{}/{file}", project_folder(p)),
         None => format!("Gideon/Memory/Global/{file}"),
+    }
+}
+
+#[cfg(test)]
+mod valid_time_tests {
+    use super::*;
+    use serde_json::json;
+    fn prop(extra: serde_json::Value) -> Result<Proposal, String> {
+        let mut v = json!({ "type": "fact", "scope": "global", "subject": "build.tool", "claim": "Build uses cargo.", "source": { "kind": "agent", "ref": "" } });
+        v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        validate_proposal(&v)
+    }
+    #[test]
+    fn bad_dates_are_refused_and_an_agent_cannot_redate_an_approved_note() {
+        for bad in [json!({ "valid_from": "2026-13-01" }), json!({ "valid_to": "soon" }), json!({ "valid_from": "2026-05-02", "valid_to": "2026-05-01" })] { assert!(prop(bad).is_err()); }
+        let now = "2026-06-01T00:00:00.000Z";
+        let id = || "mem-20260601-abcdef".to_string();
+        let first = decide(&prop(json!({ "approved_by": "user" })).unwrap(), &[], now, id, "", "user").writes.remove(0);
+        let agent = decide(&prop(json!({ "valid_to": "2026-01-01" })).unwrap(), std::slice::from_ref(&first), now, id, "", "coder");
+        assert!(agent.writes.iter().all(|m| m.valid_to.is_none()));
+        let user = decide(&prop(json!({ "valid_to": "2026-09-01", "approved_by": "user" })).unwrap(), &[first], now, id, "", "user");
+        assert_eq!(user.writes[0].valid_to.as_deref(), Some("2026-09-01"));
+
+        assert!(prop(json!({ "valid_to": "2028-02-29" })).is_ok() && prop(json!({ "valid_to": "2027-02-29" })).is_err() && prop(json!({ "valid_to": "2026-04-31" })).is_err());
+        assert_eq!((prev_day("2027-01-01"), prev_day("2028-03-01")), ("2026-12-31".into(), "2028-02-29".into()));
+        // A weaker source cannot hide a stronger note, and dates cannot cross.
+        let tested = Memory { approved_by: None, sources: vec![Source { kind: "test".into(), ..user.writes[0].sources[0].clone() }], valid_from: Some("2026-09-01".into()), valid_to: None, ..user.writes[0].clone() };
+        for extra in [json!({ "valid_to": "2030-01-01" }), json!({ "valid_to": "2026-08-01", "approved_by": "user" })] {
+            let d = decide(&prop(extra).unwrap(), std::slice::from_ref(&tested), now, id, "", "coder");
+            assert!(d.writes.iter().all(|m| m.valid_to.is_none()) && d.message.contains("Dates ignored"));
+        }
     }
 }

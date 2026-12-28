@@ -9,7 +9,7 @@
 **One objective. One orchestrator. A coordinated crew. Real tools. Verifiable outcomes.**
 
 <p>
-  <img src="https://img.shields.io/badge/version-0.9.64-0a84ff?style=flat-square" alt="Version 0.9.64" />
+  <img src="https://img.shields.io/badge/version-0.9.65-0a84ff?style=flat-square" alt="Version 0.9.65" />
   <img src="https://img.shields.io/badge/platform-Windows-777777?style=flat-square&logo=windows" alt="Windows" />
   <img src="https://img.shields.io/badge/Tauri-2-777777?style=flat-square&logo=tauri" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/core-Rust-777777?style=flat-square&logo=rust" alt="Rust" />
@@ -459,7 +459,7 @@ GIDEON is part of a wider engineering-tooling ecosystem. These public projects f
 
 ## Project status
 
-<sub>Repository version at the time of this README update: **0.9.64**. Check [package.json](package.json) for the current version.</sub>
+<sub>Repository version at the time of this README update: **0.9.65**. Check [package.json](package.json) for the current version.</sub>
 
 - **Implemented in stages:** desktop board and project workspaces, real CLI consoles, mission orchestration, task management, model routing, free and hybrid modes, review pipeline, voice, memory, Obsidian integration, Graphify, Langflow, CLI and local verification gate.
 - **Implemented in stages:** structured multi-agent and model mentions; workflow definitions, run storage, execution and approval UI; append-only run history and command receipts; PHOENIX interrupted-action review; Git-based workspace checkpoints; Engineering Assurance evidence reporting; and provider capability contracts.

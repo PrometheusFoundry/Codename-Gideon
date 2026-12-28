@@ -304,6 +304,6 @@ pub fn proposal_to_memory(p: &LProposal, approved_by: &str) -> Result<Proposal, 
     Ok(Proposal {
         r#type: "instruction".into(), scope: "global".into(), subject: format!("rule.{}", if slug.is_empty() { "x" } else { &slug }), claim: clean(&p.rule),
         source: ProposalSource { kind: "user".into(), r#ref: format!("proposal:{}", p.id), agent: None, model: None, task: None, session: None },
-        confidence: Some("high".into()), approved_by: Some(take_u16(by, 100)),
+        confidence: Some("high".into()), approved_by: Some(take_u16(by, 100)), valid_from: None, valid_to: None,
     })
 }

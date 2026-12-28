@@ -121,7 +121,7 @@ pub fn correction_signal(text: &str, task: &str, session: &str, at: &str, rand: 
     let h = hash_of(&format!("{at}|{task}|{}", c.rule));
     Some(Signal { id: format!("sig-{}-{}", &h[..8], base36((rand() * 1e6).floor() as u64)), kind: "correction".into(), key: c.rule.clone(), text: c.rule, task: task.into(), session: session.into(), at: at.into(), r#ref: format!("chat:{session}:{task}") })
 }
-fn approved_rules(notes: &[Memory]) -> Vec<Memory> { notes.iter().filter(|m| m.r#type == "instruction" && m.status == "verified" && m.approved_by.as_deref().is_some_and(|a| !a.is_empty())).cloned().collect() }
+fn approved_rules(notes: &[Memory], now: &str) -> Vec<Memory> { notes.iter().filter(|m| !crate::memory::expired(m, now) && m.r#type == "instruction" && m.status == "verified" && m.approved_by.as_deref().is_some_and(|a| !a.is_empty())).cloned().collect() }
 
 pub fn record_correction(io: &mut dyn MemoryIo, vault: &str, text: &str, task: &str, session: &str, now: &str, rand: &mut dyn FnMut() -> f64) -> Result<(), String> {
     let sig = correction_signal(text, task, session, now, rand);
@@ -129,7 +129,7 @@ pub fn record_correction(io: &mut dyn MemoryIo, vault: &str, text: &str, task: &
     let mut g = Guarded { io, vault };
     let mut st = load_state(&mut g, vault)?;
     // A correction that contradicts an approved rule means that rule was violated in this task.
-    let rules = approved_rules(&memory_all(&mut g, vault)?.0);
+    let rules = approved_rules(&memory_all(&mut g, vault)?.0, now);
     if let Some(clash) = conflicts_with(&sig.key, &rules) { st = record_violation(&st, &clash.id, task, session, &sig.at); }
     let mut signals = st.signals.clone();
     signals.push(sig.clone());
@@ -142,7 +142,7 @@ pub fn run_pass(io: &mut dyn MemoryIo, vault: &str, outcomes: &[Value], now: &st
     let mut g = Guarded { io, vault };
     let st = load_state(&mut g, vault)?;
     let fails: Vec<Signal> = failure_signals(outcomes, &mut String::new).into_iter().map(|s| Signal { id: format!("fail-{}", hash_of(&format!("{}{}", s.r#ref, s.key))), ..s }).collect();
-    let rules = approved_rules(&memory_all(&mut g, vault)?.0);
+    let rules = approved_rules(&memory_all(&mut g, vault)?.0, now);
     let r = learning_pass(&st, &fails, &rules, now, None);
     save_state(&mut g, vault, &r.state)?;
     write_notes(&mut g, vault, &r.raise.iter().chain(&r.retire).collect::<Vec<_>>())?;
@@ -176,7 +176,7 @@ pub fn user_approve_proposal(io: &mut dyn MemoryIo, vault: &str, id: &str, edite
     let st = load_state(g, vault)?;
     let Some(p) = st.proposals.iter().find(|x| x.id == id).filter(|p| p.status == "open") else { return Err(format!("Proposal {id} is not open any more. Refresh the Memory tab.")) };
     let mut q = p.clone();
-    let rules = approved_rules(&memory_all(g, vault)?.0);
+    let rules = approved_rules(&memory_all(g, vault)?.0, now);
     if p.kind == "retire" {
         if edited.is_some() { return Err("Refused: a retire proposal has no text to edit.".into()); }
         if !rules.iter().any(|m| Some(&m.id) == p.target.as_ref()) { return Err(format!("Refused: {} is not a verified, approved instruction memory (it may be retracted already). Reject this proposal.", p.target.as_deref().unwrap_or("undefined"))); }

@@ -23,7 +23,7 @@ pub type Flags = BTreeMap<String, String>;
 pub type Rand<'a> = &'a mut dyn FnMut() -> f64;
 
 pub const MEMORY_HELP: &str = "Durable memory (Obsidian vault, Gideon/Memory). Facts and lessons only: task progress goes in the task note.
-  memory propose --type fact|decision|lesson|pattern|preference|instruction --subject <key> [--kind test|code|doc|web|agent] [--ref <evidence>] [--global] [--confidence high|medium|low] [--task ID] <claim...>
+  memory propose --type fact|decision|lesson|pattern|preference|instruction --subject <key> [--kind test|code|doc|web|agent] [--ref <evidence>] [--global] [--confidence high|medium|low] [--task ID] [--from YYYY-MM-DD] [--to YYYY-MM-DD] <claim...>
   memory correct <id> --kind test|code|doc --ref <evidence> <claim>   a corrected claim for that memory (stronger evidence replaces it, otherwise the user chooses)
   memory search <words>          the memories most relevant to these words, ranked, as GIDEON receives them with a task
   memory get <subject|id>        the current memory for a subject (or one note by id), with its status and sources
@@ -169,8 +169,8 @@ pub fn memory_yaml(notes: &[Memory], scopes: &[String], now: &str) -> String {
     for scope in scopes {
         let mut mine: Vec<&Memory> = notes.iter().filter(|m| &m.scope == scope).collect();
         mine.sort_by(|a, b| locale_compare(&a.subject, &b.subject).then_with(|| locale_compare(&a.id, &b.id)));
-        let rules: Vec<&Memory> = mine.iter().copied().filter(|m| rule_type(m) && m.status == "verified" && truthy(&m.approved_by)).collect();
-        let served: Vec<&Memory> = mine.iter().copied().filter(|m| !rule_type(m) && ["verified", "inferred", "conflicted"].contains(&m.status.as_str())).collect();
+        let rules: Vec<&Memory> = mine.iter().copied().filter(|m| rule_type(m) && m.status == "verified" && truthy(&m.approved_by) && crate::memory::in_dates(m, now)).collect();
+        let served: Vec<&Memory> = mine.iter().copied().filter(|m| !rule_type(m) && ["verified", "inferred", "conflicted"].contains(&m.status.as_str()) && crate::memory::in_dates(m, now)).collect();
         let mut counts = Map::new();
         counts.insert("rules".into(), json!(rules.len()));
         counts.insert("notes".into(), json!(served.len()));
@@ -230,6 +230,7 @@ fn propose(io: &mut dyn MemoryIo, who: &MemoryCaller, flags: &Flags, ty: Option<
     if let Some(s) = subject { p.insert("subject".into(), json!(s)); }
     p.insert("claim".into(), json!(claim));
     if let Some(c) = flag(flags, "confidence") { p.insert("confidence".into(), json!(c)); }
+    for (f, k) in [("from", "valid_from"), ("to", "valid_to")] { if let Some(d) = flag(flags, f) { p.insert(k.into(), json!(d)); } }
     p.insert("source".into(), Value::Object(src));
     let v = validate_proposal(&Value::Object(p)).map_err(|e| format!("Refused: {e}\n{MEMORY_HELP}"))?;
     // A read error (not a missing file) stops the write, so a failed read can never truncate the log or hide a note.
@@ -287,6 +288,7 @@ pub fn memory_command(io: &mut dyn MemoryIo, who: &MemoryCaller, pos: &[String],
             Ok(all.iter().map(|m| {
                 let mut l = vec![line(m)];
                 l.extend(m.sources.iter().map(|s| format!("    source {}: {}{} {}", s.kind, if s.r#ref.is_empty() { "(none)" } else { &s.r#ref }, if truthy(&s.agent) { format!(" by {}", s.agent.as_deref().unwrap()) } else { String::new() }, s.at)));
+                if m.valid_from.is_some() || m.valid_to.is_some() { l.push(format!("    true from {} to {}", m.valid_from.as_deref().unwrap_or("(not set)"), m.valid_to.as_deref().unwrap_or("(still)"))); }
                 if let Some(b) = &m.superseded_by { if !b.is_empty() { l.push(format!("    superseded by {b}")); } }
                 if !m.conflicts_with.is_empty() { l.push(format!("    conflicts with {}", m.conflicts_with.join(", "))); }
                 l.join("\n")

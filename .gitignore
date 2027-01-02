@@ -39,3 +39,4 @@ docs/integrations/stage-ab.diff
 .claude/settings.local.json
 *.pem
 *.key
+external/

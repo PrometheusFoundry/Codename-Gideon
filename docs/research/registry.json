@@ -1,0 +1,20 @@
+{
+  "note": "One registry for every outside repository Gideon studies. Upstream clones live in external/research/<group>/ (not committed). Only this file, the docs and the commit hashes are committed. Read-only reference: nothing here is ever pushed upstream.",
+  "repos": [
+    { "id": "git-your-ship-together", "group": "chiefgyk3d", "url": "https://github.com/ChiefGyk3D/git-your-ship-together" },
+    { "id": "Strategic-Herding-of-IT-Tasks", "group": "chiefgyk3d", "url": "https://github.com/ChiefGyk3D/Strategic-Herding-of-IT-Tasks" },
+    { "id": "HITMAN", "group": "chiefgyk3d", "url": "https://github.com/ChiefGyk3D/HITMAN" },
+    { "id": "FAFO", "group": "chiefgyk3d", "url": "https://github.com/ChiefGyk3D/FAFO" },
+    { "id": "Clouds-Against-Humanity", "group": "chiefgyk3d", "url": "https://github.com/ChiefGyk3D/Clouds-Against-Humanity" },
+    { "id": "Reach-Around", "group": "chiefgyk3d", "url": "https://github.com/ChiefGyk3D/Reach-Around" },
+    { "id": "department-of-internal-arguments", "group": "chiefgyk3d", "url": "https://github.com/ChiefGyk3D/department-of-internal-arguments" },
+    { "id": "security-audit-skill", "group": "chiefgyk3d", "url": "https://github.com/ChiefGyk3D/security-audit-skill" },
+    { "id": "AI-security-crash-course", "group": "chiefgyk3d", "url": "https://github.com/ChiefGyk3D/AI-security-crash-course" },
+    { "id": "git-bouncer", "group": "ylove", "url": "https://github.com/ylove/git-bouncer", "license": "Apache-2.0", "reviewedCommit": "a82ea11ab042187e181a1b78889bf296cb4b15c9", "reviewedOn": "2027-01-02" },
+    { "id": "expo-advanced-protection", "group": "ylove", "url": "https://github.com/ylove/expo-advanced-protection", "license": "MIT", "reviewedCommit": "a6c6aba646caaacb7b1dfbbbc56061c463285f41", "reviewedOn": "2027-01-02" },
+    { "id": "lawglass", "group": "ylove", "url": "https://github.com/ylove/lawglass", "license": "Apache-2.0", "reviewedCommit": "d704c22d19128cfd1fc5d08742a9ba217de71e41", "reviewedOn": "2027-01-02" },
+    { "id": "agent-roundtable", "group": "ylove", "url": "https://github.com/ylove/agent-roundtable", "license": "Apache-2.0", "reviewedCommit": "41e579b3b5f119ef22831b7a20783381e6cd3601", "reviewedOn": "2027-01-02" },
+    { "id": "agent-im", "group": "ylove", "url": "https://github.com/ylove/agent-im", "license": "Apache-2.0", "reviewedCommit": "51a23f03d977516d61d20109c564d790b5c2223d", "reviewedOn": "2027-01-02" },
+    { "id": "agent-union", "group": "ylove", "url": "https://github.com/ylove/agent-union", "license": "Apache-2.0", "reviewedCommit": "6c6d9edf11636622ca037727aea5ae01922077ec", "reviewedOn": "2027-01-02" }
+  ]
+}

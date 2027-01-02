@@ -1,8 +1,8 @@
 ---
 id: task-state
 name: Task state, evidence and records
-files: src/taskstate.ts, src/evidence.ts, src/geaevidence.ts, src/taskrecord.ts, src/taskio.ts, src/outcomes.ts, src/outlog.ts, src/taskexec.ts, src/gicagents.ts, src/checkpoint.ts, src/checkpointio.ts, src/modelout.ts, src/wscheckpoint.ts, src/runlogio.ts, src/phoenix.ts, src/runfeed.ts, src/floorcheckpoint.ts, src/floorcheckpointui.ts, src/agentcontracts.ts, src/handoffcheck.ts, src/complexity.ts, src/runrows.ts, src/scoreboard.ts, src/independence.ts
-tests: tests/taskstate.test.ts, tests/evidence.test.ts, tests/geaevidence.test.ts, tests/taskrecord.test.ts, tests/taskcontinuity.test.ts, tests/outcomes.test.ts, tests/modelout.test.ts, tests/wscheckpoint.test.ts, tests/floorcheckpoint.test.ts, tests/agentcontracts.test.ts, tests/handoffcheck.test.ts, tests/geagap.test.ts, tests/complexity.test.ts, tests/runrows.test.ts, tests/qualitystats.test.ts, tests/scoreboard.test.ts, tests/independence.test.ts, tests/taskexec.test.ts, tests/gicagents.test.ts
+files: src/taskstate.ts, src/evidence.ts, src/geaevidence.ts, src/taskrecord.ts, src/taskio.ts, src/outcomes.ts, src/outlog.ts, src/taskexec.ts, src/gicagents.ts, src/gicmodels.ts, src/checkpoint.ts, src/checkpointio.ts, src/modelout.ts, src/wscheckpoint.ts, src/runlogio.ts, src/phoenix.ts, src/runfeed.ts, src/floorcheckpoint.ts, src/floorcheckpointui.ts, src/agentcontracts.ts, src/handoffcheck.ts, src/complexity.ts, src/runrows.ts, src/scoreboard.ts, src/independence.ts
+tests: tests/taskstate.test.ts, tests/evidence.test.ts, tests/geaevidence.test.ts, tests/taskrecord.test.ts, tests/taskcontinuity.test.ts, tests/outcomes.test.ts, tests/modelout.test.ts, tests/wscheckpoint.test.ts, tests/floorcheckpoint.test.ts, tests/agentcontracts.test.ts, tests/handoffcheck.test.ts, tests/geagap.test.ts, tests/complexity.test.ts, tests/runrows.test.ts, tests/qualitystats.test.ts, tests/scoreboard.test.ts, tests/independence.test.ts, tests/taskexec.test.ts, tests/gicagents.test.ts, tests/gicmodels.test.ts
 verify: node scripts/gea.mjs verify --profile quick --task task-state
 nav: tasks
 ---
@@ -35,6 +35,7 @@ One state vocabulary for workers, Missions and the pipeline; the rule that done 
 - `src/complexity.ts` (DISPATCH advice: a 0 to 10 score and the step-up from a roster model; logged, never acted on)
 - `src/taskexec.ts` (GIC phase 1: one TaskExecution per task joined from outcomes rows; pure, shadow only, unknown fields stay undefined; see `docs/architecture/gic-assessment.md`)
 - `src/gicagents.ts` (GIC phase 2: agent performance by task type from TaskExecution records, ranked by verified rate only, "not enough data" under MIN_TASKS; advice only)
+- `src/gicmodels.ts` (GIC phase 3: model performance by task type from TaskExecution records; escalation models are shown, never recommended; advice only)
 - `src/scoreboard.ts` (the Agent scoreboard card on the Command Matrix page: verified rate, cost per verified task, rework, sample size, difficulty, trend; the numbers come from `qualityStats` and `qualityTrend` in src/agentstats.ts)
 - `src/independence.ts` (a risky code change needs a reviewer from a different model family than the coder; mission.ts warns, or blocks "verified" when the setting requireIndependent is on)
 - `src/runrows.ts` (one outcomes row per finished sub-agent run: own verdict, seconds, estimated cost)

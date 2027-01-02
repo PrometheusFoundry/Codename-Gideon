@@ -19,7 +19,7 @@ const roster = rosterTools();
 const agents = PERSONAS.filter((p) => p.id !== "standby");
 
 test("every persona except STANDBY has exactly one contract, and no contract is unknown", () => {
-  assert.equal(agents.length, 17);
+  assert.equal(agents.length, 18);
   assert.deepEqual(CONTRACTS.map((c) => c.id).sort(), agents.map((p) => p.id).sort());
   assert.equal(new Set(CONTRACTS.map((c) => c.id)).size, CONTRACTS.length);
 });

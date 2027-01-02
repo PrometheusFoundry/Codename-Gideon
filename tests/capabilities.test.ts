@@ -15,13 +15,13 @@ import { checkPlan, checkHandoff, redGreen } from "../src/capabilities/checks.ts
 const MAX3 = 3;
 const text = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 // mission.ts imports Tauri and the DOM, so the roster is read as text, like tests/mission-contract.test.ts.
-const roster = [...text("../src/mission.ts").slice(text("../src/mission.ts").indexOf("export const ROSTER")).matchAll(/^  "?([A-Za-z-]+)"?: \{$/gm)].map((m) => m[1]).slice(0, 10);
+const roster = [...text("../src/mission.ts").slice(text("../src/mission.ts").indexOf("export const ROSTER")).matchAll(/^  "?([A-Za-z-]+)"?: \{$/gm)].map((m) => m[1]).slice(0, 11);
 const REAL = [mstack, pstack, gstack, astack];
 
 const cap = (o: Partial<Capability> = {}): Capability => ({ id: "x.one", source: "x", upstreamPath: "a/b.md", localVersion: "0.1.0", reuse: "concept", description: "d", requires: [], roles: ["coder"], tier: "general", permissions: ["read"], gate: null, brief: "Do the thing.", enabled: true, status: "ready", ...o });
 const man = (caps: Capability[], o: Partial<Manifest> = {}): Manifest => ({ source: "x", url: "https://example.com/x", commit: "a".repeat(40), licence: "MIT", copyright: "c", capabilities: caps, ...o });
 
-test("roster has the ten runtime roles", () => assert.deepEqual(roster.sort(), ["Explore", "architect", "coder", "debugger", "docs", "quick-edit", "researcher", "reviewer", "security", "tester"].sort()));
+test("roster has the eleven runtime roles", () => assert.deepEqual(roster.sort(), ["Explore", "architect", "coder", "debugger", "designer", "docs", "quick-edit", "researcher", "reviewer", "security", "tester"].sort()));
 
 test("the four real manifests validate", () => assert.deepEqual(validate(REAL, roster), []));
 const READY = ["gstack.design-review", "gstack.plan-eng-review", "gstack.qa-taxonomy", "gstack.release-review", "gstack.security-review", "mstack.brainstorm-spec", "mstack.code-review", "mstack.diagnose", "mstack.handoff-check", "mstack.plan-check", "mstack.receive-review", "mstack.verify", "pstack.blast-radius", "pstack.interrogate", "pstack.tdd"];

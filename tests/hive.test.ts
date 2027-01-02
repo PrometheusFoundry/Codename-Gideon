@@ -75,11 +75,11 @@ test("flow: idle project shows standby roster and a placeholder task", () => {
 });
 
 test("personas: every crew member shows a model, from its sub-agent type or its agent file; STANDBY has none", () => {
-  const all = { ...roster, architect: { model: "opus" } };
+  const all = { ...roster, architect: { model: "opus" }, designer: { model: "sonnet" } };
   for (const p of PERSONAS) assert.equal(!!personaModel(p, all), p.id !== "standby", p.id);
   assert.equal(personaModel(PERSONA.gideon, all), "claude-opus-5-5");
   assert.equal(personaModel(PERSONA.forge, all), "sonnet"); assert.equal(personaModel(PERSONA.safo, all), "claude-haiku-5-5"); assert.equal(personaModel(PERSONA.critic, all), "claude-sonnet-5-5");
-  assert.equal(PERSONAS.filter((p) => !p.ghost).length, 17);
+  assert.equal(PERSONAS.filter((p) => !p.ghost).length, 18);
 });
 
 test("personas: roster types, pipeline stages and threads map to the right crew member", () => {
@@ -87,11 +87,11 @@ test("personas: roster types, pipeline stages and threads map to the right crew 
   assert.equal(m("Explore"), "ORACLE"); assert.equal(m("coder"), "FORGE"); assert.equal(m("quick-edit"), "FORGE"); assert.equal(m("general-purpose"), "FORGE");
   assert.equal(m("tester"), "SENTINEL"); assert.equal(m("reviewer"), "SENTINEL"); assert.equal(m("KEEPER"), "RELEASE"); assert.equal(m("scout"), "ORACLE"); assert.equal(m("MNEMOSYNE"), "SCRIBE"); assert.equal(m("architect"), "ATLAS"); assert.equal(m("researcher"), "ORACLE");
   assert.equal(m("Code review"), "CRITIC"); assert.equal(m("Approver"), "CRITIC"); assert.equal(m("Security"), "AEGIS"); assert.equal(m("Spec"), "TRANSCRIBER");
-  assert.equal(m("UX"), "ATLAS"); assert.equal(m("Builder"), "FORGE"); assert.equal(m("debugger"), "SHERLOCK"); assert.equal(m("perf-profiler"), "VECTOR");
+  assert.equal(m("UX"), "MUSE"); assert.equal(m("Builder"), "FORGE"); assert.equal(m("debugger"), "SHERLOCK"); assert.equal(m("perf-profiler"), "VECTOR");
   assert.equal(m("rollback"), "PHOENIX"); assert.equal(m("Claude thread"), "GIDEON"); assert.equal(m("end-to-end testing"), "INTEGRATOR");
   assert.equal(m("deploy"), "RELEASE"); assert.equal(m("workflow steward"), "SAFO"); assert.equal(m("prompt tuning"), "EVOLVE"); assert.equal(m("handoff writer"), "SCRIBE");
   assert.equal(m("mystery-bot"), "STANDBY"); assert.equal(m(""), "STANDBY");
-  assert.equal(new Set(PERSONAS.map((p) => p.id)).size, 18);
+  assert.equal(new Set(PERSONAS.map((p) => p.id)).size, 19);
 });
 
 test("sprites: every persona renders in every state, typing frames only while running", () => {

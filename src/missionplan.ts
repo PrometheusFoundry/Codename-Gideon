@@ -25,7 +25,7 @@ export interface AgentFacts {
 
 /** Execution phase by agent. Lower runs first. Roles from AGENTS.md; the contracts say what each may do, not when. */
 export const PHASE: Record<string, number> = {
-  gideon: -1, transcriber: 0, oracle: 0, safo: 0, dispatch: 0, atlas: 1, sherlock: 1, forge: 2, integrator: 2, scribe: 2, phoenix: 2, vector: 2,
+  gideon: -1, transcriber: 0, oracle: 0, safo: 0, dispatch: 0, atlas: 1, muse: 1, sherlock: 1, forge: 2, integrator: 2, scribe: 2, phoenix: 2, vector: 2,
   critic: 3, aegis: 3, bughunter: 3, sentinel: 4, release: 5, evolve: 5,
 };
 /** Agents whose work changes files; a change from one of them should be reviewed and checked by someone else. */

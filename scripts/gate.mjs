@@ -21,6 +21,7 @@ const steps = [
   ["type-check", node, [bin("typescript/bin/tsc"), "--noEmit"]],
   ["lint (oxlint)", node, [bin("oxlint/bin/oxlint"), "src", "scripts", "tests"]],
   ["architecture rules", node, [join("skills", "engineering", "verification", "gideon-verify.mjs"), "arch"]],
+  ["secscan (secrets, personal info)", node, [join("scripts", "secscan.mjs")]],
   ["tests", node, ["--test", "--experimental-strip-types", "tests/*.test.ts"]],
   ...(fast ? [] : [
     ["vite build", node, [bin("vite/bin/vite.js"), "build"]],

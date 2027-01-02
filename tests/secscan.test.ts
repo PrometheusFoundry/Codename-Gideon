@@ -11,7 +11,7 @@ test("flags a key-shaped value by kind, never echoing it", () => {
   assert.ok(!JSON.stringify(r).includes(fake));
 });
 test("flags a url with a password", () => {
-  assert.ok(kinds("a.ts", "http://bob:hunter22@host/x").includes("secret:url-with-password"));
+  assert.ok(kinds("a.ts", "http://bob:" + "hunter22" + "@host/x").includes("secret:url-with-password"));
 });
 test("flags a real-looking Windows user path, allows generic ones", () => {
   assert.ok(kinds("a.md", "see C:\\Users\\" + "jsmi" + "th\\proj").includes("personal:windows-user-path"));
@@ -27,7 +27,7 @@ test("flags session links and trailers outside allowed files", () => {
   assert.deepEqual(kinds("tests/claudeapp.test.ts", "https://claude.ai/code/session_a"), []);
 });
 test("secscan:allow marks one visible line", () => {
-  assert.deepEqual(kinds("a.ts", "http://bob:hunter22@host/x // secscan:allow"), []);
+  assert.deepEqual(kinds("a.ts", "http://bob:" + "hunter22" + "@host/x // secscan:allow"), []);
 });
 test("addedLines parses a -U0 diff", () => {
   const d = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,0 +5,2 @@\n+one\n+two\n";

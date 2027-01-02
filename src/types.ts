@@ -55,6 +55,8 @@ export interface Settings {
   dailyTokens: number | string; // Claude token budget per day (fresh tokens of finished GIDEON tasks; free models not counted); 0 = no limit. Warn at 80%, refuse new tasks at 100%
   routeLight: string; routeGeneral: string; routeStrong: string; // model router tiers: nv:<id>, local:<ollama>, or a Claude model
   routeBrain: string;    // second brain: the model GIDEON asks for a second opinion, same forms as the tiers
+  localBest: string;     // local tier tried first for read-only questions (src/localfirst.ts); "" = sherlock_prose
+  localTiers: string;    // optional JSON merged over the local llama-server tiers (src/localtiers.ts); "" = defaults
   routeFallback: string; // free model used when a tier's model fails (never a paid one); in free mode it goes first
   haikuOnNvidia: boolean; // hybrid: Haiku calls of every claude process go to the free NVIDIA light model; Sonnet and Opus stay on Claude
   freeOnly: boolean; // every claude process runs on the router's free models, never on Claude
@@ -86,6 +88,8 @@ export const DEFAULT_SETTINGS: Settings = {
   routeLight: "nv:qwen/qwen4-35b-a3b", routeGeneral: "nv:minimaxai/minimax-m3.1-flash", routeStrong: "nv:nvidia/nemotron-3.5-lightning-30b-a3b",
   freeOnly: false, claudeOpus: CLAUDE_DEFAULTS.opus, claudeSonnet: CLAUDE_DEFAULTS.sonnet, allowOpus56: false, allowSonnet56: false, escThreshold: 2, escMaxAttempts: 2, escBudgetUsd: 2, haikuOnNvidia: true, failover: true, requireGea: true, requireIndependent: true, engineeringLayer: false, internalReview: false,
   routeBrain: "nv:minimaxai/minimax-m3.1-flash", // sharpest free model on a real code review, 2026-10-31 trial (AGENTS.md)
+  localBest: "",
+  localTiers: "",
   routeFallback: "local:qwen3.5:0.8b", // PASS all four local cases 2026-10-24 (docs/olmatrix.mjs); qwen3.5:2b is no longer installed
   nvidiaModels: "nvidia/nemotron-3.5-bolt-e4b, minimaxai/minimax-m3.1-flash, nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b, qwen/qwen4-35b-a3b", // gpt-oss-20b reached end of life 2026-11-18 (410)
   langflowLinks: "",

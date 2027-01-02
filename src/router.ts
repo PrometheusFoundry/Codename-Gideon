@@ -3,6 +3,9 @@ import type { Settings } from "./types";
 import { isFree } from "./models.ts";
 import { fromAsk, type Provider } from "./provider.ts";
 import { claudeProvider, freeProvider } from "./providers.ts";
+import { localTiers, checkServed } from "./localtiers.ts";
+import { askLocalFirst as localFirst, localFirstOrder } from "./localfirst.ts";
+import { readPolicy } from "./modelpolicy.ts";
 
 // Gideon's model router: light / general / strong work goes to the model Settings names for that tier.
 // Models are "nv:<NVIDIA Build id>" (free endpoints, key read by the Rust core only), "local:<Ollama name>", or a Claude
@@ -11,7 +14,7 @@ import { claudeProvider, freeProvider } from "./providers.ts";
 
 export type Tier = "light" | "general" | "strong" | "brain";
 export const TIERS: Tier[] = ["light", "general", "strong", "brain"];
-export const isExternal = (m: string) => m.startsWith("local:") || m.startsWith("nv:") || m.startsWith("agy:");
+export const isExternal = (m: string) => m.startsWith("local:") || m.startsWith("nv:") || m.startsWith("agy:") || m.startsWith("llama:");
 
 const enabledNv = (s: Settings) => String(s.nvidiaModels ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 export const routeFor = (s: Settings, tier: Tier) => String({ light: s.routeLight, general: s.routeGeneral, strong: s.routeStrong, brain: s.routeBrain }[tier] ?? "").trim();
@@ -81,9 +84,29 @@ export async function antigravity(model: string, prompt: string, timeoutSecs = 1
   } catch (e) { log(false); throw e; }
 }
 
+/** One read-only prompt to a local llama-server tier ("llama:<tier>"). Text in, text out. An unreachable or wrong server is an error: no fallback to a remote provider. */
+export async function llama(s: Settings, tierName: string, prompt: string) {
+  const t = localTiers(s.localTiers)[tierName];
+  if (!t) throw new Error(`Unknown local tier ${tierName}.`);
+  announce(`llama:${tierName}`);
+  const body = JSON.stringify({ model: t.model, messages: [{ role: "user", content: prompt }], max_tokens: t.maxTokens, temperature: 0.2, stream: false });
+  const j = JSON.parse(await invoke<string>("http_post_json", { url: `http://127.0.0.1:${t.port}/v1/chat/completions`, key: "", body, timeoutSecs: t.timeoutSecs }));
+  checkServed(tierName, t, j.model);
+  const text = String(j.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  if (!text) throw new Error(`Local tier ${tierName} returned an empty answer.`);
+  return text;
+}
+
 /** Run a text-only prompt on any external model string ("nv:…", "agy:…" or "local:…"). */
 export function askExternal(s: Settings, model: string, prompt: string) {
-  return model.startsWith("nv:") ? nvidia(s, model.slice(3), prompt) : model.startsWith("agy:") ? antigravity(model.slice(4), prompt) : ollama(model.slice(6), prompt);
+  return model.startsWith("nv:") ? nvidia(s, model.slice(3), prompt) : model.startsWith("agy:") ? antigravity(model.slice(4), prompt) : model.startsWith("llama:") ? llama(s, model.slice(6), prompt) : ollama(model.slice(6), prompt);
+}
+
+/** A read-only question: the best local tier first, then Sonnet, then Opus. `steps` shows every model tried. Claude runs only when the local tier fails or declines. */
+export function askLocalFirst(s: Settings, prompt: string, claude: (model: string, prompt: string) => Promise<string>, deps?: TierDeps) {
+  const ext = deps?.external ?? askExternal, cb = deps?.circuits ?? circuits;
+  const order = localFirstOrder(String(s.localBest || "sherlock_prose"), !!s.freeOnly, readPolicy(s as unknown as Record<string, unknown>));
+  return localFirst(order, prompt, async (m, p) => (await providerFor(s, m, claude, ext, cb).ask(p)).text);
 }
 
 export type ErrClass = "auth" | "bad-model" | "rate-limit" | "transient" | "unknown";

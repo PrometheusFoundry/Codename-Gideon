@@ -196,11 +196,11 @@ fn port_of(url: &str) -> Option<String> {
     Some(auth.rsplit_once(':').filter(|(h, _)| !h.ends_with(']') || h.contains(']')).map(|(_, p)| p.to_string()).unwrap_or_default())
 }
 
-/// http_post_json targets: local Ollama (port 11434) or an https URL on the planner URL's host.
+/// http_post_json targets: local Ollama (port 11434), local llama-server tiers (8091, 8092) or an https URL on the planner URL's host.
 pub fn post_url_allowed(url: &str, planner_url: &str) -> bool {
     let Some((scheme, host)) = scheme_host(url) else { return false };
     if scheme == "http" {
-        return (host == "localhost" || host == "127.0.0.1") && port_of(url).as_deref() == Some("11434");
+        return (host == "localhost" || host == "127.0.0.1") && matches!(port_of(url).as_deref(), Some("11434" | "8091" | "8092"));
     }
     scheme_host(planner_url).is_some_and(|(ps, ph)| ps == "https" && ph == host)
 }
@@ -301,6 +301,9 @@ mod tests {
         assert!(post_url_allowed("http://localhost:11434/api/chat", pl));
         assert!(post_url_allowed("http://127.0.0.1:11434/v1/chat", pl));
         assert!(!post_url_allowed("http://localhost:8080/x", pl));
+        assert!(post_url_allowed("http://127.0.0.1:8092/v1/chat/completions", pl));
+        assert!(post_url_allowed("http://localhost:8091/v1/chat/completions", pl));
+        assert!(!post_url_allowed("http://192.168.1.5:8092/v1/chat/completions", pl));
         assert!(!post_url_allowed("http://localhost/x", pl));
         assert!(!post_url_allowed("http://localhost:11434@evil.com/x", pl));
         assert!(post_url_allowed("https://api.groq.com/openai/v1/chat/completions", pl));

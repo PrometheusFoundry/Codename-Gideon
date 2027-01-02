@@ -2,8 +2,9 @@
 // compares against a ratchet baseline. Fails only when a finding type gets WORSE than docs/design/check-baseline.json.
 // Usage: npm run design:check            (report + ratchet)
 //        npm run design:check -- --update (rewrite the baseline after a deliberate cleanup)
-// Note: the detector fetches its engine binary from the Impeccable GitHub release on first run and verifies its
-// SHA-256 against the pinned checksum file. Telemetry is forced off here. Dev tool only, never shipped in the app.
+// Note: the detector's engine binary ships as a platform package (@impeccable/cli-<os>-<arch>, an optional dependency locked in
+// package-lock.json); if it is missing, the CLI downloads it from the Impeccable GitHub release and verifies its SHA-256 against the
+// pinned checksum file. Telemetry is forced off here. Dev tool only, never shipped in the app.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

@@ -93,7 +93,7 @@ function runTrufflehog(sinceCommit, findings, strict) {
     findings.push({ kind: strict ? "tool:trufflehog-missing" : "note:trufflehog-not-installed", where: "history scan NOT RUN", soft: !strict });
     return;
   }
-  const args = ["git", `file://${root}`, "--no-verification", "--no-update", "--json", "--fail-on-scan-errors"];
+  const args = ["git", `file://${root.replace(/\\/g, "/")}`, "--no-verification", "--no-update", "--json", "--fail-on-scan-errors"];
   if (sinceCommit) args.push("--since-commit", sinceCommit);
   const r = spawnSync("trufflehog", args, { encoding: "utf8", maxBuffer: 1 << 28 });
   if (r.error) { findings.push({ kind: "tool:trufflehog-failed", where: "could not run" }); return; }

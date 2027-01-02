@@ -1,6 +1,6 @@
 # Gideon invariants
 
-Things every change must keep true. GIDEON reads this before planning a task that changes files and re-checks it before each fix round and after a compaction. the maintainer approves changes to this list.
+Things every change must keep true. GIDEON reads this before planning a task that changes files and re-checks it before each fix round and after a compaction. The maintainer approves changes to this list.
 
 1. **User data survives.** An install, update or migration never loses `%APPDATA%\com.paddock.app\boards.json` or memory files; back up to `%USERPROFILE%\.paddock` first. The NSIS uninstaller wipes that folder: never run it.
 2. **Saved formats are backward compatible.** A change to a saved file format (boards, memory, the work ledger `~/.paddock/gideon-work.json`) reads the old format or ships a migration.

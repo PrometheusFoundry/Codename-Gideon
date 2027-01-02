@@ -154,7 +154,7 @@ Mutation check (core): changing `>=` to `>` at the 5 h block restart, `>` to `>=
 | S4-04 | Provider cooldown: per-model circuit breaker, half-open probe, expiring probe, config errors do not trip it (0.9.59) | `router.ts:102-120,126` | `router.test.ts:91,103` | not ported | passed. A timeout counted as a failure (`router.ts:171`) is not asserted by `router.test.ts:83`, which only checks the cut-off. | VERIFIED (breaker) / UNVERIFIED (timeout counts) |
 | S4-05 | Claude Code "down" detection from screen lines | `router.ts:187` `claudeDown` | `router.test.ts:9`, `recovery.test.ts:16` | not ported | passed | VERIFIED |
 | S4-06 | Free-mode failover, probe at 5, 10, 20, 30 min, back to Claude | `router.ts:195-221` | none | Rust side exists: `freeproxy.rs:27` `free_mode`, `:65` `claude_probe` | `freeproxy.rs` tests NOT RUN; the TS timer logic has none | UNVERIFIED |
-| S4-07 | Transports: NVIDIA, Ollama (retry at 4096 context), Antigravity | `router.ts:29,44,57` | `router.test.ts:67,79` (Antigravity ids and fallback refusal only) | Rust `extras.rs:1091` `nvidia_post` | NVIDIA and Ollama paths have no test | UNVERIFIED |
+| S4-07 | Transports: NVIDIA, local model server (retry at 4096 context), Antigravity | `router.ts:29,44,57` | `router.test.ts:67,79` (Antigravity ids and fallback refusal only) | Rust `extras.rs:1091` `nvidia_post` | NVIDIA and local model server paths have no test | UNVERIFIED |
 | S4-08 | `gideon llm light|general|strong|<model>` | `main.ts:2808` | none | not ported | no test | UNVERIFIED |
 | S4-09 | Model test page (`testModels`) | `router.ts:224` | none | not ported | no test | UNVERIFIED |
 | S4-10 | Task classifier and routing hint | `classify.ts:30,45`, `mission.ts:462` | `classify.test.ts` (6) | not ported | passed | VERIFIED |
@@ -221,7 +221,7 @@ Before slice 3:
 
 Before slice 4:
 6. A timeout counts as a circuit failure in `askChat` (S4-04).
-7. Free-mode failover and probe timer (S4-06), NVIDIA and Ollama transports (S4-07), `gideon llm` (S4-08).
+7. Free-mode failover and probe timer (S4-06), NVIDIA and local model server transports (S4-07), `gideon llm` (S4-08).
 
 Before slice 5:
 8. `give`, `relaunch`, `checkReport` of the mission (S5-01); Team run scheduler, retries, escalation (S5-03); pipeline stage machine (S5-05); Home composer gate and Inbox Open-never-types (0.9.59 section); worker inbox and local API commands (S5-06, S5-07).

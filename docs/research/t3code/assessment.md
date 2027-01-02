@@ -1,6 +1,6 @@
 # T3 Code assessment for Gideon
 
-Status: PROPOSED. Nothing here is built. the maintainer approves before any implementation.
+Status: PROPOSED. Nothing here is built. The maintainer approves before any implementation.
 Companion: `plan.md` (work units). Knowledge, skills and workflow ideas are covered in a separate FounderOS thread.
 
 ## 1. Source and licence
@@ -30,7 +30,7 @@ Companion: `plan.md` (work units). Knowledge, skills and workflow ideas are cove
 |---|---|---|
 | Durable history | Outcomes log with a SHA-256 hash chain, appended in Rust (`src-tauri/gideon-core/src/outcomes.rs`). Memory events with a chain (`src/memory.ts`, FNV-1a, documented as not tamper-proof). GEA evidence records with a SHA-256 chain (`scripts/gealib.mjs`, `docs/gea/README.md`). | These are three logs of results. There is no log of orchestration commands and state changes, so a crashed run cannot be reconstructed or resumed. |
 | Task state | 17 states with legal transitions (`src/taskstate.ts`, `src/taskrecord.ts`). | State is overwritten, not derived from events. No receipts, so a retried step can run twice. |
-| Providers | Model router (`src/router.ts`) with separate code paths for Ollama, Antigravity and NVIDIA. Claude runs through `claude -p` in `src/codesession.ts`. | No shared adapter contract and no declared capabilities. Each path is hand-wired. |
+| Providers | Model router (`src/router.ts`) with separate code paths for local model server, Antigravity and NVIDIA. Claude runs through `claude -p` in `src/codesession.ts`. | No shared adapter contract and no declared capabilities. Each path is hand-wired. |
 | Isolation | "Floors": a workspace on its own git worktree branch (`src/main.ts`, `newFloor`). | Floors are not tied to the task log and have no snapshot or restore. |
 | Checkpoints | None. Recovery is `git` plus the backup script. `docs/recovery-drills.md` covers drills. | No capture or restore of a working state per task. |
 | Approval | `mergeDecision` (`src/approval.ts`) sends sensitive paths and low confidence to a human. `docs/invariants.md` rule 4 and 9. | Merge-time only. No scope tiers that limit what an agent may do while it works. |

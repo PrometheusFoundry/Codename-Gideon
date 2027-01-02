@@ -21,7 +21,7 @@ A typed-token editor where the user writes a mission and adds `@agent` and `@mod
 - `src/composerlogic.ts` (menu ranking and keys, pure)
 - `src/composer.ts` and `src/composer.css` (the editor and menu)
 - `src/planview.ts` (the preview)
-- `src/composerprobes.ts` (real checks: `claude auth status`, NVIDIA catalog, Ollama tags, `agy models`)
+- `src/composerprobes.ts` (real checks: `claude auth status`, NVIDIA catalog, local model server tags, `agy models`)
 - `src/composerrun.ts` (the Run gate: audit rows written once, the assignment brief for GIDEON)
 - `src/composerwire.ts` (glue used by `src/command.ts`; `src/mission.ts` receives the brief)
 - `src/composerdemo.ts` and `composer-demo.html` (dev-only demo page)

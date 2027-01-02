@@ -26,7 +26,7 @@ No code was run and no file under src/ was edited. All verdicts are from reading
   2. `mission.ts:438`: also run `checkReport(false)` every 3 s when `c.status === "running" && c.acked`, so a screen @@DONE is found without the event. (Optional belt and braces.)
 
 ## 3. "third-party" label on local models: STILL OPEN
-- `src/command.ts:678` appends " (third-party)" when `m.model` matches `/^(nv|local):/`. `local:` is Ollama on this PC, not third-party. The same flaw is in `isExternal` (`src/router.ts:12`), `announce()` (`:21`, `:30`) and the bell title "Third-party model" (`src/main.ts:2120`), which fires for Ollama calls too.
+- `src/command.ts:678` appends " (third-party)" when `m.model` matches `/^(nv|local):/`. `local:` is local model server on this local machine, not third-party. The same flaw is in `isExternal` (`src/router.ts:12`), `announce()` (`:21`, `:30`) and the bell title "Third-party model" (`src/main.ts:2120`), which fires for local model server calls too.
 - Fix: `command.ts:678` use `/^nv:/`. `main.ts:2120`: title `detail.startsWith("local:") ? "Local model" : "Third-party model"`. Leave `isExternal` (it means "not Claude", used for routing).
 
 ## 4. Global-chat task reports to project chat: STILL OPEN

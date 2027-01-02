@@ -74,7 +74,7 @@ Skills: `~/.claude/skill-proposals/` quarantine exists, inventory empty; `skill-
 | KEEPER | deterministic git + secret checks; haiku to run them | none | never pushes without approval |
 | ORACLE, VECTOR | unchanged | | kept, they are in use |
 
-## 5. NVIDIA model-test matrix (VERIFIED, run on this PC 2026-10-24)
+## 5. NVIDIA model-test matrix (VERIFIED, run on this local machine 2026-10-24)
 
 Method: `GET /v1/models` (85 models listed), then four minimal calls per model at temperature 0, 60 s timeout: exact-reply text, one-word classification, JSON-only output (parsed), tool calling (`get_weather`). Script: `docs/nvmatrix.mjs` (rerun: `node docs/nvmatrix.mjs <model ids>`). Key read from `NVIDIA_API_KEY`, never printed. The served model id matched the requested id on every successful call except super-vl (below).
 
@@ -154,17 +154,17 @@ Per phase, in §10. Overall: the directive's Section 16 list, with every item re
 
 ## 13. Session report (Section 17 format, 2026-10-24 22:40)
 
-**A. Summary.** Phases 1-5 done on the recommended defaults; the user approved the GitHub push and the Ollama pulls. Status: PARTIALLY VERIFIED (code paths tested; live app not rebuilt).
+**A. Summary.** Phases 1-5 done on the recommended defaults; the user approved the GitHub push and the local model server pulls. Status: PARTIALLY VERIFIED (code paths tested; live app not rebuilt).
 
 **B. Existing functionality preserved.** `npx tsc --noEmit` exit 0, `npm test` 41/41 (includes the other threads' tests). Only defaults, the router body and one planner preset changed in app code. Installer build and install: NOT RUN.
 
-**C. Changes.** `src/types.ts` (tiers, fallback), `src/router.ts` (reasoning off for NVIDIA and Ollama), `src/main.ts` (Ollama planner preset model), `scripts/check.mjs`, `scripts/backup.mjs`, `tests/check.test.ts`, `docs/nvmatrix.mjs`, `docs/olmatrix.mjs`, `AGENTS.md`, `HANDOFF.md`, `README.md`, `.gitignore`, `~/.claude/bin/nv.mjs`, vault notes (Home, Projects, Paddock Overview, Agent Registry, Model Routing, Decisions; Welcome moved to `.trash`).
+**C. Changes.** `src/types.ts` (tiers, fallback), `src/router.ts` (reasoning off for NVIDIA and local model server), `src/main.ts` (local model server planner preset model), `scripts/check.mjs`, `scripts/backup.mjs`, `tests/check.test.ts`, `docs/nvmatrix.mjs`, `docs/olmatrix.mjs`, `AGENTS.md`, `HANDOFF.md`, `README.md`, `.gitignore`, `~/.claude/bin/nv.mjs`, vault notes (Home, Projects, Paddock Overview, Agent Registry, Model Routing, Decisions; Welcome moved to `.trash`).
 
 **D. Roster and models.** `AGENTS.md` (16 agents incl. SAFO, DISPATCH router, TRANSCRIBER, SCOUT, MNEMOSYNE, KEEPER). Tiers: light `nvidia/nemotron-3.5-bolt-e4b`, general `minimaxai/minimax-m3.1-flash`, strong `nvidia/nemotron-3.5-lightning-30b-a3b`, fallback `local:qwen3.5:0.8b`.
 
 **E. NVIDIA results.** §5. Bolt, MiniMax, Lightning PASS; super-vl and gpt-oss-20b LIMITED; DeepSeek V4.1 Flash FAIL. Real review task returns an answer only with reasoning off.
 
-**Local results (Ollama 0.40.11, RTX A1000 4 GB, 100% GPU, `docs/olmatrix.mjs`).** qwen3.5:0.8b PASS (all four cases, 0.1-1 s warm); gemma3:1b LIMITED (no tools); deepseek-r1:1.5b LIMITED (no tool call). Cold load 7-27 s. `ollama launch claude` not used (Claude Code's ~60k-token prompt does not fit).
+**Local results.** Machine-specific measurements are not recorded in the repository. Small local models handle the four test cases (text, classify, JSON, tool call) unevenly, and tool calling is not universal. Claude Code over a local model is not used (its prompt is too large).
 
 **F. Cost.** No paid call made. NVIDIA free-tier terms UNVERIFIED. Local models are free.
 

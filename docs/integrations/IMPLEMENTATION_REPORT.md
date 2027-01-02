@@ -40,7 +40,7 @@ The benchmark did not show a benefit from the agent briefs. They are off until t
 
 ## Checks
 
-- `npm run gate`: type-check, TypeScript tests, vite build and the gideon-core Rust tests. The result for the final tree is in [STACKS_HANDOFF](STACKS_HANDOFF.md).
+- `npm run gate`: type-check, TypeScript tests, vite build and the gideon-core Rust tests.
 - `npm run check`: three failures that existed before this work (two secret-like test strings, one vault link).
 - Benchmark: [BENCHMARK_RESULTS](BENCHMARK_RESULTS.md). Security: [SECURITY_AUDIT](SECURITY_AUDIT.md). Models: [MODEL_ROUTING_IMPACT](MODEL_ROUTING_IMPACT.md).
 - Reviews: five passes by agents that did not write the code (CRITIC three times, AEGIS twice, one of them on Opus), then a code review of the whole branch. Findings were fixed or listed as limits.

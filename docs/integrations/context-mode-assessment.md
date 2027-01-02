@@ -2,7 +2,7 @@
 
 - Source: https://github.com/mksglu/context-mode, commit `7bafae0` (2026-12-19), npm `context-mode@2.2.22` (dist-tag `latest`; `plugins/claude-code/{server,hook,cli}.mjs` are byte-identical to the npm tarball, checked with `cmp`). Author Mert Koseoglu. Licence **Elastic License 2.0 (ELv2)**, source-available, not OSI open source.
 - Decided: **INTEGRATE BY REFERENCE — MCP server only, hooks and skills withheld.** Registered project-scoped in `.mcp.json` as `npx -y context-mode@2.2.22 mcp --agent claude-code`. Same pattern as `bla`. Roster unchanged at 17; not a roster member.
-- Status: static review of the repo, plus a live test of the hooks and the MCP server in a throwaway HOME on a cloud box (Node 24.24). NOT tested inside the Gideon app on the PC (no live mission run, Windows untested).
+- Status: static review of the repo, plus a live test of the hooks and the MCP server in a throwaway HOME on a cloud box (Node 24.24). NOT tested inside the Gideon app on the local machine (no live mission run, Windows untested).
 
 ## What it is
 A "context window saver" for 11 coding agents. Nine MCP tools (`ctx_execute`, `ctx_batch`, `ctx_index`, `ctx_search`, `ctx_resume`, `ctx_stats`, `ctx_doctor`, `ctx_upgrade`, `ctx_purge`). The agent runs a command or script through `ctx_execute`; only what the code prints comes back, while the full output is indexed in a per-project SQLite/FTS5 database under `~/.context-mode/projects/<hash>/context.db` and searched with `ctx_search`. A Claude Code plugin form adds 5 hook events (PreToolUse, PostToolUse, PostToolUseFailure, SessionStart, UserPromptSubmit) that redirect big-output tools to `ctx_*` and record session events for `ctx_resume`.
@@ -39,7 +39,7 @@ Free to use, copy and modify for our own use, including at work. Not allowed: of
 ## Fit and token impact
 - Fits Gideon's single-orchestrator rule only in the MCP-only form above. Overlaps `squeez` (hook output compression, assessed and not installed) and the `ctx_resume` session memory overlaps Gideon's own `memory.yaml` and second brain: **do not use `ctx_resume`/`ctx_search` as memory**, the vault and `memory.yaml` stay the single source of truth.
 - Cost: about 1.9K tokens of tool schemas per session that loads the server (less if Claude Code defers MCP tool schemas), against savings of tens of thousands of tokens when a big log, test run or `git log` is reduced to a count or a search. It pays only for outputs over about 10 KB. For small outputs plain Bash is cheaper.
-- Requires **Node 24.15+** on the machine that runs Claude (not verified on the PC; `ctx_doctor` D2 checks it). If the PC has an older Node the MCP entry shows as failed and nothing else is affected.
+- Requires **Node 24.15+** on the machine that runs Claude (not verified on the local machine; `ctx_doctor` D2 checks it). If the local machine has an older Node the MCP entry shows as failed and nothing else is affected.
 
 ## How it is wired
 - `.mcp.json` — `context-mode` entry, pinned `2.2.22`.

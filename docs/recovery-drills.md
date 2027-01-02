@@ -1,6 +1,6 @@
 # Recovery drills (audit D6)
 
-Status: traced in code, pure logic exercised by `tests/recovery.test.ts` (17 tests, run by `npm test`). The live behaviour (real console kill, real Claude cap, real Ollama stop) is NOT RUN; no drill touched app data or processes.
+Status: traced in code, pure logic exercised by `tests/recovery.test.ts` (17 tests, run by `npm test`). The live behaviour (real console kill, real Claude cap, real local model server stop) is NOT RUN; no drill touched app data or processes.
 
 ## What is persisted (all scenarios)
 - `boards.json` in app data: `save_state` writes a `.tmp`, copies the old file to `.bak`, renames, and keeps one copy a day (last 14) in `~/.paddock` (src-tauri/src/lib.rs:262-280). The UI debounces saves by 400 ms (src/main.ts:118-120) and saves once more on close (main.ts:2289). If boards.json is unreadable the app refuses to overwrite it (main.ts:116, 3680).
@@ -9,15 +9,15 @@ Status: traced in code, pure logic exercised by `tests/recovery.test.ts` (17 tes
 - `HANDOFF.md` in the repo root is written by GIDEON itself when prompted (mission.ts:482); nothing in Gideon writes it for the model.
 
 ## 1. Model provider down
-- Trigger: Claude capped or logged out; NVIDIA 5xx or 429; Ollama not listening on 11434.
+- Trigger: Claude capped or logged out; NVIDIA 5xx or 429; local model server not listening on 11434.
 - Behaviour today:
   - Claude console: `claudeDown` reads the last 14 screen lines (src/router.ts:121-124). The mission tick calls `failover` then `relaunch` (mission.ts:398-399); studios do the same for headless runs (studios.ts:25-26). Free mode is in memory only, with a Claude probe at 5, 10, 20, then every 30 minutes (router.ts:140-160). Failover is skipped when Settings `failover` is off.
   - Chat: `askChat` tries Opus, then local, then NVIDIA, and reports which failed (router.ts:97-110). Free mode drops Opus (`chatOrder`, router.ts:90-96).
   - Tiers: `askTier` retries once on the free fallback for transient, rate-limit and unknown errors. Auth and bad-model errors never fall back, and a paid fallback is refused (router.ts:68-87).
-- Evidence: tests `D6.1 claudeDown...`, `chatOrder`, `askChat falls through...`, `askChat throws one joined error...`, `NVIDIA 5xx and Ollama down...`, `askTier...`.
-- User recovery: the chat tells the user which models failed. For a Claude cap, wait for the automatic return or press "Back to Claude" (main.ts:2915). For a login problem, run `claude /login` in a normal terminal, then restart the console. For Ollama, start `ollama serve`. For NVIDIA 401, check `GIDEON_NVIDIA_API_KEY` in the Windows user environment and restart Gideon.
+- Evidence: tests `D6.1 claudeDown...`, `chatOrder`, `askChat falls through...`, `askChat throws one joined error...`, `NVIDIA 5xx and local model server down...`, `askTier...`.
+- User recovery: the chat tells the user which models failed. For a Claude cap, wait for the automatic return or press "Back to Claude" (main.ts:2915). For a login problem, run `claude /login` in a normal terminal, then restart the console. For local model server, start the local model server. For NVIDIA 401, check `GIDEON_NVIDIA_API_KEY` in the Windows user environment and restart Gideon.
 - Gaps:
-  - G1: nothing probes Ollama or NVIDIA before a task, so a dead local model costs a full 900 s timeout (router.ts:30) before the next model is tried. Fix: `ollamaHas` already exists (router.ts:21); call it first in `askChat` and skip a model that fails a 5 s check.
+  - G1: nothing probes local model server or NVIDIA before a task, so a dead local model costs a full 900 s timeout (router.ts:30) before the next model is tried. Fix: `ollamaHas` already exists (router.ts:21); call it first in `askChat` and skip a model that fails a 5 s check.
   - G1b: with `freeOnly` and both free providers down, the error is a joined string and no mission state records it. Fix: surface a bell notification naming the missing provider.
 
 ## 2. Gideon process killed mid-task

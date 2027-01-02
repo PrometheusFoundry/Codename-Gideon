@@ -69,4 +69,4 @@ Result: 10 agents move to Sonnet 5.6 (trial) or stay on 5.5 pinned, 7 stay on Ha
 ## Backups
 
 - Agent files: copied to `~/.paddock/agents-backup-20261226/` (33 files) before any change. Nothing in `~/.claude/agents` has been edited.
-- App data: `~/.paddock/appdata-20261226-pre-install-main/` exists from earlier today. Take a new backup before installing.
+- App data: `~/.paddock/appdata-<date>-backup/` exists from earlier today. Take a new backup before installing.

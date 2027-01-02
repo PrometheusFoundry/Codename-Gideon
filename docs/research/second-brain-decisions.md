@@ -35,7 +35,7 @@ Format: decision, status, reason, source of the idea. Evidence for each source i
 | SB-R1 | Adopting any of the seven as a dependency or service | Each brings a second runtime (Bun, a Rust server, Postgres) or hooks on every prompt or tool call, or is prompts only; all would compete with GIDEON's control of context |
 | SB-R2 | Installing Claude Code hooks for memory (SessionStart / UserPromptSubmit / PostToolUse injection) | Gideon already controls every prompt it sends; hooks would inject independently of GIDEON (a second orchestrator by AGENTS.md's own rule) and add latency per tool call |
 | SB-R3 | A database (Postgres, PGLite, SQLite) as a knowledge store | Duplicates the vault; not needed at this size. A rebuildable cache index may be reconsidered in Phase 6 only with measurements |
-| SB-R4 | Embeddings in Phases 1-5, and any GPU embedding model | Not needed for ~50-500 notes; the 4 GB GPU is reserved for Qwen. CPU embeddings via Ollama only if hit@5 drops |
+| SB-R4 | Embeddings in Phases 1-5, and any GPU embedding model | Not needed for ~50-500 notes; the small GPU is reserved for the local chat model. CPU embeddings via local model server only if hit@5 drops |
 | SB-R5 | Paid embedding or rerank APIs (gbrain's Voyage default, OpenRouter) | Cost rule; no evidence they are needed |
 | SB-R6 | Auto-approved self-improvement (ai-memory default) and autonomous edits to AGENTS.md, the contract or skills | Brief §5: the user controls permanent behaviour |
 | SB-R7 | Agent Second Brain's runtime (tmux, Telegram, permissions skipped, auto `git add -A` push) | Unsafe and Linux-only |

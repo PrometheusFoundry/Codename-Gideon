@@ -1607,6 +1607,7 @@ button.gdAgentRow:hover, button.gdExec:hover { background: var(--panel-3); }
 .agCard.s-idle .agPort img { filter: saturate(.55); opacity: .82; }
 .agPort { position: relative; display: block; width: 64px; height: 86px; border-radius: 10px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--a) 40%, var(--line)); background: var(--panel-3); }
 .agPort img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.agPort.sm { flex: none; width: 48px; height: 64px; border-radius: var(--r-3); }
 .agPort.big { flex: none; width: 76px; height: 102px; }
 .agDot { position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--st); box-shadow: 0 0 0 2px var(--panel-2); }
 .agCard.s-running .agDot, .agCard.s-waiting .agDot { animation: agBreathe 1.6s ease-in-out infinite; }

@@ -16,6 +16,7 @@ import { orphanCheck, trustWait, sessionUnused, missionView, answerBefore, count
 import { claudeDown } from "./router";
 import { classifyTask, routeFor } from "./classify";
 import { engineeringHint } from "./capabilities/select";
+import { challengeHint } from "./internalreview";
 import { missionGates, gateLine } from "./capabilities/facts";
 import { isAsking, quietSub, QUIET_MS } from "./stall";
 import { budgetLevel, taskBudgetVerdict, budgetMessage, startOfLocalDay, claudeSpend } from "./budget";
@@ -254,6 +255,7 @@ export interface MissionHost {
   engineeringOff?(): string[]; // ids of the briefs that are off
   requireIndependent?(): boolean; // Settings → requireIndependent: a risky code change cannot be verified when the reviewer is the coder's model family (off = warning only)
   requireGea?(): boolean;     // Settings → requireGea: a code change cannot be verified without a trusted GEA record (off = warning only)
+  internalReview?(): boolean; // Settings → internal review: add a one-challenge step to big design decisions
   engineering?(): boolean;    // Settings → engineering layer: append capability briefs to dispatches
   routes(): string;           // which free model serves which tier, for the orchestrator
   routingPolicy?(): RoutingPolicy; // Settings → Model routing: default Opus and Sonnet, whether 5.6 escalation is on, its limits (missing = the built-in policy)
@@ -576,7 +578,7 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       c.sentAt = Date.now();
       c.sends = (c.sends ?? 0) + 1;
       c.acked = false;
-      host.send(id, `${c.pending} | Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}${host.engineering?.() ? engineeringHint(c.task || c.pending, undefined, host.engineeringOff?.()) : ""}`);
+      host.send(id, `${c.pending} | Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}${host.engineering?.() ? engineeringHint(c.task || c.pending, undefined, host.engineeringOff?.()) : ""}${challengeHint(c.task || c.pending, !!host.internalReview?.())}`);
       render();
       return;
     }

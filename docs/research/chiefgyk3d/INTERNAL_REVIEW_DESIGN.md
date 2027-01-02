@@ -40,3 +40,6 @@ Review today comes **after** the code exists. Nothing challenges a big **decisio
 ## Rejected
 - Copying the 31 packs or the generated agent files: they would add a second roster and a second set of roles. Gideon's contracts (`src/agentcontracts.ts`) stay the single source.
 - Multi-agent free-form debate and consensus voting: more conversation, not better decisions, and it breaks the one-orchestrator rule.
+
+## Wiring (added)
+Settings has an "Internal review" switch, off by default (`internalReview`). When on, and only when `reviewNeeded` finds a real design, security, irreversible or data-format decision in a task of complexity 4 or more, GIDEON's dispatch gets one extra line (`challengeHint`) telling it to ask ONE independent read-only reviewer sub-agent to challenge the plan, in the verdict format `parseChallenge` reads. One round, at most one rebuttal, GIDEON decides and states any dissent. Off: the dispatch text is byte-for-byte unchanged (tested). NOT RUN: a live mission with the switch on (needs the PC build).

@@ -219,7 +219,8 @@ test("R0 docs tasks get no mstack brief", () => {
 });
 test("with the layer off the dispatch text is unchanged: mission only appends the hint behind the setting", () => {
   const m = text("../src/mission.ts");
-  assert.ok(m.includes('Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}${host.engineering?.() ? engineeringHint(c.task || c.pending, undefined, host.engineeringOff?.()) : ""}`'));
+  assert.ok(m.includes('Routing hint: ${routeFor(classifyTask(c.task || c.pending)).rationale}${host.engineering?.() ? engineeringHint(c.task || c.pending, undefined, host.engineeringOff?.()) : ""}${challengeHint(c.task || c.pending, !!host.internalReview?.())}`'));
+  assert.equal(DEFAULT_SETTINGS.internalReview, false);
   assert.equal(DEFAULT_SETTINGS.engineeringLayer, false);
 });
 

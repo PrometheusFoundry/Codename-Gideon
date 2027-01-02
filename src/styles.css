@@ -1345,6 +1345,21 @@ button.gdAgentRow:hover, button.gdExec:hover { background: var(--panel-3); }
 .gdBody.chatFull .gdHome { display: none; }
 .gdHC { background: var(--gd-soft); border-radius: var(--gd-r); padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; min-width: 0; animation: gdIn .35s ease both; }
 .gdHC h4 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+.gdHC.calm { grid-column: 1 / -1; padding: 0; gap: 0; overflow: hidden; }
+.gdSR { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.gdSC { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3) var(--sp-4); min-width: 0; border-left: 1px solid var(--line); }
+.gdSC:first-child { border-left: 0; }
+.gdSC small { font-size: var(--fs-1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+.gdSC b { font-size: var(--fs-5); font-weight: 600; line-height: 1.25; color: var(--ink); }
+.gdSC b small { font-size: var(--fs-2); text-transform: none; letter-spacing: 0; font-weight: 400; }
+.gdSC span { font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gdSC.run b { color: var(--work); } .gdSC.wait b { color: var(--needs); } .gdSC.dim b { color: var(--muted); }
+.gdLink { align-self: flex-start; margin-top: var(--sp-1); padding: 0; border: 0; background: none; color: var(--accent); font-size: var(--fs-2); }
+.gdLink:hover { background: none; text-decoration: underline; }
+.gdSLs { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); border-top: 1px solid var(--line); }
+.gdSL { padding: var(--sp-3) var(--sp-4); min-width: 0; border-left: 1px solid var(--line); }
+.gdSL:first-child { border-left: 0; }
+.gdSL h4 { margin: 0 0 var(--sp-1); font-size: var(--fs-1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
 .gdHC.n { background: color-mix(in srgb, var(--needs) 9%, var(--panel)); }
 .gdHC.n h4 { color: var(--needs); }
 .gdHC p { margin: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 12.5px; }

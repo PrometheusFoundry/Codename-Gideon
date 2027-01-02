@@ -42,6 +42,7 @@ Never add a colour outside these tokens. Never rely on colour alone: pair it wit
 ## Layout
 - One top bar `#bar` (42px, glass, blur 8px) and one sidebar `#shell` (collapsible, resizable) on every screen, behind the `newLayout` setting (`body.nl`).
 - Nav order comes from `src/nav.ts` only (sidebar, palette and keys 1-9 share it). Command palette: Ctrl+Shift+P.
+- Overview (setting `calmOverview`, default on): one status row (GIDEON, needs you, running, usage); Running and Recent lists appear only when they have rows. Top bar: no Usage pill until usage data exists, no "0 running" pill, Claude and NVIDIA pills only when something is wrong. Off = the five cards and the full bar.
 - One job per screen region. The first row of a page answers "is anything waiting on me, is anything running". Show state that exists; hide chips that only say "unavailable".
 
 ## Motion

@@ -48,4 +48,4 @@ debug = "line-tables-only"
 debug = false
 
 [workspace]
-members = ["gideon-core"]
+members = ["gideon-core", "agentd"]

@@ -1,5 +1,6 @@
 import { repointProject } from "./repoint";
 import { attention, bottlenecks, describeAttention, describeBottleneck } from "./runhealth";
+import { SCRIPT as UPKEEP_SCRIPT, describeUpkeep, readStatus as upkeepStatus, runCycle as upkeepCycle, type Upkeep, type UpkeepIo } from "./upkeep";
 import { describeRouting, policyTable, readPolicy, type RoutingPolicy } from "./modelpolicy";
 import { readOutcomes } from "./outlog";
 import type { OutcomeIn } from "./agile";
@@ -916,6 +917,7 @@ function openQuick() {
     cmd("Create Command Prompt terminal", "", () => addTerminal("cmd")),
     cmd("Create WSL terminal", "", () => addTerminal("wsl")),
     cmd("Automations", "scheduled agent runs", () => addNode({ kind: "automations", title: "Automations" })),
+    cmd("Run weekly upkeep now", "check the reference repositories and write the report", () => void upkeepTick(true)),
     cmd("Review pipeline", "spec → build → 4 reviews → merge", () => addNode({ kind: "pipeline", title: "Review pipeline" })),
     cmd("AI agent setup", "installed CLIs", agentSetup),
     cmd("Activity panel", "Ctrl+Shift+A", () => toggleActivity()),
@@ -3636,7 +3638,38 @@ function logEvent(text: string, node?: string, kind: Ev["kind"] = "info") {
   const b = node && kind !== "info" ? state.boards.find((x) => x.nodes.some((n) => n.id === node)) : undefined;
   if (b) void appendRun(b.cwd, missionRow(node!, text, kind));
 }
-let actTab: "activity" | "notifications" | "runlog" | "routing" | "health" = "activity";
+// ---------- weekly upkeep of the reference repositories (scripts/refwatch.mjs; Sunday 02:00 local, missed runs catch up, one run at a time) ----------
+let upkeepState: Upkeep | null = null, upkeepBusy = false;
+const upkeepHas = new Map<string, boolean>();
+async function upkeepCwd(): Promise<string | undefined> {
+  for (const b of state.boards) {
+    if (!upkeepHas.has(b.cwd)) upkeepHas.set(b.cwd, await invoke<string>("read_text", { path: `${b.cwd}/${UPKEEP_SCRIPT}` }).then(() => true, () => false));
+    if (upkeepHas.get(b.cwd)) return b.cwd;
+  }
+}
+const upkeepIo = (cwd: string): UpkeepIo => ({
+  exec: (program, args, stdin, timeoutSecs) => invoke("run_cmd", { cwd, program, args, stdin: stdin ?? null, timeoutSecs: timeoutSecs ?? null }),
+  claude: (dir, model, prompt) => { if (!safeToken(model)) throw new Error("model is not a plain id"); return runCli(dir, `claude -p --model ${model} --allowedTools Read Grep Glob`, prompt); }, // read-only tools, inside the reference folder
+  log: (text, tone) => logEvent(text, undefined, tone === "error" ? "error" : tone === "warn" ? "warn" : "info"),
+  notify: (title, body, alert) => notify(undefined, title, body, alert),
+});
+async function upkeepTick(force = false) {
+  if (upkeepBusy) return;
+  const cwd = await upkeepCwd();
+  if (!cwd) return;
+  upkeepBusy = true;
+  try { await upkeepCycle(upkeepIo(cwd), cwd, { force }); } catch (e) { logEvent(`Weekly upkeep error: ${String(e).slice(0, 160)}`, undefined, "error"); }
+  upkeepBusy = false;
+  await refreshUpkeep();
+}
+async function refreshUpkeep() {
+  const cwd = await upkeepCwd();
+  upkeepState = cwd ? await upkeepStatus(upkeepIo(cwd), cwd) : null;
+  if (actTab === "upkeep" && !$("#activity").hidden) renderActivity(false);
+}
+setTimeout(() => void upkeepTick(), 45000); // after the boards are up
+setInterval(() => void upkeepTick(), 10 * 60 * 1000); // a run that was due while the app was closed starts here, once; the lock and the slot key stop a second one
+let actTab: "activity" | "notifications" | "runlog" | "routing" | "health" | "upkeep" = "activity";
 let routingRows: OutcomeIn[] = [], healthRows: OutcomeIn[] = [];
 /** Health tab: failures, repeat failures and bottlenecks from the outcomes logs of the open projects. Read-only; it never stops or retries anything. */
 async function refreshHealth() {
@@ -3661,17 +3694,19 @@ async function refreshRunFeed() {
 }
 function renderActivity(reload = true) {
   const p = $("#activity");
-  const tabs = (["activity", "notifications", "runlog", "routing", "health"] as const).map((k) => `<button class="chip${actTab === k ? " on" : ""}" data-tab="${k}">${k === "activity" ? "Activity" : k === "runlog" ? "Run log" : k === "routing" ? "Model routing" : k === "health" ? "Health" : "Notifications"}</button>`).join("");
+  const tabs = (["activity", "notifications", "runlog", "routing", "health", "upkeep"] as const).map((k) => `<button class="chip${actTab === k ? " on" : ""}" data-tab="${k}">${k === "activity" ? "Activity" : k === "runlog" ? "Run log" : k === "routing" ? "Model routing" : k === "health" ? "Health" : k === "upkeep" ? "Upkeep" : "Notifications"}</button>`).join("");
   clearInterval(runFeedTimer);
   if (actTab === "runlog") { runFeedTimer = window.setInterval(() => void refreshRunFeed(), 2000); if (reload) void refreshRunFeed(); }
   if (actTab === "routing" && reload) void refreshRouting();
   if (actTab === "health" && reload) void refreshHealth();
+  if (actTab === "upkeep" && reload) void refreshUpkeep();
   const now = Date.now();
   const healthList = actTab === "health" ? [
     ...attention(healthRows, now).map((i) => ({ at: i.at ?? now, text: i.text, node: undefined as string | undefined, cls: describeAttention(i).tone as string })),
     ...bottlenecks(healthRows).map((b) => ({ at: 0, text: `Bottleneck · ${describeBottleneck(b)}`, node: undefined as string | undefined, cls: "info" })),
   ] : [];
-  const rows = actTab === "health" ? healthList : actTab === "routing" ? routingRows.map((r) => ({ at: r.at, ...describeRouting(r), node: undefined as string | undefined, cls: describeRouting(r).tone as string }))
+  const upkeepList = actTab === "upkeep" ? describeUpkeep(upkeepState).map((l) => ({ at: 0, text: l.text, node: undefined as string | undefined, cls: l.tone as string })) : [];
+  const rows = actTab === "upkeep" ? upkeepList : actTab === "health" ? healthList : actTab === "routing" ? routingRows.map((r) => ({ at: r.at, ...describeRouting(r), node: undefined as string | undefined, cls: describeRouting(r).tone as string }))
     : actTab === "runlog" ? (runFeed?.lines ?? []).map((l) => ({ at: Date.parse(l.ts) || 0, text: l.text, node: undefined as string | undefined, cls: l.tone as string }))
     : actTab === "activity" ? events.map((e) => ({ at: e.at, text: e.text, node: e.node, cls: e.kind }))
     : notifs.map((x) => ({ at: x.at, text: `${x.title}: ${x.body}`, node: x.node, cls: x.read ? "read" : "unread" }));

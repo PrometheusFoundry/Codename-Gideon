@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "note": "Reference repositories Gideon watches every week, one list for one scheduler. Add or remove with: node scripts/refwatch.mjs registry add|remove <owner/repo>",
+  "repos": [
+    {
+      "name": "ChiefGyk3D/FAFO",
+      "area": "observability"
+    },
+    {
+      "name": "ChiefGyk3D/Strategic-Herding-of-IT-Tasks",
+      "area": "orchestration"
+    },
+    {
+      "name": "ChiefGyk3D/department-of-internal-arguments",
+      "area": "internal review"
+    },
+    {
+      "name": "ChiefGyk3D/security-audit-skill",
+      "area": "security audit"
+    },
+    {
+      "name": "ChiefGyk3D/Clouds-Against-Humanity",
+      "area": "security architecture"
+    },
+    {
+      "name": "ChiefGyk3D/AI-security-crash-course",
+      "area": "AI security"
+    },
+    {
+      "name": "ChiefGyk3D/git-your-ship-together",
+      "area": "CI/CD"
+    },
+    {
+      "name": "ChiefGyk3D/HITMAN",
+      "area": "isolated execution"
+    },
+    {
+      "name": "ChiefGyk3D/Reach-Around",
+      "area": "analytics (optional)"
+    }
+  ]
+}

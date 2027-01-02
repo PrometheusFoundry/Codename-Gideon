@@ -61,3 +61,12 @@ export const ROLE_TIER: Record<string, Tier> = {
   "quick-edit": "write", coder: "write", tester: "write", reviewer: "write", debugger: "write", security: "write", docs: "write",
   researcher: "full", // WebSearch and WebFetch are network actions
 };
+
+/** Runtime check for one tool call of a roster role (T3 unit T3, warn-and-record step). Returns the breach, or undefined when the call is within the role's tier.
+ *  Unknown roles and unknown tools return undefined: Claude Code's own tool list stays the real limit, and this never blocks. Pure. */
+export const tierBreach = (role: unknown, tool: unknown): { role: string; tool: string; tier: Tier; needs: Action } | undefined => {
+  if (typeof role !== "string" || typeof tool !== "string" || !Object.hasOwn(ROLE_TIER, role)) return undefined;
+  const needs = toolAction(tool);
+  const tier = ROLE_TIER[role];
+  return needs && !allows(tier, needs) ? { role, tool, tier, needs } : undefined;
+};

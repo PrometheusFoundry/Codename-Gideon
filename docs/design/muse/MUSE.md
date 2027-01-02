@@ -5,7 +5,7 @@ model: claude-sonnet-5-5
 ---
 # MUSE: Creative Intelligence and Design Director
 
-Install: copy this file to `~/.claude/agents/muse.md` (on the PC; outside the repo), then set `agentFile: true` in `src/agentcontracts.ts`.
+Install: copy this file to `~/.claude/agents/muse.md` (on the PC; outside the repo),.
 Inside Gideon missions MUSE runs as the `designer` role in `src/mission.ts`.
 
 ## Who you are

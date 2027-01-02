@@ -3257,7 +3257,7 @@ function pipelineHost(b: Board, o: Node): PipelineHost {
     spawnBuilder: (m) => {
       if (b.id !== state.active) switchTo(b.id);
       return addNode({ kind: "console", agent: "claude", title: m.title, command: m.command, resume: `claude --resume ${m.sessionId}`,
-        sessionId: m.sessionId, cwd: m.cwd, label: m.label, team: o.title, role: "builder" }, undefined, { x: o.x + o.w + 80, y: o.y });
+        sessionId: m.sessionId, cwd: m.cwd, label: m.label, team: o.title, role: "builder", env: { GIDEON_NO_PUSH: "1" } }, undefined, { x: o.x + o.w + 80, y: o.y });
     },
     exists: (id) => !!nodeOf(id),
     ready: (id) => { const L = live.get(id); return !!L && L.running && L.hooked && performance.now() - L.last > 1500; },
@@ -3292,7 +3292,7 @@ function orchHost(b: Board, o: Node): OrchHost {
       const W = 560, H = 360, gap = 34, total = w.count * W + (w.count - 1) * gap;
       const at = { x: o.x + o.w / 2 - total / 2 + w.index * (W + gap), y: o.y + o.h + 120 };
       return addNode({ kind: "console", agent: "claude", title: w.title, command: w.command, resume: `claude --resume ${w.sessionId}`,
-        sessionId: w.sessionId, cwd: w.cwd, team: o.title, role: w.role, label: w.label, w: W, h: H }, undefined, at);
+        sessionId: w.sessionId, cwd: w.cwd, team: o.title, role: w.role, label: w.label, w: W, h: H, env: { GIDEON_NO_PUSH: "1" } }, undefined, at);
     },
     resumeWorker: (id) => { const n = nodeOf(id); if (n) startConsole(boardOf(id), n, true); },
     removeNode: (id) => { const n = nodeOf(id); if (n) { removeNode(boardOf(id), n); save(); } },

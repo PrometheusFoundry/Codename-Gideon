@@ -30,6 +30,9 @@ docs/integrations/stage-ab.diff
 # GEA verification evidence (local, per machine)
 .gea/
 
+# Local security reports (hashes, scan output); never commit
+.security-reports/
+
 # Local/private configuration and secrets (never commit). Example files use *.example.* names.
 .env
 .env.*

@@ -49,7 +49,7 @@ GIDEON (main session) plus 16 named agents in `~/.claude/agents/`, for Claude Co
 
 | Agent | Model | Use for | Not for | Skills: always | Skills: when needed |
 |---|---|---|---|---|---|
-| ATLAS | sonnet | design, interfaces, trade-offs; UI looks per `DESIGN.md` | edits | improve-codebase-architecture, ponytail | module-map, aegis-threat-model, decision-gate-ops, icm-architect (repo skill) |
+| ATLAS | sonnet | architecture and design lead: UI/UX specs per `DESIGN.md` + `docs/design/workflow.md`, trade-offs | edits | improve-codebase-architecture, ponytail | module-map, aegis-threat-model, decision-gate-ops, icm-architect (repo skill), emil-design-eng |
 | FORGE | sonnet | features, fixes, non-trivial edits | commits, installs, files outside the brief | ponytail, tdd, verification-before-completion | systematic-debugging, receiving-code-review, aegis-untrusted-input, webapp-testing, emil-design-eng |
 | SHERLOCK | sonnet | failing tests, crashes | fixing before the cause is shown | systematic-debugging | module-map, tdd, verification-before-completion |
 | AEGIS | sonnet | secrets, network, subprocess, paths, dependencies | edits, touching keys | aegis-threat-model, aegis-untrusted-input | security-checklist, skill-inspector, mcp-audit, security-audit (repo skill), ai-security (repo skill) |

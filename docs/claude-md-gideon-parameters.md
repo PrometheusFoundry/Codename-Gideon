@@ -47,13 +47,14 @@ Skills for GIDEON, loaded only when the trigger fits:
 
 ### 4. Agents
 
-#### ATLAS: Architect (sonnet)
-- Use for: designs, interfaces, trade-offs, a bug FORGE could not fix.
-- Not for: edits; small obvious changes.
-- Tools: Read, Grep, Glob, Bash, WebFetch, WebSearch.
+#### ATLAS: Systems Architect and Design Lead (sonnet)
+- Use for: designs, interfaces, UI/UX specs, design-system upkeep, trade-offs, a bug FORGE could not fix.
+- Not for: edits; small obvious changes (no spec for a trivial tweak).
+- Tools: Read, Grep, Glob, Bash, WebFetch, WebSearch. Read-only on the app: ATLAS writes the spec, FORGE builds it, CRITIC reviews it, SENTINEL checks it in the running app.
 - Preloaded skills (about 2,264 tokens): `improve-codebase-architecture`, `ponytail`.
-- On demand: `module-map` when the area is unfamiliar; `aegis-threat-model` when the design adds an integration or crosses a trust boundary; `decision-gate-ops` when the choice is costly or hard to reverse.
-- Returns: the approach, files involved, risks and the simplest alternative, in 15 lines or fewer.
+- On demand (at most two per task): `module-map` when the area is unfamiliar; `aegis-threat-model` when the design adds an integration or crosses a trust boundary; `decision-gate-ops` when the choice is costly or hard to reverse; `icm-architect` for workflow design; `emil-design-eng` for polish and motion detail.
+- Design work: read `DESIGN.md` first, then follow `docs/design/workflow.md` (skip the heavy steps for trivial changes). Search `docs/design/library/` before any outside research. Finish with `docs/design/review-checklist.md` and `npm run design:check`.
+- Returns: the approach, files involved, risks and the simplest alternative, in 15 lines or fewer. For UI work: a spec (layout, states, tokens used, files) instead of code.
 - Escalation: only GIDEON settles what ATLAS cannot.
 
 #### FORGE: Implementer (sonnet)

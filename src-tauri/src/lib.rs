@@ -130,8 +130,17 @@ fn pty_spawn(
     for (k, v) in freeproxy::env_for(&command) {
         cmd.env(k, v);
     }
+    let lock_push = gideon_core::procguard::wants_push_lock(&env);
+    let git_settings = env.get("GIT_CONFIG_COUNT").cloned().or_else(|| std::env::var("GIT_CONFIG_COUNT").ok()).and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(0);
     for (k, v) in env {
         cmd.env(k, v);
+    }
+    // Agent consoles that must never push (pipeline builder, orchestrator workers) get a git setting that sends every push nowhere.
+    // Set after the webview's map so it cannot be undone from there. A guard against forgetting, not a wall: see gideon-core/src/procguard.rs.
+    if lock_push {
+        for (k, v) in gideon_core::procguard::push_lock_env(git_settings) {
+            cmd.env(k, v);
+        }
     }
     // Last word: CommandBuilder::new also reads the registry's user/system environment, so the key can be in the base env even when
     // Gideon's own process lacks it, and the webview-supplied map above must not bring it back.

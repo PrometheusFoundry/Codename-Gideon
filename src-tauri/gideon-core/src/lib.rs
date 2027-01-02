@@ -13,3 +13,4 @@ pub mod usage;
 pub mod runlog;
 pub mod gitrun;
 pub mod claudeusage;
+pub mod procguard;

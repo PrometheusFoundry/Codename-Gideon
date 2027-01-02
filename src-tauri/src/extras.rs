@@ -698,14 +698,18 @@ pub async fn run_cmd(cwd: String, program: String, args: Vec<String>, stdin: Opt
     });
     // The timer waits on a channel, so it ends as soon as the command does (dropping `tx`) instead of sleeping out the whole limit.
     let (tx, rx) = mpsc::channel::<()>();
+    // The gate makes "the command ended" and "the timer kills it" take turns, so the timer never kills a process number that has already been freed.
+    let gate = std::sync::Arc::new(gideon_core::procguard::KillGate::new());
     if let Some(secs) = timeout_secs {
         let pid = child.id();
+        let gate = gate.clone();
         std::thread::spawn(move || {
-            if matches!(rx.recv_timeout(std::time::Duration::from_secs(secs)), Err(mpsc::RecvTimeoutError::Timeout)) { let _ = kill_tree(pid); }
+            if matches!(rx.recv_timeout(std::time::Duration::from_secs(secs)), Err(mpsc::RecvTimeoutError::Timeout)) { gate.kill_if_running(|| { let _ = kill_tree(pid); }); }
         });
     }
     let (out, err) = (child.stdout.take().map(|p| std::thread::spawn(move || read_capped(p))), child.stderr.take().map(|p| std::thread::spawn(move || read_capped(p))));
     let status = child.wait();
+    gate.finish(); // `child` still holds the process handle here, so its number cannot be reused before the gate closes
     drop(tx);
     let status = status.map_err(|e| e.to_string())?;
     let _ = feeder.join();
@@ -1229,7 +1233,13 @@ static STREAM_PIDS: std::sync::LazyLock<Mutex<HashMap<String, u32>>> = std::sync
 /// Stops a stream's process and everything it started (claude runs under cmd.exe, hence /T).
 #[tauri::command]
 pub fn stream_kill(id: String) -> Result<(), String> {
-    kill_tree(*STREAM_PIDS.lock_ok().get(&id).ok_or("Not running")?)
+    // The lock stays held while the process is stopped: the thread that waits for the process removes its entry (and only then lets go of
+    // the process handle) under the same lock, so the process number cannot be handed to another program while taskkill is using it.
+    let pids = STREAM_PIDS.lock_ok();
+    let pid = *pids.get(&id).ok_or("Not running")?;
+    let r = kill_tree(pid);
+    drop(pids);
+    r
 }
 
 fn kill_tree(pid: u32) -> Result<(), String> {

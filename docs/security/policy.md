@@ -10,6 +10,8 @@ This repo is public. The goal is to make Gideon hard to leak, hard to compromise
 | Vulnerability review | `security-audit` skill (Cloudflare method), AEGIS | on request, per risky change; full audits need approval of cost | findings go to a person |
 | Anti-REA hardening | BLA (`docs/integrations/bla-assessment.md`) | release only, `--dry-run` first, never applied without approval | human approval |
 
+Release gate: `npm run release:gate` runs strict history and tree scans, the local gate, a source-map/debug-database check on build output, and a SHA-256 inventory saved to `.security-reports/` (git-ignored). It blocks on any failure and never hardens, installs or publishes. Exit 0 is not an approval.
+
 ## Rules
 - Reports show the kind of finding, the file and the line or commit. Never the value. Do not commit scan reports that hold sensitive detail.
 - A finding is never silently dismissed. A reviewed false positive goes in `docs/security/secscan-baseline.json` with a reason, or carries `secscan:allow` on that line, so it shows in the PR.

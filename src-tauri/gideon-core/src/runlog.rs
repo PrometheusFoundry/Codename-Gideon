@@ -199,7 +199,10 @@ pub fn read_tail(io: &mut dyn FileIo, repo: &str, limit: usize) -> Result<Value,
     let shown: Vec<Value> = if error.is_some() { vec![] } else { rows[rows.len().saturating_sub(limit.clamp(1, 500))..].iter().map(|r| {
         serde_json::json!({ "seq": r["seq"], "ts": s(r, "ts"), "kind": s(r, "kind"), "task": s(r, "task"), "id": s(r, "id"), "type": s(r, "type"), "payload": r["payload"], "destructive": r["destructive"] })
     }).collect() };
-    Ok(serde_json::json!({ "total": rows.len(), "chainOk": error.is_none(), "error": error, "rows": shown }))
+    // State rebuilt from the whole log (not just the tail), so the app can check what it holds against the log. Empty when the chain is damaged.
+    let tasks: serde_json::Map<String, Value> = if error.is_some() { Default::default() } else { replay(&rows).into_iter().map(|(t, v)| (t, serde_json::json!({
+        "commands": v.commands, "events": v.events, "lastEvent": v.last_event, "openEffects": v.open_effects }))).collect() };
+    Ok(serde_json::json!({ "total": rows.len(), "chainOk": error.is_none(), "error": error, "rows": shown, "tasks": tasks }))
 }
 
 /// Appends a row given as JSON ({kind, task, id, type, payload, destructive}) to <repo>/.paddock/gideon-runlog.jsonl. Used by the app's `runlog_append` command.
@@ -390,10 +393,14 @@ mod tests {
         let v = read_tail(&mut m, "r", 2).unwrap();
         assert_eq!((v["total"].as_u64(), v["chainOk"].as_bool(), v["rows"].as_array().unwrap().len()), (Some(5), Some(true), 2));
         assert_eq!(v["rows"][1]["id"], "c4");
+        // tasks are rebuilt from all 5 rows even though only 2 are shown
+        let t = v["tasks"].as_object().unwrap();
+        assert_eq!((t.len(), t.values().next().unwrap()["commands"].as_u64()), (1, Some(5)));
         let bad = m.0[path].replacen("\"go\"", "\"xx\"", 1);
         m.0.insert(path.into(), bad);
         let v = read_tail(&mut m, "r", 10).unwrap();
         assert_eq!((v["chainOk"].as_bool(), v["rows"].as_array().unwrap().len()), (Some(false), 0));
+        assert!(v["tasks"].as_object().unwrap().is_empty());
     }
 
     #[test]

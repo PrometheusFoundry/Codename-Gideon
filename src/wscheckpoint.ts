@@ -1,7 +1,7 @@
 // Workspace checkpoints on hidden git refs (T3 Code plan, unit T2). Pure: the caller passes a git runner; no imports, erasable TS only.
 // Not the task-resume checkpoint in checkpoint.ts. This one snapshots the files of a floor (git worktree).
 // A snapshot is a commit built from a temporary index, so the user's branch, index and reflog get nothing. Refs live under refs/gideon/checkpoints/.
-// Groundwork: nothing calls this yet. The caller logs the returned `event` in the run log (T1) and decides who may approve a restore.
+// Called through floorcheckpoint.ts and floorcheckpointui.ts (main.ts floor actions). The caller logs the returned `event` in the run log (T1) and decides who may approve a restore.
 // Rules: ignored paths and .gea/ are never captured, but a file HEAD tracks always is; a repo over the size cap fails loudly, never a partial snapshot;
 // capture, diff and restore on one floor run one at a time; restore refuses staged changes and uncaptured changes unless the caller says they are approved,
 // and it saves uncaptured work as a "pre-restore" checkpoint first.

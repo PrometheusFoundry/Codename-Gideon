@@ -5,12 +5,12 @@ import { esc } from "./types";
 import { mountOrb, gideonOrb, ORB_TXT } from "./sprites";
 import { voiceState, onVoiceState } from "./voicestate";
 
-// The Command Matrix: seventeen pixel-art rooms in a honeycomb, one per agent, GIDEON in the centre.
+// The Command Matrix: eighteen pixel-art rooms in a honeycomb, one per agent, GIDEON in the centre.
 // Each agent lives in its room and acts out its real state: walks to the desk and types while working,
 // uses its own prop (forge, orb, rocket...), steps forward with a "!" when it needs you, slumps on failure.
 // One canvas in art pixels, scaled up crisp; nameplates and the hover card are DOM so text stays sharp.
 
-export const MATRIX_ROWS = [["oracle", "atlas", "evolve"], ["aegis", "dispatch", "safo", "sentinel"], ["sherlock", "gideon", "forge"], ["critic", "scribe", "transcriber", "integrator"], ["phoenix", "release", "vector"]];
+export const MATRIX_ROWS = [["oracle", "atlas", "muse", "evolve"], ["aegis", "dispatch", "safo", "sentinel"], ["sherlock", "gideon", "forge"], ["critic", "scribe", "transcriber", "integrator"], ["phoenix", "release", "vector"]];
 const SS = 2 /* sprite pixel size in room pixels */, GAP = 4, STEP = ROOM_H * 0.75 + GAP, MW = 4 * ROOM_W + 3 * GAP, MH = (MATRIX_ROWS.length - 1) * STEP + ROOM_H, FPS = 15;
 const STATE_TXT: Record<CellState, string> = { waiting: "Needs you", running: "Working", failed: "Failed", queued: "Queued", done: "Done", idle: "Standby" };
 const FRAME: Record<CellState, string> = { running: "", waiting: "#e8b048", failed: "#d94545", queued: "#5a8fd4", done: "#6db86d", idle: "#2a3038" };

@@ -1,4 +1,5 @@
 import { repointProject } from "./repoint";
+import { attention, bottlenecks, describeAttention, describeBottleneck } from "./runhealth";
 import { describeRouting, policyTable, readPolicy, type RoutingPolicy } from "./modelpolicy";
 import { readOutcomes } from "./outlog";
 import type { OutcomeIn } from "./agile";
@@ -3635,8 +3636,15 @@ function logEvent(text: string, node?: string, kind: Ev["kind"] = "info") {
   const b = node && kind !== "info" ? state.boards.find((x) => x.nodes.some((n) => n.id === node)) : undefined;
   if (b) void appendRun(b.cwd, missionRow(node!, text, kind));
 }
-let actTab: "activity" | "notifications" | "runlog" | "routing" = "activity";
-let routingRows: OutcomeIn[] = [];
+let actTab: "activity" | "notifications" | "runlog" | "routing" | "health" = "activity";
+let routingRows: OutcomeIn[] = [], healthRows: OutcomeIn[] = [];
+/** Health tab: failures, repeat failures and bottlenecks from the outcomes logs of the open projects. Read-only; it never stops or retries anything. */
+async function refreshHealth() {
+  const seen = new Set<string>(), rows: OutcomeIn[] = [];
+  for (const b of state.boards) if (!seen.has(b.cwd)) { seen.add(b.cwd); rows.push(...(await readOutcomes(b.cwd))); }
+  healthRows = rows;
+  if (actTab === "health" && !$("#activity").hidden) renderActivity(false);
+}
 /** Routing tab: every model assignment and escalation the open projects logged, newest first. Read-only. */
 async function refreshRouting() {
   const seen = new Set<string>(), rows: OutcomeIn[] = [];
@@ -3653,11 +3661,17 @@ async function refreshRunFeed() {
 }
 function renderActivity(reload = true) {
   const p = $("#activity");
-  const tabs = (["activity", "notifications", "runlog", "routing"] as const).map((k) => `<button class="chip${actTab === k ? " on" : ""}" data-tab="${k}">${k === "activity" ? "Activity" : k === "runlog" ? "Run log" : k === "routing" ? "Model routing" : "Notifications"}</button>`).join("");
+  const tabs = (["activity", "notifications", "runlog", "routing", "health"] as const).map((k) => `<button class="chip${actTab === k ? " on" : ""}" data-tab="${k}">${k === "activity" ? "Activity" : k === "runlog" ? "Run log" : k === "routing" ? "Model routing" : k === "health" ? "Health" : "Notifications"}</button>`).join("");
   clearInterval(runFeedTimer);
   if (actTab === "runlog") { runFeedTimer = window.setInterval(() => void refreshRunFeed(), 2000); if (reload) void refreshRunFeed(); }
   if (actTab === "routing" && reload) void refreshRouting();
-  const rows = actTab === "routing" ? routingRows.map((r) => ({ at: r.at, ...describeRouting(r), node: undefined as string | undefined, cls: describeRouting(r).tone as string }))
+  if (actTab === "health" && reload) void refreshHealth();
+  const now = Date.now();
+  const healthList = actTab === "health" ? [
+    ...attention(healthRows, now).map((i) => ({ at: i.at ?? now, text: i.text, node: undefined as string | undefined, cls: describeAttention(i).tone as string })),
+    ...bottlenecks(healthRows).map((b) => ({ at: 0, text: `Bottleneck · ${describeBottleneck(b)}`, node: undefined as string | undefined, cls: "info" })),
+  ] : [];
+  const rows = actTab === "health" ? healthList : actTab === "routing" ? routingRows.map((r) => ({ at: r.at, ...describeRouting(r), node: undefined as string | undefined, cls: describeRouting(r).tone as string }))
     : actTab === "runlog" ? (runFeed?.lines ?? []).map((l) => ({ at: Date.parse(l.ts) || 0, text: l.text, node: undefined as string | undefined, cls: l.tone as string }))
     : actTab === "activity" ? events.map((e) => ({ at: e.at, text: e.text, node: e.node, cls: e.kind }))
     : notifs.map((x) => ({ at: x.at, text: `${x.title}: ${x.body}`, node: x.node, cls: x.read ? "read" : "unread" }));

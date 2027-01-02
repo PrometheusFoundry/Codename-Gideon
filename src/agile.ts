@@ -15,7 +15,7 @@ export interface NodeIn { id: string; kind: "mission" | "console" | "worker"; ti
 export interface PipeIn { url?: string; id: string; title: string; project: string; stage: string; at: number; model?: string; models?: Record<string, string>; log?: { at: number; text: string }[];
   verdicts?: Record<string, string>; approver?: string; startedAt?: number }
 export interface OutcomeIn { at: number; kind: string; role: string; model: string; verdict: string; tokens?: number; mission?: string; note?: string; project: string;
-  task?: string; gea?: string; escalation?: string; secs?: number; cost?: number /* USD estimate */; score?: number; review_rounds?: number; initial?: string; retries?: number; reasons?: string[]; warnings?: string[] }
+  task?: string; gea?: string; escalation?: string; secs?: number; cost?: number /* USD estimate */; score?: number; review_rounds?: number; initial?: string; retries?: number; reasons?: string[]; warnings?: string[]; gate_exit?: number | null }
 export interface WorkIn { id: string; title: string; project: string; status: string; agent: string; model: string; url?: string; note?: string; startedAt?: number; at: number }
 /** A card the user dragged: it sits in `col` for as long as its live state stays in `from`. */
 export interface Move { col: string; from: string; at: number }
@@ -46,7 +46,7 @@ export function parseOutcomes(text: string, project: string): OutcomeIn[] {
       const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
       out.push({ at, kind: s(r.kind), role: s(r.role), model: s(r.model), verdict: s(r.verdict), mission: s(r.mission) || undefined, note: s(r.note) || undefined, project,
         tokens: typeof r.tokens === "number" && Number.isFinite(r.tokens) && r.tokens >= 0 ? r.tokens : undefined,
-        task: s(r.task) || undefined, gea: s(r.gea) || undefined, escalation: s(r.escalation) || undefined, secs: n(r.secs), cost: n(r.cost), score: n(r.score), review_rounds: n(r.review_rounds), initial: s(r.initial) || undefined, retries: n(r.retries),
+        task: s(r.task) || undefined, gea: s(r.gea) || undefined, escalation: s(r.escalation) || undefined, secs: n(r.secs), cost: n(r.cost), score: n(r.score), review_rounds: n(r.review_rounds), initial: s(r.initial) || undefined, retries: n(r.retries), gate_exit: typeof r.gate_exit === "number" && Number.isInteger(r.gate_exit) ? r.gate_exit : r.gate_exit === null ? null : undefined,
         reasons: Array.isArray(r.reasons) ? r.reasons.filter((x: unknown) => typeof x === "string") : undefined, warnings: Array.isArray(r.warnings) ? r.warnings.filter((x: unknown) => typeof x === "string") : undefined });
     } catch { /* tolerate a bad line */ }
   }

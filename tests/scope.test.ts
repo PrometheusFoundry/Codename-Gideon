@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { allows, asTier, narrow, isApproved, approvalKey, mayRunProjectCommand, toolAction, tierFromTools, ROLE_TIER } from "../src/scope.ts";
+import { allows, asTier, narrow, isApproved, approvalKey, mayRunProjectCommand, toolAction, tierFromTools, ROLE_TIER, tierBreach } from "../src/scope.ts";
 
 test("read tier only reads; write adds files and tools; full adds the rest", () => {
   assert.equal(allows("read", "read"), true);
@@ -85,4 +85,14 @@ test("every roster role has a declared tier and its tools stay within it", () =>
     assert.ok(rank[tierFromTools(tools)] <= rank[ROLE_TIER[role]], `${role} tools need ${tierFromTools(tools)} but the declared tier is ${ROLE_TIER[role]}`);
   }
   for (const role of Object.keys(ROLE_TIER)) assert.ok(role in roster, `ROLE_TIER lists ${role}, which is not in the roster`);
+});
+
+test("tierBreach: a read role using Bash is reported; a write role using Edit is not; unknowns never report", () => {
+  assert.deepEqual(tierBreach("Explore", "Bash"), { role: "Explore", tool: "Bash", tier: "read", needs: "run-tool" });
+  assert.equal(tierBreach("coder", "Edit"), undefined);
+  assert.equal(tierBreach("coder", "WebFetch")?.needs, "network");
+  assert.equal(tierBreach("researcher", "WebFetch"), undefined);
+  assert.equal(tierBreach("nobody", "Bash"), undefined);
+  assert.equal(tierBreach("Explore", "SomeNewTool"), undefined);
+  assert.equal(tierBreach(undefined, undefined), undefined);
 });

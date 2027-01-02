@@ -1,9 +1,9 @@
 ---
 id: mission-composer
 name: Mission composer and execution preview
-files: src/mentions.ts, src/modelavail.ts, src/missionplan.ts, src/composerlogic.ts, src/composer.ts, src/composerdemo.ts, src/planview.ts, src/composerprobes.ts, src/composerrun.ts, src/composerwire.ts
-tests: tests/mentions.test.ts, tests/modelavail.test.ts, tests/missionplan.test.ts, tests/composerlogic.test.ts, tests/composerrun.test.ts, tests/composer-dom.test.ts
-verify: node --test --experimental-strip-types tests/mentions.test.ts tests/modelavail.test.ts tests/missionplan.test.ts tests/composerlogic.test.ts tests/composerrun.test.ts tests/composer-dom.test.ts
+files: src/mentions.ts, src/modelavail.ts, src/missionplan.ts, src/composerlogic.ts, src/composer.ts, src/composerdemo.ts, src/planview.ts, src/composerprobes.ts, src/composerrun.ts, src/composerwire.ts, src/msgqueue.ts
+tests: tests/mentions.test.ts, tests/modelavail.test.ts, tests/missionplan.test.ts, tests/composerlogic.test.ts, tests/composerrun.test.ts, tests/composer-dom.test.ts, tests/msgqueue.test.ts
+verify: node --test --experimental-strip-types tests/msgqueue.test.ts tests/mentions.test.ts tests/modelavail.test.ts tests/missionplan.test.ts tests/composerlogic.test.ts tests/composerrun.test.ts tests/composer-dom.test.ts
 nav:
 ---
 
@@ -23,6 +23,7 @@ A typed-token editor where the user writes a mission and adds `@agent` and `@mod
 - `src/planview.ts` (the preview)
 - `src/composerprobes.ts` (real checks: `claude auth status`, NVIDIA catalog, local model server tags, `agy models`)
 - `src/composerrun.ts` (the Run gate: audit rows written once, the assignment brief for GIDEON)
+- `src/msgqueue.ts` (the waiting list for typed messages GIDEON cannot take yet; mission.ts holds it, drains it one at a time and shows it)
 - `src/composerwire.ts` (glue used by `src/command.ts`; `src/mission.ts` receives the brief)
 - `src/composerdemo.ts` and `composer-demo.html` (dev-only demo page)
 

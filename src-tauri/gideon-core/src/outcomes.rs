@@ -49,9 +49,9 @@ pub trait FileIo {
     fn write(&mut self, path: &str, text: &str) -> Result<(), String>;
 }
 
-const KINDS: [&str; 6] = ["dispatch", "mission", "review", "approver", "approval", "run"];
+const KINDS: [&str; 7] = ["dispatch", "mission", "review", "approver", "approval", "run", "routing"];
 const APPROVAL_VERDICTS: [&str; 4] = ["approve", "human", "merged", "discarded"];
-const KEYS: [&str; 20] = ["kind", "mission", "persona", "role", "model", "verdict", "findings", "review_rounds", "gate_exit", "who", "reasons", "tokens", "warnings", "note", "task", "gea", "escalation", "secs", "cost", "score"];
+const KEYS: [&str; 22] = ["kind", "mission", "persona", "role", "model", "verdict", "findings", "review_rounds", "gate_exit", "who", "reasons", "tokens", "warnings", "note", "task", "gea", "escalation", "secs", "cost", "score", "initial", "retries"];
 
 /// Printable ASCII only, secrets redacted, cut to `max` characters.
 fn clean(s: &str, max: usize) -> String {
@@ -70,7 +70,7 @@ pub fn build_row(partial: &Value, now: &str, prev: Option<&str>) -> Result<Strin
     let role = p.get("role").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or("role required")?;
     let model = p.get("model").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or("model required")?;
     let mut row: BTreeMap<&str, Value> = BTreeMap::from([("v", Value::from(1)), ("ts", now.into()), ("kind", kind.into()), ("role", clean(role, 120).into()), ("model", clean(model, 120).into())]);
-    for k in ["mission", "persona", "verdict", "note", "task", "gea", "escalation"] {
+    for k in ["mission", "persona", "verdict", "note", "task", "gea", "escalation", "initial"] {
         let Some(v) = p.get(k) else { continue };
         let s = v.as_str().ok_or_else(|| format!("{k} must be a string"))?;
         row.insert(k, clean(s, if k == "note" { 500 } else { 120 }).into());
@@ -86,7 +86,7 @@ pub fn build_row(partial: &Value, now: &str, prev: Option<&str>) -> Result<Strin
         row.insert("gate_exit", v.clone());
     }
     if let Some(v) = p.get("tokens") { if !v.as_f64().is_some_and(|f| f >= 0.0) { return Err("bad tokens".into()); } row.insert("tokens", v.clone()); }
-    for k in ["secs", "score"] { if let Some(v) = p.get(k) { if !nat(v) { return Err(format!("bad {k}")); } row.insert(k, v.clone()); } }
+    for k in ["secs", "score", "retries"] { if let Some(v) = p.get(k) { if !nat(v) { return Err(format!("bad {k}")); } row.insert(k, v.clone()); } }
     if let Some(v) = p.get("cost") { if !v.as_f64().is_some_and(|f| f >= 0.0) { return Err("bad cost".into()); } row.insert("cost", v.clone()); }
     if kind == "approval" && !p.get("verdict").and_then(Value::as_str).is_some_and(|v| APPROVAL_VERDICTS.contains(&v)) { return Err("bad approval verdict".into()); }
     if let Some(v) = p.get("who") { if !matches!(v.as_str(), Some("gideon" | "user")) { return Err("bad who".into()); } row.insert("who", v.clone()); }

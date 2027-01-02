@@ -23,6 +23,8 @@ import { recordCorrection, missionFinished } from "./memoryio";
 import { reportProblems } from "./handoffcheck";
 import { personaFor } from "./personas";
 import { complexity, escalation } from "./complexity";
+import { CLAUDE_DEFAULTS, isEscalationModel, pinModel } from "./models";
+import { DEFAULT_POLICY, auditDispatch, dispatchDecision, routingRow, type RoutingPolicy } from "./modelpolicy";
 import { runRow } from "./runrows";
 import { summarizeGea, type GeaRecord, type GeaSummary } from "./geaevidence";
 import { MAX_ACS, parseAcs, missingAcs, evidenceRows, missionVerdict, geaGap, heldForUser, verdictLabel, parseGitSnap, gitChangedSource, staleReport, sendMark, blockedAt, blockedKey, type GitSnap } from "./evidence";
@@ -100,7 +102,7 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
     "",
     "Delegate the doing:",
     "- Think and decide yourself; let sub-agents (the Agent tool) do the searching, reading, editing and testing. Do not do that work in this conversation.",
-    "- You run on a paid model (Sonnet 5.6 by default, Opus 5.5 or 5.6 when the user picks it), so your own tool calls are only Agent, gideon commands and a single quick check (git status, git diff, one Read to verify a claim). A trivial one-step edit you may make yourself; anything more goes to a sub-agent.",
+    "- You run on a paid model (Opus 5.5 by default; the user can pick Sonnet 5.5, or 5.6 as an escalation), so your own tool calls are only Agent, gideon commands and a single quick check (git status, git diff, one Read to verify a claim). A trivial one-step edit you may make yourself; anything more goes to a sub-agent.",
     "- Give each call the cheapest model that can do it well (pass it as the Agent call's model):",
     "  haiku: finding files, reading and summarising code or logs, running tests and builds, mechanical edits (renames, docs, config).",
     "  sonnet: writing or fixing code from a clear brief, writing tests, focused refactors.",
@@ -118,6 +120,7 @@ function contract(allowCreate: boolean, ultracode: boolean, skills: boolean, alw
     "- Escalation tiers (2026-12-26): security work is routine (sonnet), complex (a new network, credential, parser or subprocess surface: sonnet at high effort) or critical (keys, auth, installer, data loss: also an opus adversarial review). A hard bug that two fix rounds on sonnet did not solve goes to opus. State the reason in the one-line choice. Opus needs the task budget to allow it. Escalation never widens a sub-agent's permissions.",
     "- Haiku with a large prompt: haiku costs 5x per token above 100k prompt tokens. Before sending a big prompt to haiku, drop or summarise bulk logs and old output; if the task needs the whole context, use sonnet.",
     "- Model unavailable (not an auth or bad-model error): retry once, then name the substitute and why in your report: opus 5.6 to opus 5.5, sonnet 5.6 to sonnet 5.5 (same price). Never fall through to a more expensive model without the user's approval, and never hide a substitution.",
+    "- Model routing policy: pass Opus 5.5 or Sonnet 5.5 (the full ids, never a bare alias). Opus 5.6 and Sonnet 5.6 are escalations, not upgrades. Use one only after (1) the failure was diagnosed, (2) a retry with fixed instructions or context also failed or the task truly needs it, (3) Sonnet 5.5 was already stepped up to Opus 5.5 when reasoning was the limit, and (4) Settings allows it. Begin that Agent call's description with `ESCALATE: <the evidence>`. The next unrelated task goes back to the 5.5 default. If a provider refuses or redirects a request, stop and tell the user: never try the same request on another model to get around it.",
     "- Explore, tester and docs run on haiku. Pass sonnet for them only after a haiku attempt at the same step failed, and say so in the → line.",
     "- Your team: Explore (haiku, read-only search), quick-edit (haiku), coder (sonnet), tester (haiku, reports failures only), reviewer (sonnet, read-only review), researcher (sonnet, read-only web research), architect (sonnet, advice only), debugger (sonnet, reproduces and finds root cause, no edits), security (sonnet, read-only threat review), docs (haiku, README/HANDOFF/vault notes). Project sub-agents are available too when their description fits.",
     "- Involve agents by need: pick the ones whose context the task needs, skip the rest, and report only the ones that ran. No agent is required on every task.",
@@ -203,6 +206,7 @@ interface MissionData {
   task: string; model: string; effort: string; lean: boolean; ultracode: boolean; permission: string; allowCreate: boolean;
   pack?: string;             // memory recalled for the task being handed over; sent with it, then cleared
   sonnetSet?: boolean;       // one-time move of older missions to a Sonnet orchestrator
+  routingV1?: boolean;       // one-time move off a 5.6 orchestrator saved under the old default (model routing policy, 2027-01-01)
   opusSet?: boolean;         // one-time move to an Opus 5.5 orchestrator (GIDEON), the user's decision of 2026-10-24
   skills?: boolean;          // Claude may pick from the installed skills itself (Skill tool)
   alwaysSkills?: string[];   // skills loaded into the orchestrator for the whole mission
@@ -244,6 +248,7 @@ export interface MissionHost {
   requireGea?(): boolean;     // Settings → requireGea: a code change cannot be verified without a trusted GEA record (off = warning only)
   engineering?(): boolean;    // Settings → engineering layer: append capability briefs to dispatches
   routes(): string;           // which free model serves which tier, for the orchestrator
+  routingPolicy?(): RoutingPolicy; // Settings → Model routing: default Opus and Sonnet, whether 5.6 escalation is on, its limits (missing = the built-in policy)
   taskTokens?(): number;      // Settings → per-task Claude token cap (0 or missing = none)
   dailyTokens(): number;      // Settings → daily token budget (0 = none)
   spentToday(day: number): number; // fresh Claude tokens finished today across every project's GIDEON (the budget is global)
@@ -273,9 +278,9 @@ const arg = (a: string) => (isWin ? crt(a) : sq(a));
 
 const fresh = (t: { input: number; output: number; cache_write: number }) => t.input + t.output; // fresh = input+output; cache reads and writes count as cached, as in usage.ts
 const fmt = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
-// Sonnet 5.5 is the default orchestrator (user decision 2026-12-13, docs/integrations/model-layout-2026-12.md): same pass rate as Opus 5.5 on the 8-task bench at ~37% less cost; Opus won only the refactor.
-export const DEFAULT_ORCHESTRATOR = "claude-sonnet-5-6";
-const MODEL_LABEL: Record<string, string> = { "claude-sonnet-5-6": "Sonnet 5.6 (GIDEON default)", "claude-sonnet-5-5": "Sonnet 5.5 (measured on the 12-13 bench)", "claude-opus-5-5": "Opus 5.5 (refactors, architecture)", "claude-opus-5-6": "Opus 5.6 (judgment, vision, large refactors)", sonnet: "Sonnet", opusplan: "Opus plans, Sonnet works", opus: "Opus (latest)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
+// Opus 5.5 is the default orchestrator and Sonnet 5.5 the default for the agents (Mubeen 2027-01-01; replaces the 2026-12-13 Sonnet and 2026-12-26 5.6 defaults). 5.6 is a controlled escalation only (src/modelpolicy.ts).
+export const DEFAULT_ORCHESTRATOR: string = CLAUDE_DEFAULTS.opus;
+const MODEL_LABEL: Record<string, string> = { [CLAUDE_DEFAULTS.opus]: "Opus 5.5 (GIDEON default)", [CLAUDE_DEFAULTS.sonnet]: "Sonnet 5.5 (cheaper; won most of the 12-13 bench)", "claude-opus-5-6": "Opus 5.6 (escalation: judgment, vision, large refactors)", "claude-sonnet-5-6": "Sonnet 5.6 (escalation: visual and spatial work)", sonnet: "Sonnet (pinned to 5.5)", opusplan: "Opus plans, Sonnet works", opus: "Opus (pinned to 5.5)", fable: "Fable", "claude-fable-5-2": "Fable 5.2" };
 
 const git = (cwd: string, args: string[]) => invoke<{ code: number; stdout: string }>("run_cmd", { cwd, program: "git", args, stdin: null });
 async function gitSnap(cwd: string): Promise<GitSnap | undefined> {
@@ -305,6 +310,12 @@ const CAPPED_MSG = "Session limit reached: confirm a new session to continue";
 // ---------- the mission node ----------
 export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
   const d: MissionData = (n.data ??= { task: "", model: DEFAULT_ORCHESTRATOR, opusSet: true, effort: "medium", lean: true, ultracode: false, permission: "acceptEdits", allowCreate: true, history: [] });
+  const routedSeen = new Set<string>();
+  const policy = () => host.routingPolicy?.() ?? DEFAULT_POLICY, policyDefaults = () => ({ opus: policy().opusDefault, sonnet: policy().sonnetDefault });
+  if (!d.routingV1) { // saved on a 5.6 model under the old default: back to the 5.5 default once. An explicit pick made afterwards is kept.
+    d.routingV1 = true;
+    if (isEscalationModel(d.model)) { d.model = DEFAULT_ORCHESTRATOR; if (d.current?.chat && d.current.status === "ready") d.current = undefined; }
+  }
   if (!d.opusSet) { // a mission saved before the 2026-10-24 model move gets the current default; later picks are kept.
     d.model = DEFAULT_ORCHESTRATOR; d.sonnetSet = d.opusSet = true;
     if (d.current?.chat && d.current.model !== d.model && d.current.status === "ready") d.current = undefined;
@@ -347,8 +358,9 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       + hintBlock(routeHints(await readOutcomes(host.cwd), Object.fromEntries(Object.entries(ROSTER).map(([k, a]) => [k, a.model])))) + (host.freeReason() ? freeNote(host.routes()) : "") });
     const roster = JSON.parse(JSON.stringify(ROSTER)) as typeof ROSTER;
     for (const { name } of always) for (const a of SUB_RULES[name]?.agents ?? []) roster[a].prompt += " " + SUB_RULES[name].text;
+    for (const a of Object.values(roster)) a.model = pinModel(a.model, policyDefaults()); // a bare alias means "latest" to the CLI and could become 5.6: launch on the pinned 5.5 ids
     const flags = [
-      `--model ${d.model}`, `--effort ${d.ultracode ? "ultracode" : d.effort}`, `--permission-mode ${d.permission}`,
+      `--model ${pinModel(d.model, policyDefaults())}`, `--effort ${d.ultracode ? "ultracode" : d.effort}`, `--permission-mode ${d.permission}`,
       `--agents ${arg(JSON.stringify(roster))}`, `--append-system-prompt-file ${arg(contractFile)}`, `--allowedTools ${["gideon:*", "paddock:*", "npx tsc:*", "npm test:*", "npm run build:*", "git diff:*", "git status:*", "git log:*"].map((x) => arg(`Bash(${x})`)).join(" ")}`, `--disallowedTools ${arg("Bash(*apply-baseline*--apply*)")}`, // a speed bump, not a guarantee: a shell can spell the command other ways.
       // read-only checks run without a prompt (user approved 2026-10-24)
       ...(d.skills === false ? ["--disable-slash-commands"] : []),
@@ -686,6 +698,13 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
       const asked = c.assign?.[dc.role] ?? c.assign?.["*"]; // a model the user asked for this task: report a different one, never change or block it
       if (asked && !modelMatches(asked, dc.model)) host.notify(c.masterId, "Model assignment", `You asked for ${asked} on ${dc.role}; GIDEON dispatched it on ${dc.model}. Nothing was changed.`, true);
       const esc = escalation(ROSTER[dc.role]?.model, ti.model); // advice only: the score and the step-up are logged, nothing is changed
+      const au = auditDispatch(ti, policy()); // model routing policy: warn about an unpinned alias or a 5.6 model nobody approved; Claude Code gives no way to veto the call
+      if (au.warnings.some((w) => w === "unapproved-5-6" || w === "5-6-no-reason")) {
+        c.warnings = (c.warnings ?? 0) + 1;
+        host.notify(c.masterId, "Model routing", au.warnings.includes("unapproved-5-6") ? `${dc.role} was sent to ${au.model}, but 5.6 escalation is off in Settings → Model routing. Recorded for review; nothing was retried on another model.` : `${dc.role} was sent to ${au.model} without an ESCALATE: reason. Recorded for review.`, true);
+      }
+      const rk = `${taskKey(c)}|${dc.role}|${au.model}`;
+      if (!routedSeen.has(rk)) { routedSeen.add(rk); appendOutcome(host.cwd, routingRow(dispatchDecision(ROSTER[dc.role]?.model ?? ti.model, au, policy()), { task: taskKey(c), agent: dc.persona, retries: 0, outcome: "pending", warnings: au.warnings.filter((w) => w !== "alias-pinned") })); } // one row per task, agent and model
       appendOutcome(host.cwd, { kind: "dispatch", mission: c.id, task: taskKey(c), role: dc.role, persona: dc.persona, model: dc.model, warnings: dc.warnings, score: complexity(ti.prompt || ti.description).score, ...(esc ? { escalation: esc } : {}) });
       calls.push({ type: ti.subagent_type || "general-purpose", model: ti.model, description: String(ti.description || ti.prompt || "").slice(0, 160) });
       const acs = parseAcs(String(ti.prompt ?? "")); // Phase 4: criteria GIDEON numbered in its briefs; the first wording of each AC wins

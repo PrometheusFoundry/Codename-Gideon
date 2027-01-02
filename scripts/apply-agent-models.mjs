@@ -1,15 +1,17 @@
 // Pins the `model:` line of each named agent file in ~/.claude/agents to the ids in
-// docs/integrations/agent-models-2026-12-26.md. Dry run by default; --apply backs up first.
+// docs/integrations/agent-models-2026-12-26.md, updated 2027-01-01 to the 5.5 defaults. Dry run by default; --apply backs up first.
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { CLAUDE_DEFAULTS } from "../src/models.ts"; // one table of ids (Node 24 strips the types)
 
+const S = CLAUDE_DEFAULTS.sonnet, H = CLAUDE_DEFAULTS.haiku; // production models are 5.5; 5.6 is a policy escalation only (src/modelpolicy.ts)
 export const AGENT_MODELS = {
-  atlas: "claude-sonnet-5-6", forge: "claude-sonnet-5-6", sherlock: "claude-sonnet-5-6", critic: "claude-sonnet-5-6",
-  aegis: "claude-sonnet-5-6", integrator: "claude-sonnet-5-6", evolve: "claude-sonnet-5-6", vector: "claude-sonnet-5-6",
-  phoenix: "claude-sonnet-5-6", bughunter: "claude-sonnet-5-6",
-  oracle: "claude-haiku-5-5", sentinel: "claude-haiku-5-5", scribe: "claude-haiku-5-5", safo: "claude-haiku-5-5",
-  dispatch: "claude-haiku-5-5", transcriber: "claude-haiku-5-5", release: "claude-haiku-5-5",
+  atlas: S, forge: S, sherlock: S, critic: S,
+  aegis: S, integrator: S, evolve: S, vector: S,
+  phoenix: S, bughunter: S,
+  oracle: H, sentinel: H, scribe: H, safo: H,
+  dispatch: H, transcriber: H, release: H,
 };
 
 const apply = process.argv.includes("--apply");

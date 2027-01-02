@@ -11,6 +11,8 @@ import { fromTeamRun } from "./taskrecord";
 import { writeTaskFiles } from "./taskio";
 import { projectFolder } from "./patterns";
 import { checkPlan } from "./capabilities/checks";
+import { appendOutcome } from "./outlog";
+import { routingRow } from "./modelpolicy";
 
 // ---------- types ----------
 interface CmdOut { code: number; stdout: string; stderr: string }
@@ -44,6 +46,7 @@ export interface OrchHost {
   kill(id: string): void;                // end the console but keep the node and its scrollback
   exists(id: string): boolean;
   maxRetries(): number;                  // total fix-and-escalate attempts per worker (Settings → Limits)
+  pin?(model: string): string;           // Model routing: a bare alias (opus, sonnet, haiku) to the pinned 5.5 id; missing = unchanged
   ready(id: string): boolean;          // the agent has started and is waiting for input
   read(id: string, lines: number): string[];
   send(id: string, text: string): Promise<boolean>;
@@ -143,6 +146,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
   body.append(root);
   let inv: Inventory | null = null;
 
+  const pin = (m: string) => host.pin?.(m) ?? m;
   const log = (text: string) => { d.log.unshift({ at: Date.now(), text }); d.log.splice(40); host.save(); render(); };
   const git = (args: string[], cwd = d.run?.repo || host.cwd) => invoke<CmdOut>("run_cmd", { cwd, program: "git", args, stdin: null })
     .catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
@@ -171,7 +175,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
       inv = await inventory(host.cwd);
       const clis = await installedClis(host.cwd);
       if (!clis.includes("claude")) throw new Error("Claude Code (claude) is not on PATH; the orchestrator plans with it.");
-      const out = await host.runCli(`claude -p --model ${d.masterModel} --allowedTools Read Grep Glob`, planPrompt(d.task, host.cwd, clis, inv, host.memoryPack ? await host.memoryPack(d.task).catch(() => "") : ""));
+      const out = await host.runCli(`claude -p --model ${pin(d.masterModel)} --allowedTools Read Grep Glob`, planPrompt(d.task, host.cwd, clis, inv, host.memoryPack ? await host.memoryPack(d.task).catch(() => "") : ""));
       d.plan = parsePlan(out);
       if (host.engineering?.()) for (const p of checkPlan(out)) log(`Plan check: ${p}`);
       d.phase = "planned";
@@ -315,7 +319,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
     r.sessionId = crypto.randomUUID();
     if (!safeToken(r.model)) { log(`${w.id}: model "${String(r.model).slice(0, 40)}" is not a plain id; using sonnet.`); r.model = "sonnet"; }
     if (!/^(claude|codex|gemini)$/.test(w.agent)) { log(`${w.id}: unknown agent "${String(w.agent).slice(0, 40)}"; using claude.`); w.agent = "claude"; }
-    let cmd = `claude --session-id ${r.sessionId} --model ${r.model} --permission-mode ${d.permission}`;
+    let cmd = `claude --session-id ${r.sessionId} --model ${pin(r.model)} --permission-mode ${d.permission}`;
     if (w.subagent) cmd += ` --agent ${q(w.subagent)}`;
     if (w.tools.length) cmd += ` --allowedTools ${w.tools.map(q).join(" ")}`;
     if (mcpFile) cmd += ` --mcp-config ${q(mcpFile)} --strict-mcp-config`;
@@ -509,6 +513,7 @@ export function mountOrchestrator(body: HTMLElement, n: Node, host: OrchHost) {
       const from = r.model;
       r.model = next;
       log(`${w.id}: escalating from ${from} to ${next} after repeated failures.`);
+      appendOutcome(host.cwd, routingRow({ initial: pin(from), model: pin(next), step: "step-up", escalated: true, reason: `Failed verification ${r.retries ?? 0} time(s) with the errors sent back; stepped up from ${from} to ${next}. Never to 5.6 from here.`, surface: false }, { task: `team-${d.run?.id ?? "run"}`, agent: w.id, retries: r.retries ?? 0, outcome: "pending" }));
       try { await launch(w, `A previous attempt by ${from} did not pass verification:\n${why}\nYour worktree already contains that attempt; continue from it.`); }
       catch (e) { launchFailed(w, e); }
       render();

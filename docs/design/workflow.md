@@ -1,7 +1,6 @@
-# Design workflow (how ATLAS handles a design task)
+# Design workflow (how a design task is handled)
 
-ATLAS plans and specifies; FORGE builds; CRITIC reviews work it did not write; SENTINEL checks the running app.
-One design agent, several modes. No new agents.
+ATLAS stays the architecture agent (structure, technical approach). Design owner: NOT YET ASSIGNED (open decision: new design agent or a mode of an existing one). Until then the orchestrator picks who writes the spec; FORGE builds it, CRITIC reviews work it did not write, SENTINEL checks the running app.
 
 **Trivial change** (one token, one label, one spacing fix): do steps 1, 6, 7 only. No spec document.
 **Everything else:** all steps, but each is a few lines, not a report.

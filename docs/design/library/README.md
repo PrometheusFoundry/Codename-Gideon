@@ -1,6 +1,6 @@
 # Design reference library
 
-Plain Markdown, searched by ATLAS *before* any outside research and updated *after*. No second knowledge base:
+Plain Markdown, searched by whoever does design work *before* any outside research and updated *after*. No second knowledge base:
 Obsidian sync and Graphify pick these files up like the other docs.
 
 | File | What it holds |

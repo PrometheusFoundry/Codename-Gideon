@@ -47,7 +47,7 @@ Never add a colour outside these tokens. Never rely on colour alone: pair it wit
 - One job per screen region. The first row of a page answers "is anything waiting on me, is anything running". Show state that exists; hide chips that only say "unavailable".
 
 ## Working on design
-ATLAS follows `docs/design/workflow.md`, checks work against `docs/design/review-checklist.md`, runs `npm run design:check` (anti-slop ratchet) and searches `docs/design/library/` before outside research.
+Design work follows `docs/design/workflow.md`, checks work against `docs/design/review-checklist.md`, runs `npm run design:check` (anti-slop ratchet) and searches `docs/design/library/` before outside research.
 
 ## Motion
 - Tokens: `--dur-fast` 90ms, `--dur` 120ms, `--dur-slow` 240ms; `--ease` (out) and `--ease-io`; `--stagger` 24ms; `--move` 6px; `--press` .98.

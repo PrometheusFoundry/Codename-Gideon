@@ -8,4 +8,4 @@ Entries are added as components are built or changed. Format: name, file, when t
 | GIDEON orb | `src/sprites.ts` | assistant state driven by a real event | idle animation | own |
 | Agent card / row | `src/personas.ts`, roster code | full card for working agents, one line for idle | both in one place | own |
 
-ATLAS: extend this table whenever a reusable pattern is added; do not list what does not exist.
+Design owner: extend this table whenever a reusable pattern is added; do not list what does not exist.

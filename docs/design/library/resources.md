@@ -6,7 +6,7 @@ Gideon is vanilla TypeScript with no React. Most component libraries are React-o
 | Resource | Licence | Class | Why | Checked |
 |---|---|---|---|---|
 | pbakaus/impeccable | Apache-2.0 | adopt (detector only) | offline anti-slop detector, wired as `npm run design:check`; its skills and agents are NOT installed | 2027-01-02 |
-| emilkowalski/skills (`emil-design-eng`) | MIT | adopt | polish and motion detail; already a when-needed skill for FORGE and ATLAS | 2027-01-02 |
+| emilkowalski/skills (`emil-design-eng`) | MIT | adopt | polish and motion detail; already a when-needed skill for FORGE | 2027-01-02 |
 | Nutlope/hallmark | MIT | adapt the gates | floor gates became `review-checklist.md`; its marketing themes are rejected | 2027-01-02 |
 | flohoeller/affectui | MIT (Pro tier is separate) | adapt patterns | agent activity, approvals, handoff, progress ideas; React-only, rebuild in vanilla; never copy Pro code | 2027-01-02 |
 | BoardUI/boardui | MIT | reference | agentic UI composition; Next.js stack, heavy | 2027-01-02 |

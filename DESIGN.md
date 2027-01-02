@@ -2,53 +2,60 @@
 
 Read by ATLAS (and FORGE on UI work) before any visual change. `AGENTS.md` says how Gideon is built; this file says
 how it should look. Source of truth for values is `src/styles.css` `:root`; if this file and the CSS disagree, the CSS
-wins and this file is fixed. Format follows the DESIGN.md convention (VoltAgent/awesome-design-md); content is Gideon's own.
+wins and this file is fixed. `tests/design-tokens.test.ts` checks the text contrast tokens against the CSS.
+Format follows the DESIGN.md convention (VoltAgent/awesome-design-md); content is Gideon's own.
 
 ## Overview
-A dark, quiet command center for a live operator: grey grounds, tone-separated cards, one coral accent used sparingly,
-status colours that mean one thing each. Dense but calm; nothing moves unless something changed. Palette lineage:
-client OS (`tknl-os/src/shared_tokens.html`). Light theme exists (`:root[data-theme="light"]`), warm off-white.
+A dark, quiet command center for a live operator: navy-tinted charcoal grounds, tone-separated surfaces, one blue accent
+for selection and primary actions, teal for anything live, gold for anything that needs a person, red for failure.
+Dense but calm; nothing moves unless something changed. The light theme (`:root[data-theme="light"]`) keeps the same roles
+on cool near-white surfaces and follows the OS by default (`theme: "system"`).
+History: 2026-12 grey + coral (client OS palette); 2026-12-19 restyle to neutral grey + system blue (LED Wall Tool look,
+MIT); 2027-01 navy-tinted greys and teal for "working", after the design audit (`docs/design/`).
 
 ## Colors (dark)
 | Role | Token | Value | Rule |
 |---|---|---|---|
-| Ground | `--bg` | `#161618` | app background |
-| Surfaces | `--panel` / `--panel-2` / `--panel-3` | `#1f1f22` / `#29292d` / `#333338` | raise by tone, not by border |
-| Terminal | `--term` | `#111113` | xterm wells |
-| Lines | `--line` / `--line-2` | white 8% / 14% | hairlines only |
-| Text | `--ink` / `--ink-soft` / `--muted` / `--dim` | `#f5f5f5` / `#c4c4c8` / `#9a9aa2` / `#7c7c85` | four steps, no more |
-| Accent | `--accent` | `#e8604d` coral | primary button and selection only (the maintainer's choice, 2026-12) |
-| Working | `--work` | `#2bbcb3` teal | only for "working" |
-| Ready | `--ok` | `#6db86d` | idle / ready |
-| Needs you | `--needs` | `#e8b048` gold | attention, approvals |
-| Error | `--bad` | `#d94545` | exited, errors |
-| Link | `--info` | `#5a8fd4` | links |
+| Ground | `--bg` | `#1a1d24` | app background |
+| Surfaces | `--panel` / `--panel-2` / `--panel-3` | `#20242d` / `#272c37` / `#323845` | raise by tone, not by border |
+| Terminal | `--term` | `#12151b` | xterm wells (`DARK_TERM` in `main.ts` matches) |
+| Lines | `--line` / `--line-2` | white 9% / 16% | hairlines only |
+| Text | `--ink` / `--ink-soft` / `--muted` / `--dim` | white 88% / 72% / 62% / 55% | four steps, all >= 4.5:1 on every surface |
+| Accent | `--accent` | `#0a84ff` blue | primary button and selection only |
+| Working | `--work` | `#2bbcb3` teal | live work only: running agents, active state |
+| Ready | `--ok` | `#32d74b` | idle / ready |
+| Needs you | `--needs` | `#ff9f0a` amber | attention, approvals, warnings |
+| Error | `--bad` | `#ff453a` | failed, exited, critical |
+| Link / info | `--info` | `#64b5ff` | links, queued, neutral information |
 
-Never add a colour outside these tokens. Light theme keeps the same roles with darker accents (contrast >= 4.5:1).
+Never add a colour outside these tokens. Never rely on colour alone: pair it with a word or icon.
 
 ## Typography
-- Sans: Geist (fallback Inter, Segoe UI). Mono: JetBrains Mono, for terminals, ids, models, paths.
-- Base 13px / 1.4. Common steps: 11, 12, 12.5, 13, 15, 18px. Headings stay small; weight (600) does the work.
+- Sans: system UI stack (SF Pro / Segoe UI Variable). Mono: JetBrains Mono, for terminals, ids, models, paths.
+- Base 13px / 1.4. Scale tokens: `--fs-1..6` = 11, 12, 13, 15, 18, 22px. Headings stay small; weight (600) does the work.
+- Existing rules still use about 20 raw sizes (10.5, 11.5, 12.5, 13.5...). New code uses the tokens; old rules move to them page by page.
+
+## Spacing and shape
+- Spacing tokens `--sp-1..6` = 4, 8, 12, 16, 24, 32px. Radius tokens `--r-1..4` = 4, 6, 8, 12px; component radii `--r-card` 10, `--r-well` 8, `--r-input` 6, `--r-pill` 999.
+- Cards separate by tone (`--card`), not borders. Shadows only on floating things (menus, drawers).
 
 ## Layout
-- One top bar `#bar` (42px, glass, blur 8px) and one sidebar `#shell` (collapsible, resizable) on every screen,
-  behind the `newLayout` setting (`body.nl`).
+- One top bar `#bar` (42px, glass, blur 8px) and one sidebar `#shell` (collapsible, resizable) on every screen, behind the `newLayout` setting (`body.nl`).
 - Nav order comes from `src/nav.ts` only (sidebar, palette and keys 1-9 share it). Command palette: Ctrl+Shift+P.
-
-## Shape and depth
-- Radii: card 20px, well 14px, input 12px, pill 999px, small buttons 7px.
-- Cards separate by tone (`--card`), not borders. Shadows only on floating things (menus, nodes): `0 10px 30px rgba(0,0,0,.35)`.
+- One job per screen region. The first row of a page answers "is anything waiting on me, is anything running". Show state that exists; hide chips that only say "unavailable".
 
 ## Motion
-- Default duration `--dur` 0.15s; opacity and border-color transitions. Gold "nudge" pulse marks needs-you.
-- `prefers-reduced-motion` turns all animation off. No decorative loops on idle screens.
+- Tokens: `--dur-fast` 90ms, `--dur` 120ms, `--dur-slow` 240ms; `--ease` (out) and `--ease-io`; `--stagger` 24ms; `--move` 6px; `--press` .98.
+- Animate only a real change of state (needs-you nudge, running indicator, drawer in). No decorative loops on idle screens.
+- `prefers-reduced-motion` and the `reduceEffects` setting turn animation off; colour still shows the state.
 
 ## Components
-- Buttons: transparent with hairline; `.primary` = coral fill, white text, 600. Focus ring 2px coral.
-- Status dot: one of work / ok / needs / bad; needs gets a soft gold halo.
-- Crew art (pixel personas, `src/personas.ts`) stays; it is identity, not decoration.
+- Buttons: transparent with hairline; `.primary` = blue fill, white text, 600. Focus ring 2px accent, `:focus-visible` only.
+- Status dot: one of work / ok / needs / bad. GIDEON orb states (`sprites.ts`): idle, thinking, working, needs, error, done; a state is shown only when a real event drives it.
+- Crew art (pixel personas, `src/personas.ts`) is identity, not decoration. One portrait style per place; do not mix.
 
 ## Do / Don't
-- Do: reuse tokens; one primary action per view; show real state or say "unknown".
-- Don't: teal for anything but working; coral for decoration; new fonts; borders to separate cards;
+- Do: reuse tokens; one primary action per view; real state or "unknown"; empty states say what to do next.
+- Don't: teal for anything but live work; blue for decoration; new fonts; borders to separate cards; invented metrics or fake activity; glow, gradient or glass as decoration;
   copy another brand's look, logo or fonts (reference DESIGN.md files are for patterns only, see `docs/design/references.md`).
+- Anti-slop check before handing off UI work: same card repeated more than 4 times, a number with no source, an icon tile above every heading, motion with no state change behind it.

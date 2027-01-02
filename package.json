@@ -11,6 +11,7 @@
     "impacted": "node scripts/impacted-tests.mjs",
     "context": "node --experimental-strip-types scripts/contextpack.ts",
     "gate": "node scripts/gate.mjs",
+    "design:shots": "node scripts/design-shots.mjs",
     "lint": "oxlint src scripts tests",
     "board:audit": "node --experimental-strip-types scripts/board-audit.ts",
     "gea": "node scripts/gea.mjs",

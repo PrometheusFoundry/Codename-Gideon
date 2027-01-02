@@ -1,8 +1,8 @@
 [package]
 name = "gideon-agentd"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
-description = "Gideon background helper (phase 03a skeleton): answers hello, ping and status on this PC only"
+description = "Gideon background helper (phase 03b): owns terminal sessions and answers on this PC only"
 
 [[bin]]
 name = "gideon-agentd"
@@ -12,3 +12,4 @@ path = "src/main.rs"
 gideon-core = { path = "../gideon-core" }
 serde_json = "1"
 getrandom = "0.2"
+portable-pty = "0.9"

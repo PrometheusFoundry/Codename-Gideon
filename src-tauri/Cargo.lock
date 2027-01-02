@@ -1301,10 +1301,11 @@ dependencies = [
 
 [[package]]
 name = "gideon-agentd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.2.17",
  "gideon-core",
+ "portable-pty",
  "serde_json",
 ]
 

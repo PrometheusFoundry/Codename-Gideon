@@ -1,4 +1,8 @@
 import { repointProject } from "./repoint";
+import { describeRouting, policyTable, readPolicy, type RoutingPolicy } from "./modelpolicy";
+import { readOutcomes } from "./outlog";
+import type { OutcomeIn } from "./agile";
+import { CLAUDE_ROLES, MODELS, claudeFamily, pinModel } from "./models";
 import { slugOf } from "./codeparse";
 import { endStaleSubs, showNote } from "./liveness";
 import { Terminal, type IMarker } from "@xterm/xterm";
@@ -1831,8 +1835,18 @@ window.addEventListener("resize", () => { active()?.nodes.forEach((n) => fitNode
 
 // ---------- settings ----------
 const dlg = $<HTMLDialogElement>("#settings");
+/** Model routing section of Settings: the two default pickers come from the registry, and the status list shows what the switches allow right now. */
+function fillRouting(pol: RoutingPolicy) {
+  for (const [id, fam] of [["claudeOpusSel", "opus"], ["claudeSonnetSel", "sonnet"]] as const) {
+    const sel = $<HTMLSelectElement>("#" + id);
+    sel.replaceChildren(...MODELS.filter((m) => m.provider === "claude" && claudeFamily(m.id) === fam).map((m) => Object.assign(document.createElement("option"), { value: m.id, textContent: `${m.id}${CLAUDE_ROLES[m.id]?.default ? " (default)" : " (escalation model)"}` })));
+  }
+  const rows = policyTable(pol).map((r) => `<div><code>${r.id}</code> · ${r.role} · <b>${r.usable}</b></div>`).join("");
+  $("#routingStatus").innerHTML = `${rows}<div>Availability: use “Test models” below to check that the signed-in Claude can use each model. An unchecked model is shown as unconfirmed in the composer, never assumed.</div>`;
+}
 $("#settingsBtn").onclick = () => {
   const s = settings(), f = dlg.querySelector("form")!;
+  fillRouting(readPolicy(s as unknown as Record<string, unknown>));
   for (const [k, v] of Object.entries(s)) {
     const input = f.elements.namedItem(k) as HTMLInputElement | null;
     if (!input) continue;
@@ -3227,6 +3241,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     requireGea: () => !!settings().requireGea,
     requireIndependent: () => !!settings().requireIndependent,
     engineeringOff: () => briefsOff(settings(), MANIFESTS),
+    routingPolicy: () => readPolicy(settings() as unknown as Record<string, unknown>),
     routes: () => { const s = settings(); return `${s.routeFallback} first; if it fails, haiku → ${s.routeLight}, sonnet → ${s.routeGeneral}, opus and fable → ${s.routeStrong}`; },
   };
 }
@@ -3283,6 +3298,7 @@ function orchHost(b: Board, o: Node): OrchHost {
     removeNode: (id) => { const n = nodeOf(id); if (n) { removeNode(boardOf(id), n); save(); } },
     exists: (id) => !!nodeOf(id),
     maxRetries: () => Number(settings().maxRetries) || 2,
+    pin: (m) => { const p = readPolicy(settings() as unknown as Record<string, unknown>); return pinModel(m, { opus: p.opusDefault, sonnet: p.sonnetDefault }); },
     // Started (its SessionStart hook fired) and quiet for a moment: ready for its first message.
     ready: (id) => { const L = live.get(id); return !!L && L.running && L.hooked && performance.now() - L.last > 1500; },
     read: (id, k) => { const L = live.get(id); return L ? termLines(L.term, Math.max(k, 60)).slice(-k) : []; },
@@ -3619,7 +3635,15 @@ function logEvent(text: string, node?: string, kind: Ev["kind"] = "info") {
   const b = node && kind !== "info" ? state.boards.find((x) => x.nodes.some((n) => n.id === node)) : undefined;
   if (b) void appendRun(b.cwd, missionRow(node!, text, kind));
 }
-let actTab: "activity" | "notifications" | "runlog" = "activity";
+let actTab: "activity" | "notifications" | "runlog" | "routing" = "activity";
+let routingRows: OutcomeIn[] = [];
+/** Routing tab: every model assignment and escalation the open projects logged, newest first. Read-only. */
+async function refreshRouting() {
+  const seen = new Set<string>(), rows: OutcomeIn[] = [];
+  for (const b of state.boards) if (!seen.has(b.cwd)) { seen.add(b.cwd); rows.push(...(await readOutcomes(b.cwd)).filter((r) => r.kind === "routing")); }
+  routingRows = rows.sort((a, b) => b.at - a.at).slice(0, 200);
+  if (actTab === "routing" && !$("#activity").hidden) renderActivity(false);
+}
 let runFeed: Feed | null = null, runFeedTimer = 0;
 /** Run log tab: reads the log of the open project (and its floor) now and every 2 s while the tab is showing. Read-only. */
 async function refreshRunFeed() {
@@ -3629,14 +3653,16 @@ async function refreshRunFeed() {
 }
 function renderActivity(reload = true) {
   const p = $("#activity");
-  const tabs = (["activity", "notifications", "runlog"] as const).map((k) => `<button class="chip${actTab === k ? " on" : ""}" data-tab="${k}">${k === "activity" ? "Activity" : k === "runlog" ? "Run log" : "Notifications"}</button>`).join("");
+  const tabs = (["activity", "notifications", "runlog", "routing"] as const).map((k) => `<button class="chip${actTab === k ? " on" : ""}" data-tab="${k}">${k === "activity" ? "Activity" : k === "runlog" ? "Run log" : k === "routing" ? "Model routing" : "Notifications"}</button>`).join("");
   clearInterval(runFeedTimer);
   if (actTab === "runlog") { runFeedTimer = window.setInterval(() => void refreshRunFeed(), 2000); if (reload) void refreshRunFeed(); }
-  const rows = actTab === "runlog" ? (runFeed?.lines ?? []).map((l) => ({ at: Date.parse(l.ts) || 0, text: l.text, node: undefined as string | undefined, cls: l.tone as string }))
+  if (actTab === "routing" && reload) void refreshRouting();
+  const rows = actTab === "routing" ? routingRows.map((r) => ({ at: r.at, ...describeRouting(r), node: undefined as string | undefined, cls: describeRouting(r).tone as string }))
+    : actTab === "runlog" ? (runFeed?.lines ?? []).map((l) => ({ at: Date.parse(l.ts) || 0, text: l.text, node: undefined as string | undefined, cls: l.tone as string }))
     : actTab === "activity" ? events.map((e) => ({ at: e.at, text: e.text, node: e.node, cls: e.kind }))
     : notifs.map((x) => ({ at: x.at, text: `${x.title}: ${x.body}`, node: x.node, cls: x.read ? "read" : "unread" }));
   p.innerHTML = `<div class="actHead">${tabs}<span class="grow"></span><button data-close title="Hide (Ctrl+Shift+A)">${ic("x")}</button></div>` +
-    `<div class="actList">${actTab === "runlog" ? (runFeed?.problems ?? []).map((x) => `<p class="hint">The run log in ${esc(x.repo)} cannot be shown: ${esc(x.why)}</p>`).join("") : ""}${rows.length ? rows.map((r) => `<button class="actRow ${r.cls}" ${r.node ? `data-node="${r.node}"` : "disabled"}><time>${clock(r.at, true)}</time><span>${esc(r.text)}</span></button>`).join("") : `<p class="hint">${actTab === "runlog" ? "The run log of this project is empty." : "Nothing yet. Agent starts, finishes, questions and errors show up here."}</p>`}</div>`;
+    `<div class="actList">${actTab === "runlog" ? (runFeed?.problems ?? []).map((x) => `<p class="hint">The run log in ${esc(x.repo)} cannot be shown: ${esc(x.why)}</p>`).join("") : ""}${rows.length ? rows.map((r) => `<button class="actRow ${r.cls}" ${r.node ? `data-node="${r.node}"` : "disabled"}><time>${clock(r.at, true)}</time><span>${esc(r.text)}</span></button>`).join("") : `<p class="hint">${actTab === "runlog" ? "The run log of this project is empty." : actTab === "routing" ? "No model assignments logged yet. Each sub-agent dispatch and each escalation appears here." : "Nothing yet. Agent starts, finishes, questions and errors show up here."}</p>`}</div>`;
   paint(p);
   p.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => (b.onclick = () => { actTab = b.dataset.tab as typeof actTab; renderActivity(); }));
   p.querySelector<HTMLButtonElement>("[data-close]")!.onclick = () => toggleActivity(false);

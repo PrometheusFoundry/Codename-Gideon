@@ -60,3 +60,34 @@ export const PRICES: Record<string, Price> = {
   "claude-haiku-5-5": { input: 0.1, write5m: 0.125, write1h: 0.2, read: 0.01, output: 0.5 }, // prompts up to 100k only
 };
 
+
+// ----- Claude routing defaults (one place; nothing else may spell these ids) -----
+// Policy (Mubeen, 2027-01-01): Opus 5.5 and Sonnet 5.5 are the production models. 5.6 is a controlled escalation only (src/modelpolicy.ts decides).
+export const CLAUDE_DEFAULTS = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" } as const;
+export const CLAUDE_ESCALATION = { opus: "claude-opus-5-6", sonnet: "claude-sonnet-5-6" } as const;
+export type ClaudeFamily = "opus" | "sonnet" | "haiku";
+/** Registry role text per Claude model id, and whether it is a default. The table above stays the list of facts. */
+export const CLAUDE_ROLES: Record<string, { role: string; default: boolean }> = {
+  [CLAUDE_DEFAULTS.opus]: { role: "Principal reasoning and orchestration", default: true },
+  [CLAUDE_DEFAULTS.sonnet]: { role: "Implementation and general work", default: true },
+  [CLAUDE_DEFAULTS.haiku]: { role: "Light mechanical work", default: true },
+  [CLAUDE_ESCALATION.opus]: { role: "Advanced reasoning escalation", default: false },
+  [CLAUDE_ESCALATION.sonnet]: { role: "Advanced capability escalation", default: false },
+};
+/** "opus", "sonnet" or "haiku" for a Claude alias or id; undefined for anything else (nv:, local:, agy:, fable). */
+export function claudeFamily(spec: unknown): ClaudeFamily | undefined {
+  const s = String(spec ?? "").trim().toLowerCase();
+  if (/^(nv|local|agy):/.test(s)) return undefined;
+  return /^(claude-)?(opus|sonnet|haiku)\b/.exec(s)?.[2] as ClaudeFamily | undefined;
+}
+/** Is this spec one of the escalation (5.6) models, by exact id or id plus a date stamp? */
+export const isEscalationModel = (spec: unknown) => Object.values(CLAUDE_ESCALATION).some((id) => new RegExp(`^${id}(-\\d{8})?(\\[[^\\]]*\\])?$`).test(String(spec ?? "").trim().toLowerCase()));
+/** A bare alias ("sonnet", "opus", "haiku") would mean "latest" in the Claude CLI and could silently become 5.6. Pin it to the default id.
+ *  Full ids, opusplan, fable and non-Claude specs pass through unchanged. `defaults` lets Settings change the pinned Opus and Sonnet. */
+export function pinModel(spec: unknown, defaults: { opus?: string; sonnet?: string } = {}): string {
+  const s = String(spec ?? "").trim();
+  const m = /^(opus|sonnet|haiku)(\[[^\]]*\])?$/i.exec(s); // "opus" or "opus[1m]": a suffix (1M context) is kept
+  if (!m) return s;
+  const fam = m[1].toLowerCase();
+  return (fam === "opus" ? defaults.opus || CLAUDE_DEFAULTS.opus : fam === "sonnet" ? defaults.sonnet || CLAUDE_DEFAULTS.sonnet : CLAUDE_DEFAULTS.haiku) + (m[2] ?? "");
+}

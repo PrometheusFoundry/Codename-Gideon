@@ -1,3 +1,4 @@
+import { CLAUDE_DEFAULTS } from "./models.ts";
 export type Kind = "console" | "note" | "git" | "usage" | "kanban" | "checklist" | "text" | "calendar" | "web" | "image"
   | "memory" | "code" | "file" | "vault" | "doc" | "diagram" | "figure" | "graphify" | "floorplan" | "agents" | "orchestrator" | "mission" | "subagent" | "automations" | "pipeline";
 
@@ -58,6 +59,9 @@ export interface Settings {
   freeOnly: boolean; // every claude process runs on the router's free models, never on Claude
   requireIndependent: boolean; // a risky code change cannot count as verified when its reviewer is the coder's model family; off = a warning
   requireGea: boolean; // a code-changing task cannot count as verified without a trusted GEA record; off = a warning in the outcomes log and the summary
+  claudeOpus: string; claudeSonnet: string; // Model routing: the default Opus and Sonnet (5.5). Pinned ids; a bare alias never reaches the CLI
+  allowOpus56: boolean; allowSonnet56: boolean; // Model routing: may GIDEON escalate to the 5.6 model of that family (off by default; never a default or fallback)
+  escThreshold: number | string; escMaxAttempts: number | string; escBudgetUsd: number | string; // Model routing: failures before capability counts, escalations per task, estimated USD per task above which none is allowed
   engineeringLayer: boolean; // add capability briefs (src/capabilities) to what GIDEON sends; off = unchanged
   failover: boolean; // when Claude is capped or down, GIDEON moves to the free models on its own
   nvidiaModels: string;  // NVIDIA Build models the router may use, comma-separated (free endpoints only)
@@ -78,7 +82,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // deepseek-v4.1-flash and glm-5.3-flash timed out at 60 s.
   // Light: bolt-e4b answers 400 DEGRADED at NVIDIA (live check 2026-12-15); qwen4-35b-a3b 0.3-0.7 s, text and tool calls PASS.
   routeLight: "nv:qwen/qwen4-35b-a3b", routeGeneral: "nv:minimaxai/minimax-m3.1-flash", routeStrong: "nv:nvidia/nemotron-3.5-lightning-30b-a3b",
-  freeOnly: false, haikuOnNvidia: true, failover: true, requireGea: true, requireIndependent: true, engineeringLayer: false,
+  freeOnly: false, claudeOpus: CLAUDE_DEFAULTS.opus, claudeSonnet: CLAUDE_DEFAULTS.sonnet, allowOpus56: false, allowSonnet56: false, escThreshold: 2, escMaxAttempts: 2, escBudgetUsd: 2, haikuOnNvidia: true, failover: true, requireGea: true, requireIndependent: true, engineeringLayer: false,
   routeBrain: "nv:minimaxai/minimax-m3.1-flash", // sharpest free model on a real code review, 2026-10-31 trial (AGENTS.md)
   routeFallback: "local:qwen3.5:0.8b", // PASS all four local cases 2026-10-24 (docs/olmatrix.mjs); qwen3.5:2b is no longer installed
   nvidiaModels: "nvidia/nemotron-3.5-bolt-e4b, minimaxai/minimax-m3.1-flash, nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b, qwen/qwen4-35b-a3b", // gpt-oss-20b reached end of life 2026-11-18 (410)

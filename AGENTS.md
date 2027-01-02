@@ -31,7 +31,7 @@ First word is one status: VERIFIED (checked, with evidence; the report must cite
 - Responsibilities: split tasks, pick the cheapest model, flag if a task will not fit the 4 h session.
 - Habits (from the Ruflo review, 2026-10-24, in the contract in `src/mission.ts`): Tier 0, a mechanical step that an existing command already does goes to `coder` on haiku with only that command, no hand edits; before planning, Explore reads `.paddock/patterns.md` for matching past work; after a verified task, quick-edit appends a 3-line pattern entry there (no secrets). Gideon mirrors the file to the vault as `Gideon/Patterns.md` with each run log.
 - Boundaries: does not edit code itself; never merges without the user.
-- Tools: Agent, `Bash(paddock:*)` plus read-only checks (`npx tsc`, `npm test`, `npm run build`, `git diff/status/log`) without a prompt. Model: claude-sonnet-5-5 by default, claude-opus-5-5 selectable (Mission node).
+- Tools: Agent, `Bash(paddock:*)` plus read-only checks (`npx tsc`, `npm test`, `npm run build`, `git diff/status/log`) without a prompt. Model: claude-opus-5-5 by default, claude-sonnet-5-5 selectable (Mission node); 5.6 only as a policy escalation (`src/modelpolicy.ts`).
 
 ### ATLAS — architect
 - Role: design decisions, risk analysis. Personality: skeptical, big-picture.

@@ -245,6 +245,19 @@
           <label>Daily Claude token budget for GIDEON (0 = no limit; free models not counted; warns at 80%, stops new tasks at 100%) <input name="dailyTokens" type="number" min="0" step="100000" /></label>
           <label>Per-task Claude token cap (0 = off; alerts you once at 80% and once at 100%, never stops a running task) <input name="taskTokens" type="number" min="0" step="50000" /></label>
         </fieldset>
+        <fieldset id="routingFs">
+          <legend>Model routing (Claude)</legend>
+          <small>Opus 5.5 and Sonnet 5.5 are the production models. The 5.6 models are an escalation only: used when a task shows it needs them, never as a default or a fallback.
+            If a provider refuses or redirects a request for safety reasons, Gideon records it for you to review and does not try another model.</small>
+          <label>Default Opus model <select name="claudeOpus" id="claudeOpusSel"></select></label>
+          <label>Default Sonnet model <select name="claudeSonnet" id="claudeSonnetSel"></select></label>
+          <label class="check"><input type="checkbox" name="allowOpus56" /> Allow escalation to Opus 5.6 (off = never used automatically; Opus 5.5 keeps working)</label>
+          <label class="check"><input type="checkbox" name="allowSonnet56" /> Allow escalation to Sonnet 5.6 (off = never used automatically; Sonnet 5.5 keeps working)</label>
+          <label>Escalation threshold: failed attempts, after the cause was fixed, before a model's ability counts as the limit <input name="escThreshold" type="number" min="1" max="10" /></label>
+          <label>Maximum escalations per task <input name="escMaxAttempts" type="number" min="0" max="5" /></label>
+          <label>Maximum escalation budget per task, estimated USD (no escalation once a task has cost this much; 0 = no escalation) <input name="escBudgetUsd" type="number" min="0" step="0.5" /></label>
+          <div id="routingStatus" class="hint"></div>
+        </fieldset>
         <fieldset>
           <legend>Model router</legend>
           <small>Agents call it with <code>gideon llm light|general|strong "prompt"</code>; the review pipeline offers the same models.

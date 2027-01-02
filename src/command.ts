@@ -490,6 +490,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const limPct = (n: unknown) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
   const usagePending = () => `<p class="mut">${uFail || (uTried && !uBusy) ? "Usage scan unavailable." : "Scanning…"}</p>`;
   function usagePill() {
+    if (!uAt && ctx.settings().calmOverview !== false) return ""; // calm bar: no pill that only says "Unavailable" or "Scanning"
     const now = Date.now(), lv = uS ? liveLimits(uS.limits, uS.nowMs, now) : undefined, w = lv?.state === "ok" && lv.ageMs < 15 * 60000 ? (lv.fiveHour ?? lv.sevenDay) : undefined; // a stale file shows no live %
     const t = uAt ? claudeToday() : undefined, txt = t ? `${kTok(t.fresh)} · ~${usd(t)}${w ? ` · ${limPct(w.pct)}%` : ""}` : uFail ? "Unavailable" : "Scanning…";
     const tip = `Usage today: Claude fresh tokens and ${COST_LABEL}${w ? `; 5-hour plan limit from the status line, ${Math.round((lv as any).ageMs / 60000)} min old` : ""}. Click for details.`;
@@ -626,7 +627,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const claude = claudeFound === undefined ? { c: "dim", t: "Not checked", s: "" } : claudeFound ? { c: "ok", t: "CLI found", s: "sign-in not checked" } : { c: "bad", t: "Claude CLI not found", s: "" };
     const nv = nvKey === undefined ? { c: "dim", t: "Not checked", s: "" } : nvKey ? { c: "ok", t: "Key set", s: "not tested" } : { c: "dim", t: "No NVIDIA key", s: "" };
     const ts = tasks(), busy = ts.some((t) => t.status === "Running" || t.status === "Waiting for approval");
-    const ph = phase(), nRun = runningCount(procs());
+    const ph = phase(), nRun = runningCount(procs()), calm = ctx.settings().calmOverview !== false; // calm bar: Claude and NVIDIA show only when something is wrong
     const sess = ph === "none" ? `<span class="gdSLabel">No session</span><button data-act="start" class="gdMini">Start session</button>`
       : `<span class="gdVal"><span data-clock class="${ph === "low" || ph === "handoff" || ph === "over" ? "amber" : ""}">--:--:--</span>${ph === "low" || ph === "handoff" ? '<span class="gdPill wait">Low</span>' : ""}${ph === "over" ? '<span class="gdPill bad">Over</span>' : ""}</span>
          <button data-act="reset" class="gdMini" title="Restart the 4-hour session clock">Restart clock</button>`;
@@ -635,9 +636,9 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     return `${usagePill()}
       ${cell("agents", "GIDEON", busy ? "run" : "dim", busy ? "Active" : "Idle", "")}
       ${cell("heart", "Health", health.c, health.t, health.s)}
-      ${cell("models", "Claude", claude.c, claude.t, claude.s)}${cell("models", "NVIDIA", nv.c, nv.t, nv.s)}
+      ${([["Claude", claude], ["NVIDIA", nv]] as [string, { c: string; t: string; s: string }][]).map(([l, x]) => (calm && x.c !== "bad" ? "" : cell("models", l, x.c, x.t, x.s))).join("")}
       <div class="gdStat gdSession" title="Time left in the 4-hour session">${svg("clock", 15)}${sess}</div>
-      <button class="gdStat gdProcPill" data-nav="processes" title="Open Processes" aria-label="${nRun} running: open Processes"><i class="gdDot ${nRun ? "run" : "dim"}"></i><b>${nRun} running</b></button>`;
+      ${nRun || ctx.settings().calmOverview === false ? `<button class="gdStat gdProcPill" data-nav="processes" title="Open Processes" aria-label="${nRun} running: open Processes"><i class="gdDot ${nRun ? "run" : "dim"}"></i><b>${nRun} running</b></button>` : ""}`;
   }
   function queue(full: boolean) {
     const ts = tasks();
@@ -873,7 +874,24 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   const greeting = () => { const h = new Date().getHours(); return `Good ${h < 5 ? "evening" : h < 12 ? "morning" : h < 18 ? "afternoon" : "evening"}. What should we work on?`; };
   const CHIPS: [string, string, string][] = [["doc", "Plan a feature", "Plan only: "], ["agile", "Review recent changes", "Review the latest changes in this project and list problems by severity."], ["pulse", "Fix a bug", "Find and fix this bug: "], ["knowledge", "Summarise the project", "Summarise this project: structure, state and what is next."]];
   const chips = () => CHIPS.map(([i, l, t]) => `<button class="gdChipB" data-act="chip" data-t="${esc(t)}">${svg(i, 14)}${esc(l)}</button>`).join("");
+  /** Calm overview: one status row (GIDEON, needs you, running, usage) and lists only when they have something in them. Settings > "Calm overview" turns it off. */
+  function homeCalm() {
+    const ts = tasks(), run = ts.filter((t) => t.status === "Running"), need = needing(), busy = run[0] ?? ts.find((t) => t.status === "Waiting for approval"), done = ts.filter((t) => t.status === "Completed").slice(0, 3), inp = snapshot(), m = metrics(inp, deriveBoard(inp));
+    const cell = (cls: string, label: string, value: string, sub: string, extra = "") => `<div class="gdSC ${cls}"><small>${label}</small><b>${value}</b><span class="mut">${sub}</span>${extra}</div>`;
+    const row = (t: Task) => `<button class="gdHRow" data-go="${esc(t.id)}"><i class="gdDot ${t.status === "Running" ? "run" : t.status === "Waiting for approval" ? "wait" : "ok"}"></i><span>${esc(t.title)}</span><small>${esc(ago(t.at))}</small></button>`;
+    const list = (title: string, rows: string) => `<div class="gdSL"><h4>${title}</h4>${rows}</div>`;
+    const usage = uAt ? cell("", "Usage today", `${esc(kTok(claudeToday().fresh))} <small class="mut">tokens</small>`, `${esc(usd(claudeToday()))} estimate`, `<button class="gdLink" data-nav="usage">Details</button>`)
+      : cell("dim", "Usage today", uFail ? "Not available" : "Scanning…", `Session tokens: ${m.tokens === null ? "unknown" : m.tokens.toLocaleString("en-US")}`);
+    return `<section class="gdHC calm"><div class="gdSR">`
+      + cell(busy ? (busy.status === "Running" ? "run" : "wait") : "", "GIDEON", busy ? (busy.status === "Running" ? "Working" : "Waiting for you") : "Idle", busy ? esc(busy.title) : "Ready for the next task", busy ? `<button class="gdLink" data-go="${esc(busy.id)}">Open</button>` : "")
+      + cell(need.length ? "wait" : "", "Needs you", need.length ? String(need.length) : "None", need.length ? esc(need[0].who) : "Nothing is waiting on a decision", need.length ? `<button class="gdLink" data-go="${esc(need[0].id)}">Review</button>` : "")
+      + cell(run.length ? "run" : "", "Running", String(run.length), run.length ? esc(run[0].title) : "No agents running")
+      + usage + `</div>`
+      + (run.length || done.length ? `<div class="gdSLs">${run.length ? list(`Running now · ${run.length}`, run.slice(0, 4).map(row).join("")) : ""}${done.length ? list("Recent work", done.map(row).join("")) : ""}</div>` : "")
+      + `</section>`;
+  }
   function homeCards() {
+    if (ctx.settings().calmOverview !== false) return homeCalm();
     const ts = tasks(), run = ts.filter((t) => t.status === "Running"), need = needing(), busy = run[0] ?? ts.find((t) => t.status === "Waiting for approval"), done = ts.filter((t) => t.status === "Completed").slice(0, 3), inp = snapshot(), m = metrics(inp, deriveBoard(inp));
     const hc = (cls: string, icon: string, title: string, body: string) => `<section class="gdHC ${cls}"><h4>${svg(icon, 15)}${title}</h4>${body}</section>`;
     const row = (t: Task) => `<button class="gdHRow" data-go="${esc(t.id)}"><i class="gdDot ${t.status === "Running" ? "run" : t.status === "Waiting for approval" ? "wait" : "ok"}"></i><span>${esc(t.title)}</span><small>${esc(ago(t.at))}</small></button>`;

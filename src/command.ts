@@ -765,11 +765,23 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
   function roster() {
     const crew = crewView(hives(), "", record());
     const pill: Record<string, [string, string]> = { running: ["run", "Active"], waiting: ["wait", "Needs you"], queued: ["", "Queued"], failed: ["bad", "Failed"], done: ["ok", "Done"], idle: ["dim", "Idle"] };
-    const rows = PERSONAS.map((p) => {
+    const calm = ctx.settings().calmOverview !== false;
+    const one = (p: (typeof PERSONAS)[number], compact: boolean) => {
       const m = crew[p.id], st = m?.state ?? "idle", on = st === "running" || st === "waiting", model = m?.model || personaModel(p, ROSTER), tag = m?.cardId ? "button" : "div", attr = m?.cardId ? ` data-inspect="${esc(m.cardId)}" title="Open details"` : "";
+      if (compact) return `<${tag} class="gdAgent gdAgentRow${p.ghost ? " ghost" : ""}"${attr}>${sprite(p, st, 28)}<b>${esc(p.name)}</b><small class="gdRole">${esc(p.title)}</small><small class="mono mut">${esc(model || "none")}</small></${tag}>`;
       return `<${tag} class="gdAgent${on ? " on" : ""}${p.ghost ? " ghost" : ""}"${attr}>${sprite(p, st, 40)}<div class="gdAgentText"><div class="top"><b>${esc(p.name)}</b><span class="gdPill ${pill[st][0]}">${pill[st][1]}</span></div><small class="gdRole">${esc(p.title)}</small><small class="gdDesc" title="${esc(p.usage)}">${esc(p.usage)}</small><small class="mut">Current task: ${esc(m?.task || "none")}</small><small class="mut">Model: ${esc(model || "none")}</small></div></${tag}>`;
-    });
+    };
     const g = crew.gideon?.state ?? "idle";
+    if (calm) {
+      // Grouped by state: agents that are doing something get the full card, the rest are one line each.
+      const gid = PERSONAS.find((p) => p.id === "gideon"), gm = crew.gideon;
+      const others = PERSONAS.filter((p) => p.id !== "gideon"), st = (p: (typeof PERSONAS)[number]) => crew[p.id]?.state ?? "idle";
+      const act = others.filter((p) => !p.ghost && st(p) !== "idle" && st(p) !== "done"), idle = others.filter((p) => !p.ghost && !act.includes(p)), stand = others.filter((p) => p.ghost);
+      const grp = (title: string, list: (typeof PERSONAS)[number][], compact: boolean) => list.length ? `<div class="gdAgGroup"><h4>${title} <small>${list.length}</small></h4><div class="gdAgents${compact ? " rows" : ""}">${list.map((p) => one(p, compact)).join("")}</div></div>` : "";
+      const head = `<div class="gdOrbHead">${orbHtml(orbState(g), 44)}<span><b>GIDEON</b> <small class="mut">${esc(pill[g]?.[1] ?? "Idle")}</small><br><small class="mut">${esc(gid?.title ?? "")} · ${esc((gm?.model || (gid ? personaModel(gid, ROSTER) : "")) || "no model")}${gm?.task ? ` · ${esc(gm.task)}` : ""}</small></span></div>`;
+      return card("Agent Roster", `${others.filter((p) => !p.ghost).length + 1} agents + Standby`, head + grp("Working", act, false) + grp("Idle", idle, true) + grp("Standby", stand, true));
+    }
+    const rows = PERSONAS.map((p) => one(p, false));
     return card("Agent Roster", `${PERSONAS.filter((p) => !p.ghost).length} agents + Standby`, `<div class="gdOrbHead">${orbHtml(orbState(g), 44)}<span><b>GIDEON</b> <small class="mut">${esc(pill[g]?.[1] ?? "Idle")}</small></span></div><div class="gdAgents">${rows.join("")}</div>`);
   }
   function auditPanel(full: boolean) {

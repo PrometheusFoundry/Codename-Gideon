@@ -907,6 +907,15 @@ body.ongideon #gideonBtn { border-color: var(--accent); color: var(--accent); }
 .gdRole { color: var(--ink-soft); }
 .gdSide .gdAgents { max-height: 440px; overflow-y: auto; }
 .gdFull .gdAgents { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.gdAgGroup { margin-top: var(--sp-3); }
+.gdAgGroup h4 { margin: 0 0 var(--sp-1); font-size: var(--fs-1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+.gdAgGroup h4 small { font-weight: 400; margin-left: var(--sp-1); }
+.gdAgents.rows { gap: 2px; }
+.gdFull .gdAgents.rows { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 2px var(--sp-3); }
+.gdAgent.gdAgentRow { align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-color: transparent; }
+.gdAgentRow b { font-size: var(--fs-3); font-weight: 600; }
+.gdAgentRow .gdRole { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gdAgentRow .mono { font-family: var(--mono); font-size: var(--fs-1); white-space: nowrap; }
 .gdAgent:hover { background: var(--panel-2); }
 .gdAgent.on { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .gdAgent .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

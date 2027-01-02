@@ -3765,12 +3765,12 @@ function renderInspector() {
   }
 }
 
-const DARK_TERM = { background: "#111113", foreground: "#e6e6e6", cursor: "#e8604d", cursorAccent: "#111113",
-  selectionBackground: "rgba(232, 96, 77, 0.35)", black: "#1a1a1a", brightBlack: "#7c7c85", red: "#d94545",
+const DARK_TERM = { background: "#12151b", foreground: "#e6e6e6", cursor: "#0a84ff", cursorAccent: "#12151b",
+  selectionBackground: "rgba(10, 132, 255, 0.35)", black: "#1a1a1a", brightBlack: "#7c7c85", red: "#d94545",
   green: "#6db86d", yellow: "#e8b048", blue: "#5a8fd4", magenta: "#a78bfa", cyan: "#2bbcb3", white: "#c0c0c0",
   brightWhite: "#f5f5f5" };
-const LIGHT_TERM = { background: "#fbfaf7", foreground: "#1f1d1a", cursor: "#c2432f", cursorAccent: "#fbfaf7",
-  selectionBackground: "rgba(194, 67, 47, 0.25)", black: "#1f1d1a", brightBlack: "#6b665e", red: "#b32d2d",
+const LIGHT_TERM = { background: "#ffffff", foreground: "#1f1d1a", cursor: "#007aff", cursorAccent: "#ffffff",
+  selectionBackground: "rgba(0, 122, 255, 0.25)", black: "#1f1d1a", brightBlack: "#6b665e", red: "#b32d2d",
   green: "#2f7a35", yellow: "#8a5a00", blue: "#2a5fa8", magenta: "#7c4dbd", cyan: "#0b7a74", white: "#4a4640",
   brightWhite: "#1f1d1a" };
 const lightMq = window.matchMedia("(prefers-color-scheme: light)");

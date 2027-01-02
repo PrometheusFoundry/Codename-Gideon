@@ -5,6 +5,11 @@ import { SECRETS } from "../outcomes.ts";
 // Regexes below run on at most this many characters of a line, so one huge line cannot stall the app (shortcut: a claim or placeholder past it is not seen).
 const MAXLINE = 500;
 const clip = (t: string) => t.split(/\r?\n/).map((l) => l.slice(0, MAXLINE));
+// Hidden text: control characters, zero-width and bidi marks can carry instructions a reader cannot see (SHIT dispatch-check idea; AI security: hidden-text injection).
+// Tab, newline and carriage return are normal. Reported by kind and count only, never echoed.
+const HIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+/** How many hidden characters the text holds. */
+export const hiddenChars = (t: unknown): number => (String(t ?? "").match(HIDDEN) ?? []).length;
 const str = (v: unknown) => typeof v === "string" ? v.trim() : "";
 // Same id rule as parsePlan in src/orchestrator.ts (not importable: it pulls in the app).
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "w";
@@ -21,6 +26,8 @@ export function checkPlan(text: string): string[] {
     const id = slug(String(w?.id || `w${i + 1}`)), at = (s: string) => out.push(`worker ${id}: ${s}`);
     if (ids.has(id)) at("duplicate id"); ids.add(id);
     if (!str(w?.task) && !str(w?.title)) at("no task or title");
+    const hid = hiddenChars(w?.task) + hiddenChars(w?.title) + (Array.isArray(w?.acceptance) ? w.acceptance.reduce((n: number, x: unknown) => n + hiddenChars(x), 0) : 0);
+    if (hid) at(`${hid} hidden character${hid === 1 ? "" : "s"} (control, zero-width or bidi) in the task text`);
     if (!Array.isArray(w?.acceptance) || !w.acceptance.some((x) => str(x))) at("no acceptance criteria");
     deps.set(id, Array.isArray(w?.depends_on) ? w.depends_on.map((x: unknown) => slug(String(x))) : []);
   });
@@ -52,6 +59,8 @@ export function checkHandoff(text: string): string[] {
   if (t.trim().length < 80) out.push("handoff is too short to carry a task (under 80 characters)");
   for (const [re, what] of NEED) if (!re.test(c)) out.push(`handoff does not say ${what}`);
   if (PLACEHOLDER.test(c)) out.push("handoff still has a placeholder");
+  const hid = hiddenChars(t);
+  if (hid) out.push(`handoff has ${hid} hidden character${hid === 1 ? "" : "s"} (control, zero-width or bidi)`);
   // Secrets are scanned in overlapping windows, so a long line is checked end to end without a slow match.
   t.split(/\r?\n/).forEach((line, i) => { const hit = (w: string) => SECRETS.some((re) => new RegExp(re.source, re.flags.replace("g", "")).test(w)); let found = false; for (let a = 0; !found && a < Math.max(1, line.length); a += MAXLINE - 100) found = hit(line.slice(a, a + MAXLINE)); if (found) out.push(`line ${i + 1} looks like a secret; name it, never paste it`); });
   return out;

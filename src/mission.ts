@@ -5,6 +5,8 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { type Node, el } from "./types";
 import { checkDispatch } from "./outcomes";
 import { checkCommand } from "./cmdguard";
+import { tierBreach } from "./scope";
+import { appendRun } from "./runlogio";
 import { appendOutcome, readOutcomes } from "./outlog";
 import { hintBlock, routeHints } from "./agentstats";
 import { cleanPatterns, projectFolder, vaultProjectDir } from "./patterns";
@@ -714,6 +716,16 @@ export function mountMission(body: HTMLElement, n: Node, host: MissionHost) {
     if (event === "working" && !b.agent_id && WRITE_TOOLS.has(b.tool_name)) c.wrote = true; // the hook body has agent_id only for a sub-agent's own tool calls, so this is the orchestrator's
     if (event === "working" && b.agent_id) {
       const card = c.subs.find((s) => s.id === b.agent_id);
+      const br = tierBreach(b.agent_type ?? card?.type, b.tool_name); // warn and record only, never block (scope.ts)
+      if (br) {
+        const key = `tier|${br.role}|${br.tool}`;
+        const seen = guardSeen.get(c.id) ?? guardSeen.set(c.id, new Set()).get(c.id)!;
+        if (!seen.has(key)) {
+          seen.add(key);
+          host.notify(c.masterId, "Permission tier", `${br.role} is a ${br.tier} role but used ${br.tool} (${br.needs}). Recorded; nothing was blocked.`);
+          void appendRun(host.cwd, { kind: "event", task: taskKey(c), type: "tier.exceeded", payload: { role: br.role, tool: br.tool, tier: br.tier, needs: br.needs } });
+        }
+      }
       if (card && b.tool_name) { card.lastAt = Date.now(); card.stalled = false; card.tools[b.tool_name] = (card.tools[b.tool_name] ?? 0) + 1; if (card.nodeId) host.refresh(card.nodeId); }
       return;
     }

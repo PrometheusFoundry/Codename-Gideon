@@ -41,13 +41,13 @@ Plan and assessment: `docs/integrations/safo-doia-assessment.md`. The first stat
 | Mutation: rotation uniqueness removed | `npm test` | exit 1 (1 fail): the test bites |
 | Mutation by the reviewer: redaction removed / cap raised | `npm test` | 1 fail each: the tests bite |
 | cmd.exe hazard scan of ROSTER strings | node script | clean |
-| Files written to the PC match the cloud copy | `cmp` after read-back | identical (mission.ts, outcomes.ts, package.json) |
-| `cargo check` / `npx tauri build` | — | NOT RUN. No Rust was changed. Tauri needs webkit in the cloud copy and the PC for an installer. |
-| `npm test` on the PC (Windows cmd.exe glob, PC Node version) | — | NOT RUN |
+| Files written to the local machine match the cloud copy | `cmp` after read-back | identical (mission.ts, outcomes.ts, package.json) |
+| `cargo check` / `npx tauri build` | — | NOT RUN. No Rust was changed. Tauri needs webkit in the cloud copy and the local machine for an installer. |
+| `npm test` on the local machine (Windows cmd.exe glob, PC Node version) | — | NOT RUN |
 
 Notes:
 - `npm ci` in the cloud ran with `--ignore-scripts`, because the onnxruntime download hit a network reset. This does not affect the TS gates.
-- The cloud copy was built from files staged off the PC. The PC repo has no git history, so the cloud repo's commits are local scaffolding only.
+- The cloud copy was built from files staged off the local machine. The local machine repo has no git history, so the cloud repo's commits are local scaffolding only.
 
 ## Independent review
 
@@ -60,7 +60,7 @@ Notes:
   - [minor] pass verdicts counted their notes as blocking. They now count as minor.
 - An earlier defect was found by orchestrator review before the reviewer ran. `read_text` refuses files over 2 MB, and a failed read would have wiped the log. The log now rotates at 1.5 MiB, and any non-missing read error skips the row.
 - The fixes were re-reviewed by the orchestrator (claude-opus-5-5) with a mutation check. They were not re-reviewed by a fresh reviewer.
-- **Cross-family CRITIC: NOT RUN.** NVIDIA is not reachable from cloud containers. To run it on the PC, open a Paddock Git Bash console in the repo and run:
+- **Cross-family CRITIC: NOT RUN.** NVIDIA is not reachable from cloud containers. To run it on the local machine, open a Paddock Git Bash console in the repo and run:
   `paddock llm strong "$(printf 'Adversarial review. Attack: fail-open paths, tests that only check the correct form, two parsers of one input, trust across a boundary, replay, weakened checks, secrets in outputs, sibling call forms, fix-introduced defects. Findings as [blocking|important|minor] path:line, tagged REPRODUCED or SPECULATIVE.\n\n'; cat docs/integrations/stage-ab.diff)"`
 
 ## Known limitations

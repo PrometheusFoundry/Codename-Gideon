@@ -2,7 +2,7 @@
 
 Sources read at: Floorplan 0.6.0 (`main` at cec1075), DoIA 0.4.0 plus unreleased (`main` at 81ef318), SAFO 0.1.2 plus unreleased (`main` at 5a1fa09). Earlier work: `safo-doia-assessment.md`, `safo-doia-status.md`.
 
-None of the three repos' code was run for this work. The permission check refused running code cloned from outside, including their test suites and dry runs. Everything below about their behaviour comes from reading the source and docs (INFERRED unless marked). `python` on this PC was queried directly: Python 3.15 on Windows has no `fcntl`, `os.O_DIRECTORY`, `os.O_NOFOLLOW`, `os.O_CLOEXEC` or `os.getuid` (VERIFIED).
+None of the three repos' code was run for this work. The permission check refused running code cloned from outside, including their test suites and dry runs. Everything below about their behaviour comes from reading the source and docs (INFERRED unless marked). `python` on this local machine was queried directly: Python 3.15 on Windows has no `fcntl`, `os.O_DIRECTORY`, `os.O_NOFOLLOW`, `os.O_CLOEXEC` or `os.getuid` (VERIFIED).
 
 ## Floorplan
 
@@ -15,7 +15,7 @@ How it fits next to Graphify and the Neural map: Graphify and Neural are retriev
 | Floorplan board node: shows `floorplan/index.html` in the same sandboxed frame as Graphify's views | IMPLEMENTED; not opened in the running app (NOT RUN) | `src/floorplan.ts` |
 | GIDEON rule: have Explore Grep `floorplan/graph.json` before searching source, as hints only | IMPLEMENTED; not exercised in a live mission | `contract()` in `src/mission.ts` |
 | GIDEON rule: load the `floorplan` skill for maps and PRD blueprints, and say the map is stale after files move | IMPLEMENTED; not exercised in a live mission | same |
-| Plugin installed on the PC | NOT RUN: the maintainer's step, below | `~/.claude/plugins` |
+| Plugin installed on the local machine | NOT RUN: the maintainer's step, below | `~/.claude/plugins` |
 
 Decisions:
 - **Gideon runs no `floorplan/` scripts of its own accord.** A hostile repo could commit its own `floorplan/query.mjs`, so the node only shows the page, whose scripts run inside the sandboxed frame with no app access, and GIDEON greps `graph.json`. The exception is the Floorplan skill's own steps: its `build.mjs` rewrites `serve.mjs` and `query.mjs`, then `open.mjs` starts the server. The map's own search and Health panel cover the node. The Ask bar needs that server.
@@ -33,7 +33,7 @@ Then start a new session and ask GIDEON: "Make me a floorplan of this app." To c
 
 ## Department of Internal Arguments
 
-**The installer should not start on native Windows.** `scripts/install.py:596` reads `os.O_DIRECTORY`, `os.O_NOFOLLOW` and `os.O_CLOEXEC` at import, before any argument is parsed. All three are missing here, so even the preview should fail with `AttributeError` (INFERRED from the source plus the VERIFIED flags; the script itself NOT RUN). There is therefore no dry run on this PC, and no install was done. Separately, `python3` here is the Microsoft Store stub; use `python` or `py`.
+**The installer should not start on native Windows.** `scripts/install.py:596` reads `os.O_DIRECTORY`, `os.O_NOFOLLOW` and `os.O_CLOEXEC` at import, before any argument is parsed. All three are missing here, so even the preview should fail with `AttributeError` (INFERRED from the source plus the VERIFIED flags; the script itself NOT RUN). There is therefore no dry run on this local machine, and no install was done. Separately, `python3` here is the Microsoft Store stub; use `python` or `py`.
 
 Adopted into Gideon's own sources, the same way as last time:
 

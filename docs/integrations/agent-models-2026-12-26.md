@@ -1,6 +1,6 @@
 # Agent model assignments (2026-12-26)
 
-Status: PROPOSED. The repo part (persona display models, Sonnet 5.6 price row) is in this branch. The agent files in `~/.claude/agents` change only when Mubeen approves and runs `node scripts/apply-agent-models.mjs --apply`.
+Status: PROPOSED. The repo part (persona display models, Sonnet 5.6 price row) is in this branch. The agent files in `~/.claude/agents` change only when the maintainer approves and runs `node scripts/apply-agent-models.mjs --apply`.
 
 ## How many agents
 
@@ -69,4 +69,4 @@ Result: 10 agents move to Sonnet 5.6 (trial) or stay on 5.5 pinned, 7 stay on Ha
 ## Backups
 
 - Agent files: copied to `~/.paddock/agents-backup-20261226/` (33 files) before any change. Nothing in `~/.claude/agents` has been edited.
-- App data: `~/.paddock/appdata-20261226-pre-install-main/` exists from earlier today. Take a new backup before installing.
+- App data: `~/.paddock/appdata-<date>-backup/` exists from earlier today. Take a new backup before installing.

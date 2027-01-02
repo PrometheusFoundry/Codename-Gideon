@@ -131,7 +131,7 @@ GIDEON peut répartir le travail entre les fournisseurs configurés et les outil
 |---|---|
 | **Fournisseurs configurés** | Planification, implémentation et révision avec les modèles sélectionnés dans les paramètres. |
 | **NVIDIA Build** | Route de modèles offerte dans le cadre de l’offre gratuite, pour les tâches textuelles prises en charge. |
-| **Ollama** | Modèles locaux, y compris les configurations Qwen. |
+| **Modèles locaux (Unsloth)** | Gideon prend en charge des modèles de langage locaux configurables via Unsloth. |
 | **Antigravity CLI** | Une route supplémentaire par ligne de commande, si elle est configurée. |
 
 Le routage tient compte du niveau de la tâche, de la disponibilité du fournisseur et des règles configurées. Les modes gratuit et hybride ont des limites explicites. GIDEON ne bascule pas silencieusement vers un fournisseur payant lorsqu’une route gratuite échoue.
@@ -318,7 +318,7 @@ flowchart TB
     CORE <--> PTY["PTY / véritables sessions CLI"]
     ORCH <--> ROUTER["Routeur de modèles"]
     ROUTER <--> PROVIDERS["Fournisseurs de modèles configurés"]
-    ROUTER <--> LOCAL["Ollama / modèles locaux"]
+    ROUTER <--> LOCAL["Modèles locaux (Unsloth)"]
     UI <--> KNOWLEDGE["Obsidian · mémoire · Graphify"]
     CORE <--> PROJECT["Fichiers de projet locaux"]
 ```

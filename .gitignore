@@ -29,3 +29,13 @@ docs/integrations/stage-ab.diff
 
 # GEA verification evidence (local, per machine)
 .gea/
+
+# Local/private configuration and secrets (never commit). Example files use *.example.* names.
+.env
+.env.*
+!.env.example
+!evals/routing/.env.promptfoo
+*.local.json
+.claude/settings.local.json
+*.pem
+*.key

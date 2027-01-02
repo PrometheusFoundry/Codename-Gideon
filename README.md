@@ -133,7 +133,7 @@ GIDEON can route work across configured providers and local tools. Provider adap
 |---|---|
 | **Configured providers** | Planning, implementation and review using the models selected in settings. |
 | **NVIDIA Build** | Free-tier model route for supported text tasks. |
-| **Ollama** | Local models, including Qwen configurations. |
+| **Local models (Unsloth)** | Gideon supports configurable local language models through Unsloth. |
 | **Antigravity CLI** | An additional configured command-line route. |
 
 Routing considers task tier, provider availability and configured policy. Free and hybrid modes have explicit boundaries. GIDEON does not silently switch to a paid provider when a free route fails.
@@ -357,7 +357,7 @@ flowchart TB
     CORE <--> PTY["PTY / real CLI sessions"]
     ORCH <--> ROUTER["Model router"]
     ROUTER <--> PROVIDERS["Configured model providers"]
-    ROUTER <--> LOCAL["Ollama / local models"]
+    ROUTER <--> LOCAL["Local models (Unsloth)"]
     UI <--> KNOWLEDGE["Obsidian · memory · Graphify"]
     CORE <--> PROJECT["Local project files"]
 ```

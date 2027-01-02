@@ -1,6 +1,6 @@
 # Engineering Intelligence Layer: proposed architecture
 
-Status: APPROVED by the user on 2026-12-11, all three decisions as recommended. Built so far: see [STACKS_HANDOFF](STACKS_HANDOFF.md). Baseline: `369759a` (0.9.61).
+Status: APPROVED by the user on 2026-12-11, all three decisions as recommended. See IMPLEMENTATION_REPORT.md for what was built. Baseline: `369759a` (0.9.61).
 Evidence: [gideon-baseline](upstream-notes/gideon-baseline.md), [UPSTREAM_AUDIT](UPSTREAM_AUDIT.md), [UPSTREAM_COMPATIBILITY](UPSTREAM_COMPATIBILITY.md).
 
 ## Decision in one paragraph

@@ -90,7 +90,7 @@ Shared rules for every phase:
 Each needs a measured reason from Phases 2-5 before it starts.
 - **Memory hygiene job:** re-check `last_verified` claims that point to files, commands or URLs with deterministic probes; propose archive, never delete (COG memory-hygiene, Agent Second Brain dedup pattern).
 - **Recency tiers:** demote unused notes out of the default pack (Agent Second Brain decay; core notes never demoted).
-- **Local embeddings:** only if hit@5 falls below target as the vault grows. CPU embedding through the existing Ollama, cached per note hash, as one more ranking signal in `recall.ts`.
+- **Local embeddings:** only if hit@5 falls below target as the vault grows. CPU embedding through the existing local model server, cached per note hash, as one more ranking signal in `recall.ts`.
 - **Vault lint:** extend `scripts/check.mjs` with broken `supersedes` links, orphaned conflicts, task notes claiming unknown commits.
 - **Hash-chain verification:** a check that `events.jsonl` is unbroken.
 

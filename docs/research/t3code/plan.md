@@ -41,14 +41,14 @@ T1 and T3 touch different files and can run at once. T2 and T4 wait for T1. T5 a
 - Also the Rust copy of cmdguard (`gideon-core/src/cmdguard.rs`) and its parity fixture; both must report the same findings.
 - New: `scope.ts` with `tierOf(task)`, `allows(tier, action)`, and `narrow(parent, child)`. A child never gets more than its parent. cmdguard findings carry the tier. Project-supplied commands are run only when the approved text matches exactly.
 - Acceptance: a sub-agent at read tier cannot be handed a write action; narrowing never widens; an unapproved or edited command text is refused; cmdguard still never throws.
-- Risk: behaviour change. Mitigation: warn and record first; blocking is a later change that needs Mubeen's approval.
+- Risk: behaviour change. Mitigation: warn and record first; blocking is a later change that needs the maintainer's approval.
 
 ### T4 Provider adapter contract
 - Existing: `router.ts` paths, `codesession.ts`.
 - New: `provider.ts` contract and capability flags (streaming, terminal, checkpoints, tools); wrappers that keep current behaviour; one conformance test run against every wrapper with fake transports.
 - Acceptance: the router picks by capability, not by provider name; a provider that lacks a capability degrades without an error; free models still get no tools (invariant 5); no silent fallback (invariant 6).
 
-## Open questions for Mubeen
+## Open questions for the maintainer
 1. Should the run log append in Rust (`gideon-core`, like outcomes) or start as pure TS and move later? Recommendation: Rust append, pure TS types and replay, parity fixtures.
 2. Start T1 and T3 together as two draft PRs?
 3. May cmdguard stay warn-only for now, with blocking proposed separately?

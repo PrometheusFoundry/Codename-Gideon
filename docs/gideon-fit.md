@@ -13,7 +13,7 @@ How the Codex "Gideon command centre" spec maps onto what Paddock already does, 
 | Persistent state, safe resume | `boards.json` + 14 daily copies in `%USERPROFILE%\.paddock`, scrollback, `claude --resume` per console |
 | Voice, push-to-talk by default, local | Whisper STT on this machine, Kokoro TTS, Space to talk |
 | Markdown / Obsidian / Graphify | Markdown vault node (`[[links]]`, graph), Graphify node |
-| Local models, no surprise paid APIs | Ollama models in the pipeline, spawn menu and planner; no API keys anywhere |
+| Local models, no surprise paid APIs | local model server models in the pipeline, spawn menu and planner; no API keys anywhere |
 | User approval for consequential actions | Merges only on click (or the approver, as your diagram asked), never pushed; auto-approve off by default |
 | Usage visibility | Token meter per mission, Usage node from local logs (no invented costs) |
 

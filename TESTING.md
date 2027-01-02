@@ -69,7 +69,7 @@ Run with `CARGO_BUILD_JOBS=2` on this PC (linker out-of-memory otherwise). On 20
 - Most of `src/mission.ts` and `src/pipeline.ts`. Only the session clock and the merge gate are tested.
 - End-to-end scenarios A to G in the master plan. The audit records one manual run each for B, C and F, and none for A, D, E and G.
 - Voice (`src/voice.ts`): speech input, speech output, and the planner's JSON parsing.
-- Live model calls to NVIDIA and Ollama. `docs/nvmatrix.mjs` and `docs/olmatrix.mjs` are recorded-run scripts, not tests.
+- Live model calls to NVIDIA and local model server. `docs/nvmatrix.mjs` and `docs/olmatrix.mjs` are recorded-run scripts, not tests.
 - Performance. There are no baselines and no regression checks.
 - Continuous integration. The repository has no CI workflow.
 - As of 2026-11-16, `src/mission.ts`, `src/orchestrator.ts`, `src/pipeline.ts`, `src/main.ts`, `src/command.ts` and `src/studios.ts` are covered only through extracted pure helpers and source-text checks (tests that read the module's source as text, as `tests/mission-contract.test.ts` does). Their behaviour is not checked by running the modules.

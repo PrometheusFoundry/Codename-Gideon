@@ -11,4 +11,4 @@
 | 7 | Context packages v2 (vault docs) | Medium | none | Measured hit rate on a fixed query set before and after |
 | 8 | Valid-time on memory facts | Low | none | Supersession carries a date range |
 
-Each unit: own branch, one draft PR, `npm run gate`, Mubeen merges. Units 3 and 4 touch the Rust core and need a Windows build, so they need the `%APPDATA%\com.paddock.app` backup first.
+Each unit: own branch, one draft PR, `npm run gate`, the maintainer merges. Units 3 and 4 touch the Rust core and need a Windows build, so they need the `%APPDATA%\com.paddock.app` backup first.

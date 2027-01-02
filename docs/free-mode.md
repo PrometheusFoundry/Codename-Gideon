@@ -1,10 +1,10 @@
 # Free mode: Gideon without Claude
 
-Decision (the maintainer, 2026-10-31): Opus is the main model, Qwen on this PC is second, NVIDIA is third. When Claude returns, the same session goes back to Opus.
+Decision (the maintainer, 2026-10-31): Opus is the main model, Qwen on this local machine is second, NVIDIA is third. When Claude returns, the same session goes back to Opus.
 
 ## How it works
 
-- `src-tauri/src/freeproxy.rs` turns Anthropic `/v1/messages` calls into local Ollama or NVIDIA chat calls, on the local API's port and token. Consoles keep their tools, hooks, permission prompts and sub-agents, because they are still Claude Code.
+- `src-tauri/src/freeproxy.rs` turns Anthropic `/v1/messages` calls into local model server or NVIDIA chat calls, on the local API's port and token. Consoles keep their tools, hooks, permission prompts and sub-agents, because they are still Claude Code.
 - `src/router.ts` decides. `claudeDown` reads Claude Code's own failure lines, `failover` turns free mode on, and `free_mode` makes every `claude` started from then on use the translator. Settings: "Free models only", and failover on or off.
 - `src/mission.ts` restarts GIDEON on the same session with the task. The transcript carries over both ways. Other running consoles stay as they are until restarted; new ones follow the mode.
 - The way back: `claude_probe`, one tiny Haiku call at 5, 10 and 20 minutes, then every 30. When it answers, GIDEON moves at the next quiet moment, never mid-turn or into a prompt, and is told to check the free models' work against files and tests. A finished mission is resumed once for that.
@@ -23,7 +23,7 @@ Decision (the maintainer, 2026-10-31): Opus is the main model, Qwen on this PC i
 | Saved "Free models only" after a restart | VERIFIED after a fix: 7 turns, 0 on Claude. Before the fix the panel said free while real Opus ran |
 | Qwen error or missing model moves to NVIDIA | VERIFIED |
 | NVIDIA broken: Qwen's reply stands | VERIFIED on one text reply |
-| Qwen crashing for real (llama-server terminated, with other work on the PC) | VERIFIED: each request moved to NVIDIA and the mission finished |
+| Qwen crashing for real (llama-server terminated, with other work on the local machine) | VERIFIED: each request moved to NVIDIA and the mission finished |
 | Qwen repeating itself moves to NVIDIA | Unit test only |
 
 ## Limits of qwen3.5:0.8b

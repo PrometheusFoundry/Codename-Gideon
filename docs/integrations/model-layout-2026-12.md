@@ -8,7 +8,7 @@ Same 8 tasks, `scripts/bench/run.mjs`, one run each side. Opus 5.5: $2.741, 2.38
 
 ## Evidence
 
-- Usage: 14 days of Claude Code transcripts on the PC, 4,481 calls (read-only scan by the four-stacks thread, 2026-12-12). Cache writes were not reported, so the USD figures below cover cache reads and output only.
+- Usage: 14 days of Claude Code transcripts on the local machine, 4,481 calls (read-only scan by the four-stacks thread, 2026-12-12). Cache writes were not reported, so the USD figures below cover cache reads and output only.
 - Prices: platform.claude.com/docs/en/about-claude/pricing, read 2026-12-12. Same as `PRICES` in `src/models.ts`.
 - Benchmark: `docs/integrations/BENCHMARK_RESULTS.md` (branch claude/project-thread-j3k6gv). Eight tasks with GIDEON on Sonnet cost $1.36 and scored full marks on 6 of 8.
 

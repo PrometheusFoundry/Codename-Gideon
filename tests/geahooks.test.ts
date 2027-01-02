@@ -23,15 +23,15 @@ test("an unknown kind is refused", () => assert.throws(() => buildProposal("depl
 test("the same event is not proposed twice while one is open, but a decided one does not block", () => {
   const a = buildProposal("pr-event", { number: "5", action: "opened" }, T), b = buildProposal("pr-event", { number: "5", action: "synchronize" }, new Date(T.getTime() + 5000));
   assert.equal(isDuplicate([a], b), true);
-  assert.equal(isDuplicate([decide(a, "rejected", "Mubeen", T)], b), false);
+  assert.equal(isDuplicate([decide(a, "rejected", "maintainer", T)], b), false);
   assert.equal(isDuplicate([a], buildProposal("pr-event", { number: "6" }, T)), false);
 });
 test("a decision needs a name, only moves a proposed item, and records who and when", () => {
   const p = buildProposal("garden-due", {}, T);
   assert.throws(() => decide(p, "approved", "", T), /--by/);
   assert.throws(() => decide(p, "maybe", "M", T), /approved/);
-  const d = decide(p, "approved", "Mubeen", T);
-  assert.equal(d.status, "approved"); assert.equal(d.decidedBy, "Mubeen"); assert.equal(d.decidedAt, T.toISOString());
+  const d = decide(p, "approved", "maintainer", T);
+  assert.equal(d.status, "approved"); assert.equal(d.decidedBy, "maintainer"); assert.equal(d.decidedAt, T.toISOString());
   assert.equal(d.autoRun, false); assert.throws(() => decide(d, "rejected", "M", T), /already approved/);
 });
 test("a tampered proposal that claims it can auto-run or carries another command is invalid", () => {
@@ -72,8 +72,8 @@ test("CLI: decide is refused without a terminal, and works only when explicitly 
   const { root, run } = cli();
   run("propose", "pr-event", "--number", "7");
   const id = readdirSync(join(root, ".gea", "proposals"))[0].replace(".json", "");
-  const r = run("decide", id, "approved", "--by", "Mubeen"); assert.equal(r.status, 2); assert.match(r.stderr, /interactive terminal/);
+  const r = run("decide", id, "approved", "--by", "maintainer"); assert.equal(r.status, 2); assert.match(r.stderr, /interactive terminal/);
   assert.equal(JSON.parse(rf(join(root, ".gea", "proposals", `${id}.json`), "utf8")).status, "proposed");
-  const ok = spawnSync(process.execPath, [join(root, "scripts", "gea.mjs"), "decide", id, "approved", "--by", "Mubeen"], { cwd: root, encoding: "utf8", env: { ...process.env, GEA_ALLOW_NONINTERACTIVE_DECIDE: "1" } });
+  const ok = spawnSync(process.execPath, [join(root, "scripts", "gea.mjs"), "decide", id, "approved", "--by", "maintainer"], { cwd: root, encoding: "utf8", env: { ...process.env, GEA_ALLOW_NONINTERACTIVE_DECIDE: "1" } });
   assert.equal(ok.status, 0); assert.equal(JSON.parse(rf(join(root, ".gea", "proposals", `${id}.json`), "utf8")).status, "approved");
 });

@@ -32,6 +32,6 @@ Note: `.claude/` can't be written by remote tools, so the verify skill, the stew
 - **Revert-rate and availability dashboards, daily outer loop** (1): needs a merge volume Gideon doesn't have; revisit if PR volume grows.
 - **LLM "needs a human?" classifier tuned on held-out history** (1): the pipeline's approver already asks this; there is no labelled incident history to tune on. The deterministic path list was added instead.
 - **Enforcing Approvals, enabling Code Review / PR Steward, branch protection** (3): paid Team/Enterprise settings in GitHub and the Claude admin UI that only the maintainer can turn on.
-- **`/doctor prompt-audit` and `/claude-api harness-audit`** (2): interactive Claude Code commands; the maintainer runs them in a terminal on the PC (`claude update`, `claude`, then `/doctor prompt-audit` in this repo).
+- **`/doctor prompt-audit` and `/claude-api harness-audit`** (2): interactive Claude Code commands; the maintainer runs them in a terminal on the local machine (`claude update`, `claude`, then `/doctor prompt-audit` in this repo).
 - **Removing mandatory delegation from GIDEON** (2): the post measured delegation within one model. In Gideon delegation moves work from Opus to Haiku/Sonnet, which is the cost saving, so it stays. The separate "all 17 agents in every wave" rule is the maintainer's call (asked 2026-12-11).
 - **Minimal startup path** (1): worth a dedicated boot-robustness pass; not done here.

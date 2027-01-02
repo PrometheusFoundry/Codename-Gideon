@@ -275,6 +275,7 @@
           <label class="check"><input type="checkbox" name="requireGea" /> Require a GEA record: a code-changing task cannot count as verified without a trusted evidence record (off = a warning only)</label>
           <label class="check"><input type="checkbox" name="requireIndependent" /> Require an independent reviewer: a risky code change cannot count as verified when its reviewer is the coder's model family (off = a warning only)</label>
           <label class="check"><input type="checkbox" name="failover" /> When Claude is capped or down, move GIDEON to the free models on its own</label>
+          <label class="check"><input type="checkbox" name="internalReview" /> Internal review: for big design, security or irreversible decisions, GIDEON asks one independent read-only reviewer to challenge the plan before accepting it. One round, GIDEON decides. Off by default.</label>
           <label class="check"><input type="checkbox" name="engineeringLayer" /> Engineering layer (in development): turns on the command guard for Claude consoles (blocks recursive delete of a root or protected path, force push, git reset --hard, git clean -f; needs Claude Code 2.1.295 or later; applies to consoles started after you save), runs the completion gates, and logs gaps in plans and handoffs. Agent briefs have their own switches below</label>
           <div class="row"><button type="button" id="testModels">Test models</button><small class="hint grow" id="testModelsOut"></small></div>
         </fieldset>

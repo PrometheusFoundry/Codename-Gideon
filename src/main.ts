@@ -3241,6 +3241,7 @@ function missionHost(b: Board, o: Node): MissionHost {
     taskTokens: () => Number(settings().taskTokens) || 0,
     spentToday: (day) => state.boards.flatMap((x) => x.nodes).reduce((a, x) => { const sp = x.kind === "mission" ? (x.data as any)?.spent : undefined; return a + (sp?.day === day ? sp.tokens : 0); }, 0),
     engineering: () => !!settings().engineeringLayer,
+    internalReview: () => !!settings().internalReview,
     requireGea: () => !!settings().requireGea,
     requireIndependent: () => !!settings().requireIndependent,
     engineeringOff: () => briefsOff(settings(), MANIFESTS),

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { challengeBrief, decisionRecord, MAX_CHALLENGE_ROUNDS, parseChallenge, reviewNeeded, suggest } from "../src/internalreview.ts";
+import { challengeHint, challengeBrief, decisionRecord, MAX_CHALLENGE_ROUNDS, parseChallenge, reviewNeeded, suggest } from "../src/internalreview.ts";
 
 test("reviewNeeded: small edits and plain code risk do not start a debate", () => {
   assert.equal(reviewNeeded("fix a typo in the README").needed, false);
@@ -47,4 +47,13 @@ test("decisionRecord names GIDEON as the decider and keeps dissent", () => {
   const c = parseChallenge("VERDICT: FINDINGS\n1. [important] x - y | SPECULATIVE");
   const md = decisionRecord({ task: "Pick a store", proposer: "ATLAS", challenger: "CRITIC", challenge: c, decision: "revise", rationale: "Evidence is thin.", at: "2027-01-02", dissent: "ATLAS prefers option B" });
   assert.match(md, /made by GIDEON/); assert.match(md, /Dissent kept/); assert.match(md, /\[important\] x: y \(SPECULATIVE\)/);
+});
+
+test("challengeHint: empty when off or when the task has no decision; one line when on and a real decision", () => {
+  const big = "Redesign the permission model: replace the approval engine across src/scope.ts, src/approval.ts, src/cmdguard.ts and src/mission.ts, with a schema migration";
+  assert.equal(challengeHint(big, false), "");
+  assert.equal(challengeHint("fix a typo in the readme", true), "");
+  const h = challengeHint(big, true);
+  assert.ok(h.includes("Internal review") && h.includes("ONE independent"));
+  assert.ok(!h.includes("\n"));
 });

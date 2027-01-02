@@ -1564,7 +1564,15 @@ button.gdAgentRow:hover, button.gdExec:hover { background: var(--panel-3); }
 .gdOrb.o-needs { --c: var(--needs); }
 .gdOrb.o-error { --c: var(--bad); }
 .gdOrb.o-done { --c: var(--ok); }
+.gdOrb.o-delegating { --c: var(--work); }
+.gdOrb.o-verifying { --c: var(--accent); }
+.gdOrb.o-listening { --c: var(--info); }
+.gdOrb.o-speaking { --c: var(--ok); }
 .gdOrb.o-idle .oR, .gdOrb.o-done .oR { animation: none; }
+.gdOrb.o-delegating .oR { animation: agSpin 1.1s linear infinite; } .gdOrb.o-delegating .oR.b { animation: agPing 1.4s ease-out infinite; border-color: var(--c); }
+.gdOrb.o-verifying .oR { animation: agSpin 2.6s linear infinite reverse; } .gdOrb.o-verifying .oR.b { animation: none; border-color: var(--c); opacity: .5; }
+.gdOrb.o-listening .oR { animation: agPing 2.2s ease-out infinite; border-color: var(--c); } .gdOrb.o-listening .oR.b { animation: agPing 2.2s ease-out 1.1s infinite; border-color: var(--c); }
+.gdOrb.o-speaking .oR { animation: none; } .gdOrb.o-speaking .oC { animation-duration: .7s; }
 .gdOrb.o-thinking .oR { animation: agSpin 3.6s linear infinite; } .gdOrb.o-thinking .oR.b { animation: agSpin 5.4s linear infinite reverse; }
 .gdOrb.o-working .oR { animation: agSpin 1.1s linear infinite; } .gdOrb.o-working .oR.b { animation: agSpin 1.7s linear infinite reverse; }
 .gdOrb.o-working .oC { animation-duration: 1.2s; }
@@ -1581,7 +1589,7 @@ button.gdAgentRow:hover, button.gdExec:hover { background: var(--panel-3); }
 .agTop { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; width: 100%; padding: 4px 14px 10px; }
 .agHeadT h3 { margin: 0; font-size: 15px; }
 .agHeadT small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
-.agHeadT small.o-working { color: var(--work); } .agHeadT small.o-needs { color: var(--needs); } .agHeadT small.o-error { color: var(--bad); } .agHeadT small.o-thinking { color: var(--info); }
+.agHeadT small.o-working { color: var(--work); } .agHeadT small.o-needs { color: var(--needs); } .agHeadT small.o-error { color: var(--bad); } .agHeadT small.o-thinking, .agHeadT small.o-listening { color: var(--info); } .agHeadT small.o-delegating { color: var(--work); } .agHeadT small.o-verifying { color: var(--accent); } .agHeadT small.o-speaking { color: var(--ok); }
 .agChips { display: flex; gap: 6px; flex-wrap: wrap; }
 .agChip { padding: 4px 12px; border-radius: var(--r-pill); font-size: 12px; color: var(--ink-soft); }
 .agChip.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); }

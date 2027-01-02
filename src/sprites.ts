@@ -97,10 +97,24 @@ export function sprite(p: Persona, state: SpriteState, size = 40): string {
 }
 
 // ---------- GIDEON's state orb (reusable). Pure CSS: styles live under "Agents and knowledge (wave 2)" in styles.css. ----------
-export type OrbState = "idle" | "thinking" | "working" | "needs" | "error" | "done";
-const ORB_TXT: Record<OrbState, string> = { idle: "Idle", thinking: "Thinking", working: "Working", needs: "Needs you", error: "Error", done: "Done" };
+export type OrbState = "idle" | "thinking" | "working" | "delegating" | "verifying" | "listening" | "speaking" | "needs" | "error" | "done";
+export const ORB_TXT: Record<OrbState, string> = { idle: "Idle", thinking: "Thinking", working: "Working", delegating: "Delegating", verifying: "Verifying", listening: "Listening", speaking: "Speaking", needs: "Needs you", error: "Error", done: "Done" };
 /** Maps a hive CellState onto an orb state (queued reads as thinking). */
 export const orbState = (s: string): OrbState => (({ running: "working", queued: "thinking", waiting: "needs", failed: "error", done: "done" }) as Record<string, OrbState>)[s] ?? "idle";
+const VERIFIERS = ["sentinel", "critic", "aegis"], NOT_WORKERS = new Set(["gideon", "standby", "scribe", ...VERIFIERS]);
+/** GIDEON's orb from facts Gideon really has: the crew's hive states and the voice state machine. Nothing here is guessed.
+ * Only these sources drive the extra states: delegating = GIDEON runs while a specialist sub-agent runs; verifying = a verifier
+ * (SENTINEL, CRITIC, AEGIS) is running or queued; listening / speaking / thinking(transcribing) = the voice state. Order = urgency. */
+export function gideonOrb(crew: Record<string, { state: string }>, voice = "off"): OrbState {
+  const st = (id: string) => crew[id]?.state ?? "idle", base = orbState(st("gideon"));
+  if (base === "needs" || base === "error") return base;
+  if (voice === "listening") return "listening";
+  if (voice === "speaking") return "speaking";
+  if (VERIFIERS.some((v) => st(v) === "running" || st(v) === "queued")) return "verifying";
+  if (base === "working") return Object.keys(crew).some((k) => !NOT_WORKERS.has(k) && st(k) === "running") ? "delegating" : "working";
+  if (base === "idle" && (voice === "transcribing" || voice === "thinking")) return "thinking";
+  return base;
+}
 /** One animated orb as an HTML string. `size` is CSS pixels. Motion is switched off by prefers-reduced-motion (the colour still shows the state). */
 export const orbHtml = (state: OrbState = "idle", size = 56) =>
   `<span class="gdOrb o-${state}" style="--s:${size}px" role="img" aria-label="GIDEON: ${ORB_TXT[state]}"><i class="oR"></i><i class="oR b"></i><i class="oC"></i></span>`;

@@ -25,7 +25,7 @@ const steps = [
   ["tests", node, ["--test", "--experimental-strip-types", "tests/*.test.ts"]],
   ...(fast ? [] : [
     ["vite build", node, [bin("vite/bin/vite.js"), "build"]],
-    ["rust tests", "cargo", ["test", "--manifest-path", join("src-tauri", "Cargo.toml"), "-p", "gideon-core"]],
+    ["rust tests", "cargo", ["test", "--manifest-path", join("src-tauri", "Cargo.toml"), "-p", "gideon-core", "-p", "gideon-agentd"]],
   ]),
 ];
 

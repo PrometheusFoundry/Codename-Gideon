@@ -1,6 +1,6 @@
 # DESIGN.md — how Gideon looks and feels
 
-Read by ATLAS (and FORGE on UI work) before any visual change. `AGENTS.md` says how Gideon is built; this file says
+Read by MUSE (and FORGE on UI work; ATLAS for structure) before any visual change. `AGENTS.md` says how Gideon is built; this file says
 how it should look. Source of truth for values is `src/styles.css` `:root`; if this file and the CSS disagree, the CSS
 wins and this file is fixed. `tests/design-tokens.test.ts` checks the text contrast tokens against the CSS.
 Format follows the DESIGN.md convention (VoltAgent/awesome-design-md); content is Gideon's own.
@@ -47,7 +47,7 @@ Never add a colour outside these tokens. Never rely on colour alone: pair it wit
 - One job per screen region. The first row of a page answers "is anything waiting on me, is anything running". Show state that exists; hide chips that only say "unavailable".
 
 ## Working on design
-Design work follows `docs/design/workflow.md`, checks work against `docs/design/review-checklist.md`, runs `npm run design:check` (anti-slop ratchet) and searches `docs/design/library/` before outside research.
+MUSE's design work follows `docs/design/workflow.md`, checks work against `docs/design/review-checklist.md`, runs `npm run design:check` (anti-slop ratchet) and searches `docs/design/library/` before outside research.
 
 ## Motion
 - Tokens: `--dur-fast` 90ms, `--dur` 120ms, `--dur-slow` 240ms; `--ease` (out) and `--ease-io`; `--stagger` 24ms; `--move` 6px; `--press` .98.

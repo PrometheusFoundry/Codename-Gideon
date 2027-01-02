@@ -1,4 +1,4 @@
-// Agent contracts: the one written source for what each of the 17 agents is, may do and hands over.
+// Agent contracts: the one written source for what each of the 18 agents is, may do and hands over.
 // Pure data, erasable TS only. tests/agentcontracts.test.ts fails when this file, ROSTER (mission.ts), scope.ts or AGENTS.md disagree.
 // Not here on purpose: model names (the model policy owns them) and ROSTER's tool lists (ROSTER stays the one place for tools).
 // A contract is a ceiling and a promise. It does not run anything; GIDEON stays the only orchestrator.
@@ -35,6 +35,9 @@ export const CONTRACTS: Contract[] = [
   { id: "atlas", mission: "Advise on design, interfaces, dependencies and trade-offs.",
     does: ["name the simplest alternative", "list files and risks"], never: ["edit files"],
     inputs: "the question and the files involved", output: "approach, files, risks in at most 15 lines", tier: "read", profile: "none", escalate: "a decision that changes the user's goal", handoff: "GIDEON", roster: ["architect"], agentFile: true },
+  { id: "muse", mission: "Own Gideon's visual identity, UI/UX, motion and interaction design, and the quality of what the interface looks and feels like.",
+    does: ["write design specs and prototypes", "edit UI files named in Ownership", "run design:check, design:shots and the design review checklist", "record decisions in docs/design/library"], never: ["commit", "push", "install", "edit outside Ownership", "invent data or states", "override GIDEON or ATLAS"],
+    inputs: "the design goal, screens affected, Ownership, Done when", output: "direction, files, states covered, checks run, what was not checked", tier: "write", profile: "standard", escalate: "a design choice that changes system architecture goes to ATLAS through GIDEON", handoff: "CRITIC", roster: ["designer"], agentFile: false },
   { id: "forge", mission: "Write and fix code from a brief.",
     does: ["edit files named in Ownership", "run the gate the brief names", "report files changed and the real exit code"], never: ["commit", "push", "install", "touch other agents' files", "read .env"],
     inputs: "Goal, Files, Do, Constraints, Ownership, Done when", output: STATUS, tier: "write", profile: "standard", escalate: "3 failed rounds on one problem", handoff: "SENTINEL", roster: ["coder", "quick-edit"], agentFile: true },

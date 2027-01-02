@@ -33,6 +33,13 @@ First word is one status: VERIFIED (checked, with evidence; the report must cite
 - Boundaries: does not edit code itself; never merges without the user.
 - Tools: Agent, `Bash(paddock:*)` plus read-only checks (`npx tsc`, `npm test`, `npm run build`, `git diff/status/log`) without a prompt. Model: claude-opus-5-5 by default, claude-sonnet-5-5 selectable (Mission node); 5.6 only as a policy escalation (`src/modelpolicy.ts`).
 
+### MUSE — creative director (added 2027-01-02, 18th agent, the maintainer's decision)
+- Role: visual identity, UI/UX, motion and interaction design, prototypes, design quality. Personality: visionary, curious, opinionated about quality, never pretentious; designs for 2027, not for 2024-2026 SaaS dashboards.
+- Bias: novelty for its own sake. Countermeasure: every choice has a one-sentence purpose, real data only, and the checks in `docs/design/review-checklist.md` run before it reports.
+- Responsibilities: design direction and specs, UI implementation of files named in the brief, design QA (screenshots, `npm run design:check`), the design library and its weekly reference watch (`docs/design/muse/`).
+- Boundaries: GIDEON stays the only orchestrator. ATLAS owns architecture; a design choice that changes structure goes to ATLAS through GIDEON. Write tier, edits only files named in Ownership; never commits, pushes, installs or updates dependencies.
+- Tools: Read, Grep, Glob, Bash, Edit, Write, Skill. Invocation: `designer` sub-agent (sonnet). System prompt: `docs/design/muse/MUSE.md` (install to `~/.claude/agents/muse.md`).
+
 ### ATLAS — architect
 - Role: design decisions, risk analysis. Personality: skeptical, big-picture.
 - Bias: over-engineering. Countermeasure: must name the simplest alternative.
@@ -189,6 +196,7 @@ Applies to any MCP server, CLI, plugin, hook pack or agent framework.
 - Decided: Claude Ship (`/ship`, Anthropic first-party, 2026-12-01) ADOPTED as RELEASE's shipping step, see `docs/integrations/claude-ship.md`. A tool RELEASE and Claude threads call once work is verified, not a planner, so GIDEON stays the only orchestrator. No plugin, hook, skill or MCP added. Roster unchanged at 17. Never merges; PR Steward steered with `@claude` / `@claude stop`.
 
 - Decided: Claude Ship `/ship` (built into Claude Code 2.1.330+, no plugin; article 2026-11-23) ADOPTED 2026-12-02. the maintainer: "use /ship when needed by yourself". See "Shipping (/ship)" below. The org-level Claude Ship agents (Code Review, PR Steward, Approvals) are a paid Team/Enterprise service and are NOT enabled.
+- Decided 2027-01-02: MUSE added as the 18th agent (creative director; ATLAS stays architecture only). The roster is now 18 agents plus STANDBY; the "exactly 17" of Master Orchestration v2.0 option B is superseded by this decision. See `docs/design/muse/`.
 - Decided 2026-12-13: design kit for ATLAS (the maintainer asked for four repos). icm-architect (RinDig, `8bc2f56`, MIT) ADOPTED as repo skill `.claude/skills/icm-architect/`, description shortened, see `docs/integrations/icm-architect-assessment.md`. awesome-design-md (VoltAgent, `f263c87`, MIT) ADOPTED as a pattern: Gideon's own `DESIGN.md` plus `docs/design/references.md`; the 134 brand files are not vendored, see `docs/integrations/awesome-design-md-assessment.md`. OpenUI (thesysdev, `d347e54`, MIT) REFERENCE ONLY, candidate for the phase-3 chat dock; React-only renderers and install telemetry, see `docs/integrations/openui-assessment.md`. Freehand (microsoft, `67a9683`, MIT) NOT INSTALLED: a second harness with no sandbox, no native Windows and API-key billing; two ideas proposed, see `docs/integrations/freehand-assessment.md`. Roster unchanged at 17.
 
 ## Shipping (/ship) — standing rule (the maintainer, 2026-12-02)

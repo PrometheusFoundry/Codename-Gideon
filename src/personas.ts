@@ -1,4 +1,4 @@
-// The agent crew: eighteen named personas (from the maintainer's character sheet, 2026-10-25) that every agent, sub-agent
+// The agent crew: nineteen named personas (eighteen agents and STANDBY) (from the maintainer's character sheet, 2026-10-25) that every agent, sub-agent
 // type, pipeline stage and Claude thread maps onto. Pure data, so the hive, the flow and the tests share one source.
 
 import { CLAUDE_DEFAULTS } from "./models.ts";
@@ -34,6 +34,7 @@ export const PERSONAS: Persona[] = [
   { id: "evolve", num: 15, name: "EVOLVE", title: "Continuous Improvement", usage: "Performance retrospectives, process improvement, prompt optimization, team evolution.", model: CLAUDE_DEFAULTS.sonnet, head: "long", torso: "suit", skin: LIGHT, hairC: "#1e1612", outfit: ["#24262b", "#17181c", "#3a3d44"], accent: "#3fc1d9", extras: ["visor"] },
   { id: "oracle", num: 16, name: "ORACLE", title: "Research & Evidence", usage: "Technical research, documentation search, version analysis.", roster: "Explore", head: "bald", torso: "armor", skin: PALE, hairC: "#c99c7d", outfit: WHITE, accent: "#3fc1d9", extras: ["implants"] },
   { id: "vector", num: 17, name: "VECTOR", title: "Performance", usage: "Profiling, bottleneck analysis, resource optimization.", model: CLAUDE_DEFAULTS.sonnet, head: "helmet", torso: "armor", skin: LIGHT, hairC: "#9aa2ab", outfit: STEEL, accent: "#3fc1d9", eye: "#e6fbff", extras: [] },
+  { id: "muse", num: 19, name: "MUSE", title: "Creative Director", usage: "Visual identity, UI/UX, motion and interaction design, design quality.", roster: "designer", head: "long", torso: "suit", skin: PALE, hairC: "#2a2f3a", outfit: ["#3a4150", "#2a303c", "#6b7a92"], accent: "#d8b98a", eye: "#7fd6ff", extras: ["visor", "orbit"] },
   { id: "standby", num: 18, name: "STANDBY", title: "Unassigned", usage: "Custom specialist integration. Agents Gideon can't place yet land here.", head: "short", torso: "armor", skin: LIGHT, hairC: "#000", outfit: STEEL, accent: "#3f8fd9", extras: [], ghost: true },
 ];
 export const PERSONA = Object.fromEntries(PERSONAS.map((p) => [p.id, p])) as Record<string, Persona>;
@@ -55,7 +56,8 @@ const RULES: [RegExp, string][] = [
   [/transcrib|decompos|requirement|spec|subtask|breakdown/i, "transcriber"],
   [/safo|workflow|steward|register|tracking/i, "safo"],
   [/evolve|improv|retro|prompt/i, "evolve"],
-  [/architect|atlas|design|^ui$|^ux$|\bplan/i, "atlas"],
+  [/muse|design|creative|typograph|animation|motion|^ui$|^ux$/i, "muse"],
+  [/architect|atlas|\bplan/i, "atlas"],
   [/explore|research|search|oracle|evidence|investig/i, "oracle"],
   [/doc|scribe|writer|handoff|knowledge|note/i, "scribe"],
   [/code|build|implement|edit|forge|general|engineer|dev/i, "forge"],

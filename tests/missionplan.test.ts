@@ -17,10 +17,10 @@ const plan = (segs: Seg[], c = ctx()) => buildPlan(toRequest(segs), c);
 
 test("every roster agent is offered, plus BUGHUNTER; STANDBY is not an agent", () => {
   const a = agentFacts(PERSONAS, roster);
-  assert.equal(a.length, 18);
+  assert.equal(a.length, 19);
   assert.ok(a.some((x) => x.id === "bughunter" && x.readOnly && x.helper && x.tier === "read"));
   assert.ok(!a.some((x) => x.id === "standby"));
-  for (const id of ["gideon", "safo", "dispatch", "atlas", "forge", "sentinel", "critic", "aegis", "sherlock", "scribe", "phoenix", "transcriber", "integrator", "release", "evolve", "oracle", "vector"]) assert.ok(a.some((x) => x.id === id), id);
+  for (const id of ["gideon", "safo", "dispatch", "atlas", "forge", "sentinel", "critic", "aegis", "sherlock", "scribe", "phoenix", "transcriber", "integrator", "release", "evolve", "oracle", "vector", "muse"]) assert.ok(a.some((x) => x.id === id), id);
 });
 test("a live fact can never raise an agent's tier", () => {
   const a = agentFacts(PERSONAS, roster, { atlas: { tier: "full" } });

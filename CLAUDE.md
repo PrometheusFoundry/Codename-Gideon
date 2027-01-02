@@ -42,7 +42,7 @@ Use the `eli5` skill (`~/.claude/skills/eli5`, MIT, `docs/third-party/NOTICE-eli
 - UI follows the client OS palette. Command palette: Ctrl+Shift+P.
 
 ## Gideon parameters
-General routing, token and approval rules are in the global file and not repeated here. Operating spec: `docs/master-orchestration-v2.md` (17 agents, approved 2026-10-25). Registry and provider details: `AGENTS.md`. Full agent cards: `docs/claude-md-gideon-parameters.md`.
+General routing, token and approval rules are in the global file and not repeated here. Operating spec: `docs/master-orchestration-v2.md` (18 agents, approved 2026-10-25). Registry and provider details: `AGENTS.md`. Full agent cards: `docs/claude-md-gideon-parameters.md`.
 
 ### Agents and skills
 GIDEON (main session) plus 16 named agents in `~/.claude/agents/`, for Claude Code sessions. Pass the model in the agent's row on every Agent call; pass sonnet for a haiku row only after a haiku attempt at the same step failed, and say so. Missions inside the app use a different mapping (see below). "Always" skills load on every run; "when needed" skills have triggers in `~/.claude/agents/<name>.md`, at most two per task. Name a skill in the brief to force it.
@@ -50,6 +50,7 @@ GIDEON (main session) plus 16 named agents in `~/.claude/agents/`, for Claude Co
 | Agent | Model | Use for | Not for | Skills: always | Skills: when needed |
 |---|---|---|---|---|---|
 | ATLAS | sonnet | design, interfaces, trade-offs; UI looks per `DESIGN.md` | edits | improve-codebase-architecture, ponytail | module-map, aegis-threat-model, decision-gate-ops, icm-architect (repo skill) |
+| MUSE | sonnet | creative direction, UI/UX, motion and interaction design, design QA; follows `docs/design/workflow.md` and `docs/design/review-checklist.md` | architecture (ATLAS), commits, installs | ponytail | emil-design-eng, icm-architect (repo skill) |
 | FORGE | sonnet | features, fixes, non-trivial edits; builds UI from a design spec (`docs/design/workflow.md`) | commits, installs, files outside the brief | ponytail, tdd, verification-before-completion | systematic-debugging, receiving-code-review, aegis-untrusted-input, webapp-testing, emil-design-eng |
 | SHERLOCK | sonnet | failing tests, crashes | fixing before the cause is shown | systematic-debugging | module-map, tdd, verification-before-completion |
 | AEGIS | sonnet | secrets, network, subprocess, paths, dependencies | edits, touching keys | aegis-threat-model, aegis-untrusted-input | security-checklist, skill-inspector, mcp-audit, security-audit (repo skill), ai-security (repo skill) |

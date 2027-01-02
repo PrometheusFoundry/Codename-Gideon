@@ -58,7 +58,7 @@ export const tierFromTools = (tools: readonly unknown[]): Tier => {
  *  Claude Code already refuses a tool that is not on a role's list, so this is a guard against drift (someone adding Bash to Explore), not a runtime check. */
 export const ROLE_TIER: Record<string, Tier> = {
   Explore: "read", architect: "read",
-  "quick-edit": "write", coder: "write", tester: "write", reviewer: "write", debugger: "write", security: "write", docs: "write",
+  designer: "write", "quick-edit": "write", coder: "write", tester: "write", reviewer: "write", debugger: "write", security: "write", docs: "write",
   researcher: "full", // WebSearch and WebFetch are network actions
 };
 

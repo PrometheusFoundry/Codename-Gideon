@@ -150,6 +150,14 @@ const PROPS: Record<string, Prop> = {
       cube(52, 62); cube(58, 62); cube(55, 56 - (on ? Math.round(2 + 2 * Math.sin(t * (use ? 4 : 1.5))) : 0));
     },
   },
+  muse: {
+    back: (c) => { R(c, 44, 12, 34, 24, "#0d1218"); R(c, 44, 12, 34, 1, "#3a4452"); R(c, 44, 35, 34, 1, "#3a4452"); R(c, 50, 68, 22, 2, "#4a5362"); R(c, 52, 70, 2, 6, "#2f3742"); R(c, 68, 70, 2, 6, "#2f3742"); },
+    live: (c, p, t, on, use) => { // a wall of drifting mood tiles and a floating holo panel; both move only while designing
+      for (let i = 0; i < 6; i++) { const x = 47 + (i % 3) * 10, y = 16 + Math.floor(i / 3) * 9, hue = (i + (on ? Math.floor(t * 1.5) : 0)) % 3; R(c, x, y, 8, 7, mix(["#7fd6ff", p.accent, "#8fa6ff"][hue], "#000000", on ? 0.45 : 0.72)); }
+      const lift = on ? Math.round(1 + Math.sin(t * (use ? 3.5 : 1.4))) : 0;
+      R(c, 54, 56 - lift, 14, 8, mix("#7fd6ff", "#000000", 0.7)); R(c, 54, 56 - lift, 14, 1, "#7fd6ff"); R(c, 54, 63 - lift, 14, 1, "#7fd6ff"); R(c, 54, 56 - lift, 1, 8, "#7fd6ff"); R(c, 67, 56 - lift, 1, 8, "#7fd6ff");
+    },
+  },
   forge: {
     back: (c) => { R(c, 66, 46, 14, 30, "#2a1f1a"); R(c, 68, 56, 10, 12, "#140c08"); R(c, 52, 70, 12, 2, "#4a4f57"); R(c, 55, 72, 6, 4, "#33373d"); R(c, 50, 68, 16, 2, "#5d646d"); },
     live: (c, _p, t, on, use) => { // furnace flicker, glowing block on the anvil, sparks on each hammer blow

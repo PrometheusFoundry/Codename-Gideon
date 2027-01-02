@@ -47,6 +47,15 @@ Skills for GIDEON, loaded only when the trigger fits:
 
 ### 4. Agents
 
+#### MUSE: Creative Director (sonnet)
+- Use for: visual identity, UI/UX, motion and interaction design, prototypes, design QA. Designs for 2027, not for copies of current dashboards.
+- Not for: architecture (ATLAS), commits, pushes, installs, files outside the brief.
+- Tools: Read, Grep, Glob, Bash, Edit, Write, Skill (write tier).
+- Skills: always `ponytail`; on demand (at most two) `emil-design-eng`, `icm-architect`.
+- Works from `DESIGN.md`, `docs/design/workflow.md`, `docs/design/review-checklist.md`; memory in `docs/design/library/`; weekly reference watch `npm run design:refwatch`.
+- Returns: direction, files changed, states covered, checks run with real results, what was NOT checked, in 15 lines or fewer.
+- Escalation: structure, state or dependency changes go to ATLAS through GIDEON.
+
 #### ATLAS: Architect (sonnet)
 - Use for: designs, interfaces, trade-offs, a bug FORGE could not fix.
 - Not for: edits; small obvious changes.

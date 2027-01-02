@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "note": "MUSE design reference repositories, watched weekly (npm run design:refwatch). Every name here was checked to exist on 2027-01-02 (see library/resources.md). Unresolved: the user's list had truncated links for the motion-studio collection (flohoeller/aff, remotion-dev/r); they were resolved to affectui and remotion by prefix match and must be confirmed. Other truncated or OpenAI, LottieFiles entries are NOT added until the original URLs are recovered.",
+  "repos": [
+    {
+      "name": "flohoeller/affectui",
+      "area": "agent UI patterns"
+    },
+    {
+      "name": "BoardUI/boardui",
+      "area": "agentic dashboard composition"
+    },
+    {
+      "name": "starc007/ui-components",
+      "area": "component patterns"
+    },
+    {
+      "name": "thesysdev/openui",
+      "area": "generative UI"
+    },
+    {
+      "name": "motiondivision/motion",
+      "area": "motion"
+    },
+    {
+      "name": "greensock/GSAP",
+      "area": "motion timelines"
+    },
+    {
+      "name": "mrdoob/three.js",
+      "area": "3D"
+    },
+    {
+      "name": "remotion-dev/remotion",
+      "area": "video and motion assets"
+    },
+    {
+      "name": "clauderic/dnd-kit",
+      "area": "drag and drop"
+    },
+    {
+      "name": "gre/bezier-easing",
+      "area": "easing"
+    },
+    {
+      "name": "DavidHDev/react-bits",
+      "area": "animated components"
+    },
+    {
+      "name": "imskyleen/animate-ui",
+      "area": "animated components"
+    },
+    {
+      "name": "rdev/liquid-glass-react",
+      "area": "glass effect (reference only)"
+    },
+    {
+      "name": "magicuidesign/magicui",
+      "area": "components"
+    },
+    {
+      "name": "barvian/number-flow",
+      "area": "animated numbers"
+    },
+    {
+      "name": "rolldot/rolldot",
+      "area": "motion templates"
+    },
+    {
+      "name": "pbakaus/impeccable",
+      "area": "anti-slop detector"
+    },
+    {
+      "name": "emilkowalski/skills",
+      "area": "UI polish skills"
+    }
+  ]
+}

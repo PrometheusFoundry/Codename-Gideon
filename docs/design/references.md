@@ -1,6 +1,6 @@
 # Design references (on demand only)
 
-For ATLAS when a UI question needs an outside pattern. Gideon's own rules are in `/DESIGN.md`; these are inspiration,
+For MUSE when a UI question needs an outside pattern. Gideon's own rules are in `/DESIGN.md`; these are inspiration,
 never a look to copy (no logos, brand fonts or signature colours).
 
 - Local copy: `C:\Users\user\.paddock\ext\awesome-design-md\design-md\<site>\DESIGN.md`

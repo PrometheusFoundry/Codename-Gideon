@@ -1,6 +1,6 @@
-# Design workflow (how a design task is handled)
+# Design workflow (how MUSE handles a design task)
 
-ATLAS stays the architecture agent (structure, technical approach). Design owner: NOT YET ASSIGNED (open decision: new design agent or a mode of an existing one). Until then the orchestrator picks who writes the spec; FORGE builds it, CRITIC reviews work it did not write, SENTINEL checks the running app.
+ATLAS stays the architecture agent (structure, technical approach). MUSE (creative director) owns design: direction, spec and UI implementation of the files named in the brief. ATLAS is consulted, through GIDEON, when a design choice changes structure. CRITIC reviews work it did not write; SENTINEL checks the running app.
 
 **Trivial change** (one token, one label, one spacing fix): do steps 1, 6, 7 only. No spec document.
 **Everything else:** all steps, but each is a few lines, not a report.

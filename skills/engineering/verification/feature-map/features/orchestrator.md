@@ -1,7 +1,7 @@
 ---
 id: orchestrator
 name: Orchestrator and Mission
-files: src/agents.ts, src/skillcontract.ts, src/agentstats.ts, src/workflow.ts, src/workflowstore.ts, src/workflowexec.ts, src/workflowio.ts, src/orchestrator.ts, src/mission.ts, src/router.ts, src/classify.ts, src/sessionclock.ts, src/stall.ts, src/liveness.ts, src/hive.ts, src/nodes.ts, src/provider.ts, src/providers.ts, src/contextpack.ts
+files: src/agents.ts, src/skillcontract.ts, src/agentstats.ts, src/workflow.ts, src/workflowstore.ts, src/workflowexec.ts, src/workflowio.ts, src/orchestrator.ts, src/mission.ts, src/router.ts, src/localtiers.ts, src/localfirst.ts, src/classify.ts, src/sessionclock.ts, src/stall.ts, src/liveness.ts, src/hive.ts, src/nodes.ts, src/provider.ts, src/providers.ts, src/contextpack.ts
 tests: tests/orchestrator-graph.test.ts, tests/mission-contract.test.ts, tests/router.test.ts, tests/classify.test.ts, tests/sessionclock.test.ts, tests/stall.test.ts, tests/liveness.test.ts, tests/hive.test.ts, tests/pipeline.test.ts, tests/provider.test.ts, tests/providers.test.ts, tests/contextpack.test.ts
 verify: node scripts/gea.mjs verify --profile quick --task orchestrator
 nav: overview, workflows, agents
@@ -26,6 +26,8 @@ GIDEON's planning, delegation and routing: Mission cards, the worker graph, the 
 - `src/orchestrator.ts`
 - `src/mission.ts`
 - `src/router.ts`
+- `src/localtiers.ts`
+- `src/localfirst.ts`
 - `src/provider.ts`
 - `src/classify.ts`
 - `src/sessionclock.ts`
@@ -37,7 +39,7 @@ GIDEON's planning, delegation and routing: Mission cards, the worker graph, the 
 
 ## How it works
 
-src/mission.ts holds ROSTER and the sub-agent contract; src/orchestrator.ts builds and runs the worker graph (fixGraph in src/taskstate.ts removes dependency cycles); src/router.ts picks the model tier; src/classify.ts gives a deterministic routing hint without a model call.
+src/mission.ts holds ROSTER and the sub-agent contract; src/orchestrator.ts builds and runs the worker graph (fixGraph in src/taskstate.ts removes dependency cycles); src/router.ts picks the model tier (src/localtiers.ts holds the local llama-server tiers for read-only jobs); src/classify.ts gives a deterministic routing hint without a model call.
 
 ## How to access
 

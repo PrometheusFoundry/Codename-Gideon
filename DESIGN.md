@@ -54,7 +54,7 @@ Never add a colour outside these tokens. Never rely on colour alone: pair it wit
 ## Components
 - Buttons: transparent with hairline; `.primary` = blue fill, white text, 600. Focus ring 2px accent, `:focus-visible` only.
 - Status dot: one of work / ok / needs / bad. GIDEON orb states (`sprites.ts`): idle, thinking, working, needs, error, done; a state is shown only when a real event drives it.
-- Crew art (pixel personas, `src/personas.ts`) is identity, not decoration. One portrait style per place; do not mix.
+- Crew art is identity, not decoration. Rule (2027-01): illustrated portraits (`src/assets/crew`) on full cards, pixel sprites (`src/personas.ts`) on one-line rows and small chips. Never both in one card.
 
 ## Do / Don't
 - Do: reuse tokens; one primary action per view; real state or "unknown"; empty states say what to do next.

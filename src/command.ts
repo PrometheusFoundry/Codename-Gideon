@@ -25,7 +25,7 @@ import { describeRun, type RunFile, checkSkills } from "./workflowstore";
 import { approve as wfApprove } from "./workflow";
 import { appendOutcome } from "./outlog";
 import { NODE_W, NODE_H, crewView, deriveFlow, deriveHives, toLangflow, type Hive } from "./hive";
-import { mountMatrix, type MatrixView } from "./matrix";
+import { mountMatrix, portrait, type MatrixView } from "./matrix";
 import { PERSONA, PERSONAS, personaModel } from "./personas";
 import { sprite, orbHtml, orbState } from "./sprites";
 import { mountCode, pickSession } from "./codesession";
@@ -769,7 +769,7 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
     const one = (p: (typeof PERSONAS)[number], compact: boolean) => {
       const m = crew[p.id], st = m?.state ?? "idle", on = st === "running" || st === "waiting", model = m?.model || personaModel(p, ROSTER), tag = m?.cardId ? "button" : "div", attr = m?.cardId ? ` data-inspect="${esc(m.cardId)}" title="Open details"` : "";
       if (compact) return `<${tag} class="gdAgent gdAgentRow${p.ghost ? " ghost" : ""}"${attr}>${sprite(p, st, 28)}<b>${esc(p.name)}</b><small class="gdRole">${esc(p.title)}</small><small class="mono mut">${esc(model || "none")}</small></${tag}>`;
-      return `<${tag} class="gdAgent${on ? " on" : ""}${p.ghost ? " ghost" : ""}"${attr}>${sprite(p, st, 40)}<div class="gdAgentText"><div class="top"><b>${esc(p.name)}</b><span class="gdPill ${pill[st][0]}">${pill[st][1]}</span></div><small class="gdRole">${esc(p.title)}</small><small class="gdDesc" title="${esc(p.usage)}">${esc(p.usage)}</small><small class="mut">Current task: ${esc(m?.task || "none")}</small><small class="mut">Model: ${esc(model || "none")}</small></div></${tag}>`;
+      return `<${tag} class="gdAgent${on ? " on" : ""}${p.ghost ? " ghost" : ""}"${attr}>${calm && portrait(p.id === "standby" ? "standby" : p.id) ? `<span class="agPort sm" style="--a:${p.accent}"><img src="${portrait(p.id)}" alt="" loading="lazy" /></span>` : sprite(p, st, 40)}<div class="gdAgentText"><div class="top"><b>${esc(p.name)}</b><span class="gdPill ${pill[st][0]}">${pill[st][1]}</span></div><small class="gdRole">${esc(p.title)}</small><small class="gdDesc" title="${esc(p.usage)}">${esc(p.usage)}</small><small class="mut">Current task: ${esc(m?.task || "none")}</small><small class="mut">Model: ${esc(model || "none")}</small></div></${tag}>`;
     };
     const g = crew.gideon?.state ?? "idle";
     if (calm) {

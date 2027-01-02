@@ -25,6 +25,9 @@
     "cleanup:report": "node scripts/cleanup-report.mjs",
     "event": "node scripts/eventlog.mjs",
     "skills:lint": "node scripts/skilllint.mjs",
+    "secscan": "node scripts/secscan.mjs",
+    "secscan:history": "node scripts/secscan.mjs --history --strict",
+    "hooks:install": "git config core.hooksPath .githooks",
     "harden": "npx -y bla-agents@3.7.0 harden .",
     "eval:routing": "npx -y promptfoo@0.127.0 eval -c evals/routing/promptfooconfig.yaml --env-file evals/routing/.env.promptfoo --no-cache",
     "scan:skills": "skillspector scan ../.claude/skill-proposals --recursive --no-llm"

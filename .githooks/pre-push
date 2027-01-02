@@ -1,0 +1,10 @@
+#!/bin/sh
+# Opt-in: git config core.hooksPath .githooks
+# stdin: <local ref> <local sha> <remote ref> <remote sha>
+zero=0000000000000000000000000000000000000000
+while read -r lref lsha rref rsha; do
+  [ "$lsha" = "$zero" ] && continue
+  if [ "$rsha" = "$zero" ]; then base=$(git merge-base "$lsha" origin/main 2>/dev/null || git rev-list --max-parents=0 "$lsha" | tail -1); else base=$rsha; fi
+  node scripts/secscan.mjs --range "$base..$lsha" || exit 1
+done
+exit 0

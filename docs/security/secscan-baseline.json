@@ -1,0 +1,7 @@
+[
+  {
+    "kind": "trufflehog:URI",
+    "where": "src-tauri/src/scope.rs @ bcc20e27",
+    "reason": "Fake credentials inside a unit test for URL-confusion checks (post_url_allowed). Reviewed 2027-01-02: no real secret."
+  }
+]

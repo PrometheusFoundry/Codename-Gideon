@@ -58,7 +58,7 @@ Not re-checked (still UNVERIFIED): every "Implemented, unverified" row elsewhere
 - **1A-2.** A workflow or mission killed mid-step restarts at that step. A finished step does not run twice (tested with the same effect id). The recovered state is checked against the repo before resuming.
 - **1A-3.** Restore asks first. It refuses staged or uncaptured work unless approved. It saves a `pre-restore` checkpoint. A failed restore rolls back (already tested in the pure module). The new Rust command accepts one fixed shape of arguments.
 - **1C-1.** The Activity view shows the log, newest first, with the chain status. It reads the file only; it never writes.
-- **1B.** One call path per provider. Claude, NVIDIA, Ollama and Antigravity keep working. A failing provider falls back as before (router tests plus provider contract tests).
+- **1B.** One call path per provider. Claude, NVIDIA, local model server and Antigravity keep working. A failing provider falls back as before (router tests plus provider contract tests).
 - **Every phase.** Tests added. `npm run gate` passes. GEA record written. Independent review by CRITIC. Roadmap row updated. Report written.
 
 ## 6. Decisions I need from you (not made by me)
@@ -69,7 +69,7 @@ Not re-checked (still UNVERIFIED): every "Implemented, unverified" row elsewhere
 
 ## 7. Progress log
 
-- 2026-12-27, 1A-1 built on `claude/phoenix-recovery`: read-only run log scan at start (`runlog::scan`, `runlog_scan`, `src/phoenix.ts`), palette command "Review interrupted actions". Gate PASS, GEA standard VERIFIED. Independent review (CRITIC, sonnet) found 7 issues; all fixed. NOT RUN in the real app yet (needs the PC).
+- 2026-12-27, 1A-1 built on `claude/phoenix-recovery`: read-only run log scan at start (`runlog::scan`, `runlog_scan`, `src/phoenix.ts`), palette command "Review interrupted actions". Gate PASS, GEA standard VERIFIED. Independent review (CRITIC, sonnet) found 7 issues; all fixed. NOT RUN in the real app yet (needs the local machine).
 - You approved the narrow restore command (1A-3) on 2026-12-27. Not built yet.
 - 2026-12-27, 1A-3 built on `claude/phoenix-restore`: narrow `git_restore` command (floor worktrees only, four fixed git steps, only a saved checkpoint tree), restore flow with an approval dialog, palette command "Restore floor checkpoint". Security review (AEGIS) found a floor-check escape and two other issues; fixed. Known limits: the approval is enforced by the UI, not by the command; repo smudge filters still run; the floor should have no agent writing during a restore. NOT RUN in the real app.
 - Found while verifying: two GEA runs at the same time break the evidence chain order (records are named by start time, chained by write order).

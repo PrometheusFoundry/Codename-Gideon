@@ -9,7 +9,7 @@ Run from the repository root, each as a plain command (no `cd`, no chaining), an
 
 1. `npx tsc --noEmit` - expect exit 0.
 2. `npm test` - expect 0 fail. Note the pass count; compare with the last run in `TESTING.md`.
-3. `node scripts/check.mjs repo` - repo checks (required docs, JSON, secret patterns). Vault checks need the Windows vault path; skip them off the PC and say NOT RUN.
+3. `node scripts/check.mjs repo` - repo checks (required docs, JSON, secret patterns). Vault checks need the Windows vault path; skip them off the local machine and say NOT RUN.
 4. `npx vite build` - only if the change touches `src/`, `index.html` or styles.
 5. `cargo test --lib -j 1` in `src-tauri/` - only if the change touches Rust.
 6. If a test failed, re-run only that file (`node --test --experimental-strip-types tests/<name>.test.ts`) while fixing; run the full suite once at the end.

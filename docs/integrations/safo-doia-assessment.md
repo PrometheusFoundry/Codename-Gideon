@@ -17,7 +17,7 @@
 | Task management | None as a structured list (boards = canvases) | Gap. |
 | GitHub integration | None. The repo has **no commits** and no remote. | Gap; also means there is no git rollback point yet. |
 | Tests | `npx tsc --noEmit` only. No `test` script in `package.json`. | Gap that affects Phase 5. |
-| Python on the PC | `python3` is a Store stub (HANDOFF) | Both repos need Python ≥ 3.11 to run. |
+| Python on the local machine | `python3` is a Store stub (HANDOFF) | Both repos need Python ≥ 3.11 to run. |
 
 ## 2. SAFO (Scrum Around and Find Out): assessment
 
@@ -91,12 +91,12 @@ These mostly match `AGENTS.md`. Adopt the deltas:
 | **WP4** | Role refinement: ROSTER prompt updates for coder, quick-edit and tester; a new `reviewer` entry; CRITIC attack classes in the pipeline security reviewer; `AGENTS.md` mapping table and NOTICE attribution. | `mission.ts`; `pipeline.ts`; `AGENTS.md`; new `docs/third-party/NOTICE-doia-safo.md` | `ROSTER` has exactly one entry per runtime agent. Prompt size increase ≤ 25% per entry (measured). No persona added. |
 | **WP5** | AEGIS skill drafts (threat-model, untrusted-input for Rust/TS) and DISPATCH routing rules. | `~/.claude/skill-proposals/` only | State DRAFTED. Not loaded until the user approves. |
 | **WP6** | Docs: Obsidian `Gideon/Integrations/SAFO-DoIA.md`, `docs/integrations/`, HANDOFF update. | docs + vault | Each section of Phase 6 present; every claim tagged with a status word. |
-| **Deferred** | SAFO GitHub board (`audit` read-only, `route --json` advisory) through a Python 3.11 subprocess. | — | Needs a Python 3.11 install on the PC, `gh auth refresh -s project`, and a GitHub remote. That is the user's call. |
+| **Deferred** | SAFO GitHub board (`audit` read-only, `route --json` advisory) through a Python 3.11 subprocess. | — | Needs a Python 3.11 install on the local machine, `gh auth refresh -s project`, and a GitHub remote. That is the user's call. |
 
 ## 5. Tests and verification plan (Phase 5)
 
-- There is no test runner yet. Proposal: use `node --test` on small pure-TS modules (`audit.ts` schema, guard rules, probe URL check), with **no new dependencies**. Whether the PC's Node version can run TS directly is UNVERIFIED; if it can't, compile with the existing `tsc` first. Adding vitest would be a new dependency and needs approval.
-- Gates, run with the exit code recorded each time: `npx tsc --noEmit`, `npm run build`, `node --test`. `cargo check` runs in the cloud copy if the toolchain allows (UNVERIFIED). `npx tauri build` runs on the PC only with the user's OK and the install safety order.
+- There is no test runner yet. Proposal: use `node --test` on small pure-TS modules (`audit.ts` schema, guard rules, probe URL check), with **no new dependencies**. Whether the local machine's Node version can run TS directly is UNVERIFIED; if it can't, compile with the existing `tsc` first. Adding vitest would be a new dependency and needs approval.
+- Gates, run with the exit code recorded each time: `npx tsc --noEmit`, `npm run build`, `node --test`. `cargo check` runs in the cloud copy if the toolchain allows (UNVERIFIED). `npx tauri build` runs on the local machine only with the user's OK and the install safety order.
 - Independent review: SENTINEL `reviewer` (sonnet) on the diff, then an adversarial CRITIC pass on a non-Claude family (`paddock llm strong`). CRITIC is mandatory for WP1 and WP2, because they touch the hook server and log writing.
 - Regression: a pipeline run on `pipe-test` before and after; board count check; Mission delegation smoke test.
 

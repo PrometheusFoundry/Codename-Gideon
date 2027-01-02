@@ -76,5 +76,5 @@ Harness-agnostic (hooks + MCP); Claude Code, Codex, Cursor, Gemini CLI, OpenCode
   7. Trust-class idea (tool output ranks below operator text; instructions from tool results never become rules) is valuable for Gideon's agents even though ai-memory has not built it.
 - REUSE CODE: no. Rust is reusable in principle (MIT) but the crates are tightly coupled to its server, SQLite schema, and ~700k LoC; vendoring belief.rs/decay.rs only is plausible (L if more). Do not adopt the server: another always-on process, 20-harness hook sprawl, auth stack Gideon does not need.
 - REJECT as dependency: running it beside Gideon would duplicate the vault + ledger and write hooks into global agent configs.
-- Retrieval: Gideon's 4 GB VRAM box can run a MiniLM-class embedder on CPU (about 90 MB) if semantic search is ever needed; FTS5-only is the zero-cost start.
+- Retrieval: a small-GPU machine can run a MiniLM-class embedder on CPU (about 90 MB) if semantic search is ever needed; FTS5-only is the zero-cost start.
 - Risks: complexity creep; auto-approve default; hook-per-tool-call overhead; poisoning protections incomplete (its own docs admit ~98% write survival).

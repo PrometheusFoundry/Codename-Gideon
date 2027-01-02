@@ -24,7 +24,7 @@ Integration status: PARTIALLY VERIFIED. Opus delegated to Haiku, Sonnet and NVID
 | Mission orchestrator = Opus 5.5 (GIDEON) | VERIFIED | default in 0.9.5; Sonnet chats restart on Opus once |
 | Haiku / Sonnet sub-agents | VERIFIED | claude-haiku-5-5, claude-sonnet-5-5 in transcripts |
 | NVIDIA free endpoints (key in Rust core only) | VERIFIED | lightning, super-vl, gpt-oss-20b answer; deepseek-v4.1-flash and glm-5.3-flash timed out (60 s, twice) |
-| Local Ollama | VERIFIED earlier | qwen3.5:2b is the router's free fallback |
+| Local local model server | VERIFIED earlier | qwen3.5:2b is the router's free fallback |
 | `paddock` CLI from agents' Git Bash | VERIFIED (fixed in 0.9.5) | it needed python3 (only a Store stub here); now Node |
 | Obsidian vault | VERIFIED | `C:\Users\user\Documents\Obsidian Vault\Gideon\` (7 notes); direct file writes, no plugin |
 | Graphify | PARTIALLY VERIFIED | skill installed; graph exists for client OS only, none for Paddock |

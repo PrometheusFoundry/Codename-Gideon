@@ -31,6 +31,6 @@ What the real `pstack` plugin contains, what it does not contain, and what Gideo
 - Any `third_party/` integration folder in the repository: unrelated to verification.
 
 ## What this changes in the plan
-1. The verification CLI the maintainer described is a Gideon build, not a port. The existing `scripts/gea.mjs` (PR 69) is its core. `gideon-verify` is the agent-facing skill and command layer on top of it, with doctor, runtime drive, evidence and map check.
+1. The verification CLI maintainer described is a Gideon build, not a port. The existing `scripts/gea.mjs` (PR 69) is its core. `gideon-verify` is the agent-facing skill and command layer on top of it, with doctor, runtime drive, evidence and map check.
 2. Runtime, performance and heap evidence come through the Chrome DevTools Protocol. Gideon is a Tauri app on WebView2, which accepts a remote debugging port. This needs a launch model decision (see the open question in the thread), and it is the part that cannot run in this Claude Desktop sandbox without care.
 3. The feature map moves into the skill folder, with the pstack file shape plus a validator.

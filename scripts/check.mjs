@@ -4,8 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import os from "node:os";
 
-const DEFAULT_VAULT = "C:/Users/user/Documents/Obsidian Vault";
+const DEFAULT_VAULT = process.env.GIDEON_VAULT || path.join(os.homedir(), "Documents", "Obsidian Vault");
 const DEFAULT_EXCLUDE = ["client OS Graph", ".obsidian", ".trash"];
 const REQUIRED = ["AGENTS.md", "HANDOFF.md", "CLAUDE.md", "README.md"];
 const SECRETS = [

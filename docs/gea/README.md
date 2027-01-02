@@ -62,7 +62,7 @@ Status (2026-12-23): built: verification CLI and evidence, feature map and the g
 
 ## Plan
 
-Each phase is one draft PR on its own branch from main, and leaves the app working. `npm run gate` passes before each push. the maintainer merges.
+Each phase is one draft PR on its own branch from main, and leaves the app working. `npm run gate` passes before each push. The maintainer merges.
 
 | Phase | Content | Acceptance |
 |---|---|---|

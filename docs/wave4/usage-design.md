@@ -15,8 +15,8 @@ One Rust command reads transcripts. One pure TS module does all the maths. One t
 - Leave claude_usage and mission_tokens alone (budget and Mission use them). Overlap is accepted; merge later.
 - Limits file: read with the existing read_text on ~/.paddock/claude-limits.json (same pattern as gideon-work.json). No new Rust.
 
-## Ollama logging (src/router.ts, FORGE)
-In ollama(), record t0; after the call, invoke usage_log_write with prompt_eval_count and eval_count from the Ollama response; in the failure path write ok=false with 0 tokens. Free-mode rows come from freeproxy.rs log_llm, a different path from router.ollama (FORGE greps to confirm no double count). Row format unchanged (scripts/perf.mjs reads it). The command never receives prompt or reply text.
+## local model server logging (src/router.ts, FORGE)
+In ollama(), record t0; after the call, invoke usage_log_write with prompt_eval_count and eval_count from the local model server response; in the failure path write ok=false with 0 tokens. Free-mode rows come from freeproxy.rs log_llm, a different path from router.ollama (FORGE greps to confirm no double count). Row format unchanged (scripts/perf.mjs reads it). The command never receives prompt or reply text.
 
 ## src/usage.ts (pure; imports only types from budget.ts and models.ts)
     export type ClaudeRow = { at: number; model: string; input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number };

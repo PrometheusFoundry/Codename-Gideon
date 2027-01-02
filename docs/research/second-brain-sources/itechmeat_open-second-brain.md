@@ -73,5 +73,5 @@ Not Claude-only; MCP + hooks + CLI. Claude Code/Codex plugins, Hermes memory pro
   7. Staged pending queue with deterministic verifier gate before human sees skill proposals (S).
 - REUSE CODE: no. TypeScript/Bun runtime vs Gideon's Rust core + vanilla TS under Tauri; code is tightly interwoven (67 core dirs); adopting means shipping Bun. Files like log-chain.ts, trust-order.ts, skill-proposal-verifier.ts are small enough to port as ideas.
 - REJECT as dependency: running its hooks per tool call, the two MCP servers, and its install writer touching other clients' configs.
-- Retrieval for 4 GB VRAM: its built-in embedder is not semantic; if semantic is needed point openai-compat at Ollama (small embedder on CPU). FTS5 alone is a fine start.
+- Retrieval on a small GPU: its built-in embedder is not semantic; if semantic is needed point openai-compat at a local model server (small embedder on CPU). FTS5 alone is a fine start.
 - Complexity: ideas S-M each; whole system L. Risks: feature sprawl, many default-off features whose interactions are untested for Gideon, Bun dependency, doc claims ahead of defaults (trust ordering, approval staging are off by default).

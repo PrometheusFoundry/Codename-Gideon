@@ -2,7 +2,8 @@ import { PERSONA, PERSONAS, type Persona } from "./personas";
 import { DESK_X, FLOOR_Y, ROOM_H, ROOM_W, SPRITE_W, bodyGrid, drawGrid, drawRoomBack, drawRoomFront, drawRoomLive, hexPath, inHex, palette, propX, type Pose } from "./rooms";
 import type { CellState, CrewMember } from "./hive";
 import { esc } from "./types";
-import { mountOrb, orbState } from "./sprites";
+import { mountOrb, gideonOrb, ORB_TXT } from "./sprites";
+import { voiceState, onVoiceState } from "./voicestate";
 
 // The Command Matrix: seventeen pixel-art rooms in a honeycomb, one per agent, GIDEON in the centre.
 // Each agent lives in its room and acts out its real state: walks to the desk and types while working,
@@ -127,11 +128,11 @@ export function mountMatrix(host: HTMLElement, on: { open(cardId: string): void 
 
   function renderTop() {
     const list = crewList(), act = list.filter((p) => live(crew[p.id]?.state ?? "idle")).length, wait = list.filter((p) => crew[p.id]?.state === "waiting").length;
-    const g = crew.gideon?.state ?? "idle", os = orbState(g);
+    const os = gideonOrb(crew, voiceState());
     const chips = ([["all", `All ${list.length}`], ["active", `Active ${act}`], ["spec", `Specialists ${list.filter((p) => p.id !== "gideon").length}`]] as const)
       .map(([k, t]) => `<button class="agChip${filter === k ? " on" : ""}" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`).join("");
     const sub = wait ? `${wait} need${wait === 1 ? "s" : ""} you` : act ? `${act} working` : "All quiet";
-    const word = { idle: "idle", thinking: "thinking", working: "working", needs: "waiting for you", error: "in an error state", done: "done" }[os];
+    const word = os === "needs" ? "waiting for you" : os === "error" ? "in an error state" : ORB_TXT[os].toLowerCase();
     const html = `<span class="agOrbHost"></span><div class="agHeadT"><h3>Crew</h3><small class="o-${os}">GIDEON is ${word} · ${sub}</small></div><span class="grow"></span><div class="agChips" role="group" aria-label="Filter crew">${chips}</div>`;
     if (kept.get(top) !== html) {
       kept.set(top, html); top.innerHTML = html;
@@ -232,7 +233,8 @@ export function mountMatrix(host: HTMLElement, on: { open(cardId: string): void 
   fit(); renderCrew();
   raf = requestAnimationFrame(frame);
 
-  function destroy() { cancelAnimationFrame(raf); ro.disconnect(); }
+  const offVoice = onVoiceState(() => renderTop()); // the orb follows the mic and the voice reply live
+  function destroy() { cancelAnimationFrame(raf); ro.disconnect(); offVoice(); }
   return {
     set(next, agoFn) { crew = next; ago = agoFn; renderCrew(); renderPlates(); if (hover) showCard(rooms.find((r) => r.p.id === hover)); },
     destroy,

@@ -27,7 +27,8 @@ import { appendOutcome } from "./outlog";
 import { NODE_W, NODE_H, crewView, deriveFlow, deriveHives, toLangflow, type Hive } from "./hive";
 import { mountMatrix, portrait, type MatrixView } from "./matrix";
 import { PERSONA, PERSONAS, personaModel } from "./personas";
-import { sprite, orbHtml, orbState } from "./sprites";
+import { sprite, orbHtml, gideonOrb } from "./sprites";
+import { voiceState } from "./voicestate";
 import { mountCode, pickSession } from "./codesession";
 import { mountGit } from "./panels";
 import { mountFileEdit } from "./fileedit";
@@ -778,11 +779,11 @@ export function mountCommand(ctx: CommandCtx): CommandApi {
       const others = PERSONAS.filter((p) => p.id !== "gideon"), st = (p: (typeof PERSONAS)[number]) => crew[p.id]?.state ?? "idle";
       const act = others.filter((p) => !p.ghost && st(p) !== "idle" && st(p) !== "done"), idle = others.filter((p) => !p.ghost && !act.includes(p)), stand = others.filter((p) => p.ghost);
       const grp = (title: string, list: (typeof PERSONAS)[number][], compact: boolean) => list.length ? `<div class="gdAgGroup"><h4>${title} <small>${list.length}</small></h4><div class="gdAgents${compact ? " rows" : ""}">${list.map((p) => one(p, compact)).join("")}</div></div>` : "";
-      const head = `<div class="gdOrbHead">${orbHtml(orbState(g), 44)}<span><b>GIDEON</b> <small class="mut">${esc(pill[g]?.[1] ?? "Idle")}</small><br><small class="mut">${esc(gid?.title ?? "")} · ${esc((gm?.model || (gid ? personaModel(gid, ROSTER) : "")) || "no model")}${gm?.task ? ` · ${esc(gm.task)}` : ""}</small></span></div>`;
+      const head = `<div class="gdOrbHead">${orbHtml(gideonOrb(crew, voiceState()), 44)}<span><b>GIDEON</b> <small class="mut">${esc(pill[g]?.[1] ?? "Idle")}</small><br><small class="mut">${esc(gid?.title ?? "")} · ${esc((gm?.model || (gid ? personaModel(gid, ROSTER) : "")) || "no model")}${gm?.task ? ` · ${esc(gm.task)}` : ""}</small></span></div>`;
       return card("Agent Roster", `${others.filter((p) => !p.ghost).length + 1} agents + Standby`, head + grp("Working", act, false) + grp("Idle", idle, true) + grp("Standby", stand, true));
     }
     const rows = PERSONAS.map((p) => one(p, false));
-    return card("Agent Roster", `${PERSONAS.filter((p) => !p.ghost).length} agents + Standby`, `<div class="gdOrbHead">${orbHtml(orbState(g), 44)}<span><b>GIDEON</b> <small class="mut">${esc(pill[g]?.[1] ?? "Idle")}</small></span></div><div class="gdAgents">${rows.join("")}</div>`);
+    return card("Agent Roster", `${PERSONAS.filter((p) => !p.ghost).length} agents + Standby`, `<div class="gdOrbHead">${orbHtml(gideonOrb(crew, voiceState()), 44)}<span><b>GIDEON</b> <small class="mut">${esc(pill[g]?.[1] ?? "Idle")}</small></span></div><div class="gdAgents">${rows.join("")}</div>`);
   }
   function auditPanel(full: boolean) {
     const rows = audit(), shown = rows.slice(0, full ? 150 : 8);
